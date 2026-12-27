@@ -1,0 +1,11 @@
+{
+  "figures": "图 Figure Fig Fig.",
+  "tables": "表 Table",
+  "equations": "式 公式 方程 Equation Eq Eq.",
+  "separators": "-—–.",
+  "references": ["[@ {引用}]"],
+  "bibliographyReference": "[^{参考文献序号}]",
+  "bibliographyDefinition": "[^{序号}]: {引用内容}",
+  "figureCaptions": ["{图号} {标题}"],
+  "tableCaptions": ["![{表号} {标题}]"]
+}

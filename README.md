@@ -1,0 +1,106 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/assets/app-icon.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="src/assets/app-icon-light.svg" />
+  <img src="src/assets/app-icon-light.svg" alt="Pagella" width="64" height="64" />
+</picture>
+
+# Pagella
+
+Markdown writing, live pagination, and Word (`.docx`) typesetting for Windows.
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [Releases](https://github.com/pagella-studio/pagella/releases) · [Plugin SDK](PLUGIN_DEV.md)
+
+</div>
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pagella-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/pagella-light.png" />
+  <img alt="Pagella" src="docs/assets/pagella-light.png" width="100%" />
+</picture>
+
+<br />
+
+Pagella is a local-first Markdown desktop environment for Windows, designed for academic manuscripts and long-form documents that need to be delivered as formatted Word (`.docx`) files.
+
+Markdown remains the sole source of truth. Page dimensions, typography, headings, captions, equations, and headers are generated from structured presets rather than manual inline formatting or external `.docx` templates.
+
+---
+
+## Features
+
+- **Editor and preview (`mord`)** — CodeMirror 6 source editor with math syntax highlighting, document outline, and inline diff view. `mord` renders live paginated pages with synchronized scrolling across light and dark paper.
+- **Formatting and export** — Separate CJK and Latin font rules, line spacing, margins, three-line tables, figure grids, and running headers stored as reusable presets. Inline and display equations export as editable native Word math (OMML) with numbered `\tag` alignment.
+- **Multi-chapter export** — Assemble multiple chapter files with optional section headings into a single `.docx`, keeping figure, table, equation, and citation numbering linked across files.
+- **Cross-references** — Cross-file completion, inline ghost suggestions (`Tab` to accept), unresolved reference diagnostics, and `Ctrl+Click` bi-directional navigation.
+- **Workspace** — Multi-root folders, three-pane docking, detached windows, built-in `PDFView` reader, live document statistics, and an integrated Git panel with commit graph.
+- **Runtime** — The Windows installer bundles an isolated Pandoc and embeddable Python 3.12 runtime with required packages.
+
+---
+
+## Architecture & Stack
+
+| Layer | Technologies |
+| --- | --- |
+| Desktop shell | Tauri 2, Rust (`tokio`, `serde`, `walkdir`, `winreg`) |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Motion, dnd-kit |
+| Editing & reading | CodeMirror 6, Lezer, KaTeX, PDF.js (`pdfjs-dist`) |
+| Typesetting & export | Embeddable Python 3.12, Pandoc 3.14, `python-docx`, `lxml`, `PyYAML`, `Pillow` |
+
+---
+
+## Extensions
+
+Core capabilities ship built-in. Optional extensions are maintained in separate repositories and update independently from GitHub Releases without access tokens.
+
+| Extension | Description | Repository | License |
+| --- | --- | --- | --- |
+| **Columbia** | Workspace writing assistant via local ACP backends. | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
+| **PDFdown** | Offline text-layer PDF to structured Markdown conversion. | [`pagella-studio/pdfdown`](https://github.com/pagella-studio/pdfdown) | AGPL-3.0 |
+| **Canvas** | Pan-and-zoom board for images and text fragments. | [`pagella-studio/canvas`](https://github.com/pagella-studio/canvas) | GPL-3.0 |
+
+Official extensions—or any community plugin by `owner/repo`—can be installed under **Settings → Plugins → External Plugins**. Every package is verified by SHA-256 before extraction.
+
+---
+
+## Installation
+
+**Requirements**: Windows 10 / 11 (x64)
+
+1. Download `Pagella_<version>_x64-setup.exe` from [GitHub Releases](https://github.com/pagella-studio/pagella/releases/latest).
+2. Run the installer. All conversion dependencies are included.
+3. Open a folder, adjust formatting parameters in `mord`, and export single or merged `.docx` files.
+
+Updates are fetched directly from GitHub Releases. An optional download mirror prefix can be set in **Settings → About → Update Source**.
+
+---
+
+## Development
+
+```powershell
+pnpm install
+pnpm dev:app
+```
+
+Checks and release build:
+
+```powershell
+pnpm check
+pnpm test:engine
+.\build.ps1
+```
+
+See [PLUGIN_DEV.md](PLUGIN_DEV.md) for the extension API and [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+
+---
+
+## License
+
+Released under the **GNU General Public License v3.0** ([LICENSE](LICENSE)).
+
+Third-party licenses—including the bundled Pandoc binary (GPL-2.0, [PANDOC-GPL-2.0.txt](PANDOC-GPL-2.0.txt)) and embeddable Python runtime—are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+*Microsoft and Word are registered trademarks of Microsoft Corporation. Pagella is an independent open-source project and is not affiliated with Microsoft or any third-party tool referenced in its extension ecosystem.*

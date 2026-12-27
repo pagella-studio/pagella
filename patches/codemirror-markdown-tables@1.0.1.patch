@@ -1,0 +1,22 @@
+diff --git a/dist/codemirror-markdown-tables.js b/dist/codemirror-markdown-tables.js
+index 1e666254fb0661a1fb9e0c4fedf864b51d071723..7881bd7c3808747b585c2a2dde7889baa04452af 100644
+--- a/dist/codemirror-markdown-tables.js
++++ b/dist/codemirror-markdown-tables.js
+@@ -7663,7 +7663,7 @@ function is(e, t = []) {
+       continue;
+     }
+     const l = sf(r, e);
+-    eo(l) ? o.push(r) : i.push(...l);
++    o.push(r), eo(l) || i.push(...l);
+   }
+   return { spans: o, formatting: i, complete: Ds(e) };
+ }
+@@ -7844,7 +7844,7 @@ const Af = ({
+   transactions: o,
+   view: i
+ }) => {
+-  if (!t && !n && Rf(e) || o.some((a) => di(a))) return;
++  if (!t || o.some((a) => di(a))) return;
+   const { formatting: r } = fe(e);
+   if (eo(r)) return;
+   const l = gr.of(r, e.doc.length, e.lineBreak), s = e.selection.map(l);

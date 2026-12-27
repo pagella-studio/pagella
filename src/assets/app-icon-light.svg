@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <g id="petal">
+      <path d="M 512 89 C 567 89 607 134 607 198 C 607 258 592 308 512 336 C 432 308 417 258 417 198 C 417 134 457 89 512 89 Z" fill="#ffffff" />
+      <circle cx="512" cy="180" r="15" fill="#000000" />
+    </g>
+    <mask id="emblem-cutout">
+      <rect width="1024" height="1024" fill="#000000" />
+      <use href="#petal" transform="rotate(0 512 512)" />
+      <use href="#petal" transform="rotate(45 512 512)" />
+      <use href="#petal" transform="rotate(90 512 512)" />
+      <use href="#petal" transform="rotate(135 512 512)" />
+      <use href="#petal" transform="rotate(180 512 512)" />
+      <use href="#petal" transform="rotate(225 512 512)" />
+      <use href="#petal" transform="rotate(270 512 512)" />
+      <use href="#petal" transform="rotate(315 512 512)" />
+      <circle cx="512" cy="512" r="208" fill="#000000" />
+      <circle cx="512" cy="512" r="185" fill="#ffffff" />
+      <path d="M 445.56 392.84 A 131 131 0 1 0 615.68 582.60 A 136 136 0 0 1 445.56 392.84 Z" fill="#000000" />
+      <circle cx="559" cy="407" r="10.5" fill="#000000" />
+      <circle cx="602.5" cy="418" r="6.5" fill="#000000" />
+    </mask>
+  </defs>
+
+  <rect width="1024" height="1024" fill="#18181b" mask="url(#emblem-cutout)" />
+</svg>

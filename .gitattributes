@@ -1,0 +1,2 @@
+# Keep bundled plugin text files in LF so manifest SHA-256 matches Git blobs across OSes.
+plugins/** text eol=lf

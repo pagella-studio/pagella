@@ -1,0 +1,39 @@
+[package]
+name = "pagella"
+version = "1.0.0"
+description = "Pagella — Markdown desktop studio with live paginated preview and native Word (.docx) typesetting"
+authors = ["Pagella Studio"]
+license = "GPL-3.0-only"
+repository = "https://github.com/pagella-studio/pagella"
+edition = "2021"
+
+[lib]
+name = "pagella_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "io-util", "sync", "fs", "rt-multi-thread", "macros", "time"] }
+walkdir = "2"
+dirs = "6"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

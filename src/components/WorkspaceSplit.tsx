@@ -1,0 +1,140 @@
+import { useState, type ReactNode } from "react";
+
+const clampPct = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+export function workspaceSeparatorClass(sideBySide: boolean) {
+  return `relative z-10 shrink-0 touch-none bg-zinc-200/80 dark:bg-[#2a2a2d] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-zinc-400/90 dark:hover:bg-zinc-500 active:bg-zinc-600 dark:active:bg-zinc-300 before:content-[''] before:pointer-events-none before:absolute before:bg-zinc-400/50 dark:before:bg-zinc-400/35 before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:z-20 ${
+    sideBySide
+      ? "w-px cursor-col-resize before:inset-y-0 before:-left-px before:-right-px after:inset-y-0 after:-left-[5px] after:-right-[5px] after:cursor-col-resize"
+      : "h-px cursor-row-resize before:inset-x-0 before:-top-px before:-bottom-px after:inset-x-0 after:-top-[5px] after:-bottom-[5px] after:cursor-row-resize"
+  }`;
+}
+
+export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
+  first: ReactNode;
+  second?: ReactNode;
+  third?: ReactNode;
+  sideBySide?: boolean;
+}) {
+  const minPct = sideBySide ? 15 : 20;
+  const [size, setSize] = useState(50);
+  const [threeSizes, setThreeSizes] = useState<[number, number, number]>([100 / 3, 100 / 3, 100 / 3]);
+  const hasSecond = Boolean(second);
+  const hasThird = Boolean(second && third);
+
+  const resizeTwo = (value: number) => setSize(clampPct(value, minPct, 100 - minPct));
+  const resizeDivider = (index: 0 | 1, positionPct: number) => {
+    setThreeSizes((prev) => {
+      if (index === 0) {
+        const pairSum = prev[0] + prev[1];
+        const next0 = clampPct(positionPct, minPct, pairSum - minPct);
+        return [next0, pairSum - next0, prev[2]];
+      }
+      const next1 = clampPct(positionPct - prev[0], minPct, 100 - prev[0] - minPct);
+      return [prev[0], next1, 100 - prev[0] - next1];
+    });
+  };
+  const nudgeDivider = (index: 0 | 1, delta: number) => {
+    setThreeSizes((prev) => {
+      const target = index === 0 ? prev[0] + delta : prev[0] + prev[1] + delta;
+      if (index === 0) {
+        const pairSum = prev[0] + prev[1];
+        const next0 = clampPct(target, minPct, pairSum - minPct);
+        return [next0, pairSum - next0, prev[2]];
+      }
+      const next1 = clampPct(target - prev[0], minPct, 100 - prev[0] - minPct);
+      return [prev[0], next1, 100 - prev[0] - next1];
+    });
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const getPointerPct = (event: React.PointerEvent<HTMLDivElement>) => {
+    const handle = event.currentTarget;
+    const rect = handle.parentElement?.getBoundingClientRect();
+    if (!rect || !handle.hasPointerCapture(event.pointerId)) return null;
+    const length = sideBySide ? rect.width : rect.height;
+    const position = sideBySide ? event.clientX - rect.left : event.clientY - rect.top;
+    return length ? (position / length) * 100 : null;
+  };
+
+  const renderSeparator = (
+    ariaLabel: string,
+    valueNow: number,
+    min: number,
+    max: number,
+    onPct: (pct: number) => void,
+    onStep: (delta: number) => void,
+  ) => (
+    <div
+      role="separator"
+      aria-label={ariaLabel}
+      aria-orientation={sideBySide ? "vertical" : "horizontal"}
+      aria-valuemin={Math.round(min)}
+      aria-valuemax={Math.round(max)}
+      aria-valuenow={Math.round(valueNow)}
+      tabIndex={0}
+      className={workspaceSeparatorClass(sideBySide)}
+      onPointerDown={handlePointerDown}
+      onPointerMove={(event) => {
+        const pct = getPointerPct(event);
+        if (pct !== null) onPct(pct);
+      }}
+      onKeyDown={(event) => {
+        const previous = sideBySide ? "ArrowLeft" : "ArrowUp";
+        const next = sideBySide ? "ArrowRight" : "ArrowDown";
+        if (event.key !== previous && event.key !== next) return;
+        event.preventDefault();
+        onStep(event.key === previous ? -4 : 4);
+      }}
+    />
+  );
+
+  return (
+    <div className={`flex flex-1 min-h-0 min-w-0 ${sideBySide ? "flex-row" : "flex-col"}`}>
+      <div
+        className="flex min-h-0 min-w-0 flex-col"
+        style={{ flex: hasThird ? `0 0 ${threeSizes[0]}%` : hasSecond ? `0 1 ${size}%` : 1 }}
+      >
+        {first}
+      </div>
+      {hasSecond && !hasThird && <>
+        {renderSeparator(
+          sideBySide ? "调整左右视图宽度" : "调整上下编辑视图高度",
+          size,
+          minPct,
+          100 - minPct,
+          resizeTwo,
+          (delta) => resizeTwo(size + delta),
+        )}
+        <div className="flex flex-1 min-h-0 min-w-0 flex-col">{second}</div>
+      </>}
+      {hasThird && <>
+        {renderSeparator(
+          sideBySide ? "调整左中视图宽度" : "调整上中视图高度",
+          threeSizes[0],
+          minPct,
+          threeSizes[0] + threeSizes[1] - minPct,
+          (pct) => resizeDivider(0, pct),
+          (delta) => nudgeDivider(0, delta),
+        )}
+        <div className="flex min-h-0 min-w-0 flex-col" style={{ flex: `0 0 ${threeSizes[1]}%` }}>
+          {second}
+        </div>
+        {renderSeparator(
+          sideBySide ? "调整中右视图宽度" : "调整中下视图高度",
+          threeSizes[0] + threeSizes[1],
+          threeSizes[0] + minPct,
+          100 - minPct,
+          (pct) => resizeDivider(1, pct),
+          (delta) => nudgeDivider(1, delta),
+        )}
+        <div className="flex flex-1 min-h-0 min-w-0 flex-col">{third}</div>
+      </>}
+    </div>
+  );
+}

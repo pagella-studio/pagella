@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.venv/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/
+data/
+output/
+plugins/
+__pycache__/
+*.pyc
+Pagella.exe
+release/
+*-setup.exe
+.playwright-cli/
+AGENTS.md

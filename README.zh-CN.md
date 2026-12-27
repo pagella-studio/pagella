@@ -1,0 +1,106 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/assets/app-icon.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="src/assets/app-icon-light.svg" />
+  <img src="src/assets/app-icon-light.svg" alt="Pagella" width="64" height="64" />
+</picture>
+
+# Pagella
+
+面向 Windows 的 Markdown 写作、实时分页预览与 Word（`.docx`）排版工具。
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [发行版](https://github.com/pagella-studio/pagella/releases) · [插件开发文档](PLUGIN_DEV.md)
+
+</div>
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pagella-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/pagella-light.png" />
+  <img alt="Pagella" src="docs/assets/pagella-light.png" width="100%" />
+</picture>
+
+<br />
+
+Pagella 是一款本地优先的 Windows Markdown 桌面程序，面向需要输出规范 Word（`.docx`）版式的学术论文与长文写作。
+
+Markdown 源文件是唯一的事实来源。纸张尺寸、中西文字体、标题层级、题注、公式与页眉页脚均由结构化母版参数生成，不依赖正文内的手工格式，也无需外部 Word 模板文件。
+
+---
+
+## 功能
+
+- **编辑与预览（`mord`）** — 基于 CodeMirror 6 的源码编辑器，支持公式高亮、文档大纲与内嵌 Diff；`mord` 按实际纸张尺寸实时分页，支持源码行级同步与深浅纸张切换。
+- **排版与导出** — 中西文字体分离写入、行距与页边距、三线表、两列子图与页眉页码均以参数预设保存；行内与独立公式导出为可编辑的 Word 原生公式（OMML）并自动对齐编号。
+- **合并导出** — 勾选排序多篇章节文档并插入分章标题，合并输出为单一 `.docx`，跨文件的图、表、公式编号与交叉引用保持联动。
+- **交叉引用** — 支持跨文件补全、行内灰色写作建议（Tab 采纳）、缺失目标提示与 `Ctrl + 左键` 双向跳转。
+- **工作区** — 支持多目录工作区、三栏与独立窗口停靠、内置 `PDFView` 阅读器、实时文档统计与带提交图的 Git 面板。
+- **运行时** — 安装包内嵌隔离的 Pandoc 与便携版 Python 3.12 运行环境，无需额外配置本机依赖。
+
+---
+
+## 技术栈
+
+| 层级 | 组件 |
+| --- | --- |
+| 桌面宿主 | Tauri 2、Rust（`tokio`、`serde`、`walkdir`、`winreg`） |
+| 前端界面 | React 19、TypeScript、Vite、Tailwind CSS 4、Motion、dnd-kit |
+| 编辑与阅读 | CodeMirror 6、Lezer、KaTeX、PDF.js（`pdfjs-dist`） |
+| 排版与导出 | 便携版 Python 3.12、Pandoc 3.14、`python-docx`、`lxml`、`PyYAML`、`Pillow` |
+
+---
+
+## 外部扩展
+
+核心功能内置于主程序；可选扩展分别托管在独立仓库中，通过 GitHub Releases 免令牌独立检查更新。
+
+| 扩展 | 说明 | 仓库 | 协议 |
+| --- | --- | --- | --- |
+| **Columbia** | 基于本机 ACP 后端的工作区写作助手。 | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
+| **PDFdown** | 将文字型 PDF 离线转换为结构化 Markdown。 | [`pagella-studio/pdfdown`](https://github.com/pagella-studio/pdfdown) | AGPL-3.0 |
+| **Canvas** | 可平移缩放的自由画布，摆放图片与文本片段。 | [`pagella-studio/canvas`](https://github.com/pagella-studio/canvas) | GPL-3.0 |
+
+在 **「设置 → 插件 → 外部插件」** 中可安装官方扩展，或输入任意第三方插件的 `owner/repo` 仓库地址安装。所有更新包在解压前均经 SHA-256 校验。
+
+---
+
+## 安装
+
+**系统要求**：Windows 10 / 11（x64）
+
+1. 前往 [GitHub Releases](https://github.com/pagella-studio/pagella/releases/latest) 下载 `Pagella_<version>_x64-setup.exe`。
+2. 运行安装程序，文档转换依赖已随包内置。
+3. 打开工作区目录，在 `mord` 中配置母版预设，导出单篇或合并 `.docx`。
+
+程序与外部插件默认直连 GitHub Releases 检查更新；如需加速，可在 **「设置 → 关于 → 更新源」** 填写可选下载镜像前缀。
+
+---
+
+## 开发与构建
+
+```powershell
+pnpm install
+pnpm dev:app
+```
+
+校验与打包：
+
+```powershell
+pnpm check
+pnpm test:engine
+.\build.ps1
+```
+
+插件开发接口见 [PLUGIN_DEV.md](PLUGIN_DEV.md)，贡献说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+---
+
+## 协议与声明
+
+基于 **GNU General Public License v3.0**（[LICENSE](LICENSE)）开源。
+
+内置与依赖的第三方组件许可（含内置 Pandoc 的 GPL-2.0 全文 [PANDOC-GPL-2.0.txt](PANDOC-GPL-2.0.txt) 及对应源码链接、便携版 Python 等）见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+*Microsoft 与 Word 为微软公司的注册商标。Pagella 为独立开源项目，与微软及扩展生态中涉及的第三方工具无官方隶属关系。*
