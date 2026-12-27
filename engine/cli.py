@@ -26,9 +26,7 @@ ENGINE_DIR = Path(__file__).resolve().parent
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
-from docx_builder import build_reference_docx, postprocess_docx
 from recognition import file_section
-from md_preprocess import preprocess_markdown, strip_html_comments_preserve_layout
 from plugin_hooks import PluginHookRunner
 from rules import deep_merge, default_md_to_word_rules
 
@@ -296,6 +294,8 @@ def _peek_next_file_heading_hints(
     items: List[Dict[str, Any]], start_idx: int
 ) -> Tuple[Optional[int], Optional[int], Optional[int]]:
     """Look ahead to the next document chunk for its first explicit heading numbers."""
+    from md_preprocess import strip_html_comments_preserve_layout
+
     for nxt in items[start_idx + 1 :]:
         if str(nxt.get("kind") or "file").lower() != "file":
             continue
@@ -382,6 +382,8 @@ def _normalize_chunks_heading_hierarchy(
       * Only prepend missing parent '# 标题1' (and '## 标题2' if starting directly at '###' or deeper)
         so Word's heading outline and STYLEREF fields never break.
     """
+    from md_preprocess import strip_html_comments_preserve_layout
+
     current_h1_emitted = False
     current_h2_emitted = False
     current_chap: Optional[int] = None
@@ -651,6 +653,9 @@ def convert_md_to_docx(
     merge_inputs: Optional[List[Dict[str, Any]]] = None,
     page_break_between_files: bool = False,
 ) -> Dict[str, Any]:
+    from docx_builder import build_reference_docx, postprocess_docx
+    from md_preprocess import preprocess_markdown
+
     emit_progress(10, "正在读取并预处理 Markdown...")
     is_merged = bool(merge_inputs and len(merge_inputs) > 0)
     hook_ctx: Dict[str, Any] = {

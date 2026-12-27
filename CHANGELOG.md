@@ -4,6 +4,12 @@ All notable changes to Pagella are documented in this file.
 
 ## [Unreleased]
 
+### 性能
+
+- 将文本读写、工作区目录扫描、应用状态读写和本地图片查找移到后台，保持应用状态保存顺序。
+- Word 预览以二进制方式读取本地图片，减少 IPC 传输和 Base64 编解码开销。
+- 按需加载设置页和 Python 的 Word 转换依赖，降低启动及健康检查开销。
+
 ## [1.0.0] - 2026-12-27
 
 ### 新增

@@ -988,32 +988,45 @@ async fn run_conversion(app: AppHandle, request: ConvertRequest) -> Result<Value
     final_result.ok_or_else(|| format!("转换未返回结果: {}", stderr_str.trim()))
 }
 
+async fn run_file_io<T: Send + 'static>(
+    operation: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(operation)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 async fn read_pdf_file(path: String) -> Result<tauri::ipc::Response, String> {
     let path = PathBuf::from(path);
     if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pdf")) {
         return Err("仅支持 PDF 文件".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    run_file_io(move || {
         std::fs::read(path)
             .map(tauri::ipc::Response::new)
             .map_err(|e| format!("读取 PDF 失败: {e}"))
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn read_text_file(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path).map_err(|e| format!("读取文件失败: {}", e))
+async fn read_text_file(path: String) -> Result<String, String> {
+    run_file_io(move || {
+        std::fs::read_to_string(&path).map_err(|e| format!("读取文件失败: {}", e))
+    })
+    .await
 }
 
 #[tauri::command]
-fn write_text_file(path: String, content: String) -> Result<(), String> {
-    if let Some(parent) = Path::new(&path).parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    std::fs::write(&path, content).map_err(|e| format!("写入文件失败: {}", e))
+async fn write_text_file(path: String, content: String) -> Result<(), String> {
+    run_file_io(move || {
+        if let Some(parent) = Path::new(&path).parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        std::fs::write(&path, content).map_err(|e| format!("写入文件失败: {}", e))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1054,20 +1067,35 @@ fn state_file_path() -> PathBuf {
 }
 
 #[tauri::command]
-fn load_app_state() -> Result<Option<String>, String> {
-    let p = state_file_path();
-    if !p.exists() {
-        return Ok(None);
-    }
-    std::fs::read_to_string(p)
-        .map(Some)
-        .map_err(|e| e.to_string())
+async fn load_app_state() -> Result<Option<String>, String> {
+    run_file_io(move || {
+        match std::fs::read_to_string(state_file_path()) {
+            Ok(content) => Ok(Some(content)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
-fn save_app_state(state_json: String) -> Result<(), String> {
-    let p = state_file_path();
-    std::fs::write(p, state_json).map_err(|e| e.to_string())
+async fn save_app_state(state_json: String) -> Result<(), String> {
+    run_file_io(move || {
+        write_app_state(&state_file_path(), &state_json).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+fn write_app_state(path: &Path, state_json: &str) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let directory = path.parent().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "Missing app state directory")
+    })?;
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    file.write_all(state_json.as_bytes())?;
+    file.persist(path).map_err(|error| error.error)?;
+    Ok(())
 }
 
 fn plugins_root_dir() -> Result<PathBuf, String> {
@@ -1506,27 +1534,30 @@ fn validate_single_name(name: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn list_workspace_tree(
+async fn list_workspace_tree(
     root_path: String,
     viewer_extensions: Option<Vec<String>>,
 ) -> Result<WorkspaceNode, String> {
-    let p = PathBuf::from(&root_path);
-    if !p.exists() || !p.is_dir() {
-        return Err(format!("目录不存在或无法访问: {}", root_path));
-    }
-    let name = p
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| root_path.clone());
-    let children = build_workspace_tree_rec(&p, 0, viewer_extensions.as_deref().unwrap_or_default());
-    Ok(WorkspaceNode {
-        path: p.to_string_lossy().to_string(),
-        name,
-        is_dir: true,
-        ext: None,
-        children,
+    run_file_io(move || {
+        let p = PathBuf::from(&root_path);
+        if !p.exists() || !p.is_dir() {
+            return Err(format!("目录不存在或无法访问: {}", root_path));
+        }
+        let name = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| root_path.clone());
+        let children = build_workspace_tree_rec(&p, 0, viewer_extensions.as_deref().unwrap_or_default());
+        Ok(WorkspaceNode {
+            path: p.to_string_lossy().to_string(),
+            name,
+            is_dir: true,
+            ext: None,
+            children,
+        })
     })
+    .await
 }
 
 #[tauri::command]
@@ -1773,7 +1804,15 @@ fn score_image_candidate(
 }
 
 #[tauri::command]
-fn resolve_workspace_image(
+async fn resolve_workspace_image(
+    raw_path: String,
+    doc_path: Option<String>,
+    workspace_folders: Vec<String>,
+) -> Result<Option<String>, String> {
+    run_file_io(move || resolve_workspace_image_path(raw_path, doc_path, workspace_folders)).await
+}
+
+fn resolve_workspace_image_path(
     raw_path: String,
     doc_path: Option<String>,
     workspace_folders: Vec<String>,
@@ -1908,35 +1947,50 @@ fn resolve_workspace_image(
 }
 
 #[tauri::command]
-fn read_image_data_url(path: String) -> Result<String, String> {
-    let p = Path::new(&path);
-    if !p.is_file() {
-        return Err(format!("图片不存在: {}", path));
+async fn read_image_file(path: String) -> Result<tauri::ipc::Response, String> {
+    run_file_io(move || read_image_bytes(Path::new(&path)).map(tauri::ipc::Response::new)).await
+}
+
+fn read_image_bytes(path: &Path) -> Result<Vec<u8>, String> {
+    if !path.is_file() {
+        return Err(format!("图片不存在: {}", path.display()));
     }
-    let bytes = std::fs::read(p).map_err(|e| format!("读取图片失败: {}", e))?;
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-    let mime = mime_for_image_ext(ext);
-    Ok(format!("data:{};base64,{}", mime, encode_base64(&bytes)))
+    std::fs::read(path).map_err(|error| format!("读取图片失败: {error}"))
 }
 
 #[tauri::command]
-fn image_file_fingerprint(path: String) -> Result<Option<String>, String> {
-    let p = Path::new(&path);
-    let metadata = match std::fs::metadata(p) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("读取图片状态失败: {error}")),
-    };
-    if !metadata.is_file() {
-        return Ok(None);
-    }
-    let modified = metadata
-        .modified()
-        .ok()
-        .and_then(|value| value.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|duration| format!("{}.{:09}", duration.as_secs(), duration.subsec_nanos()))
-        .unwrap_or_default();
-    Ok(Some(format!("{modified}:{}", metadata.len())))
+async fn read_image_data_url(path: String) -> Result<String, String> {
+    run_file_io(move || {
+        let p = Path::new(&path);
+        let bytes = read_image_bytes(p)?;
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let mime = mime_for_image_ext(ext);
+        Ok(format!("data:{};base64,{}", mime, encode_base64(&bytes)))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn image_file_fingerprint(path: String) -> Result<Option<String>, String> {
+    run_file_io(move || {
+        let p = Path::new(&path);
+        let metadata = match std::fs::metadata(p) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(format!("读取图片状态失败: {error}")),
+        };
+        if !metadata.is_file() {
+            return Ok(None);
+        }
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|value| value.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| format!("{}.{:09}", duration.as_secs(), duration.subsec_nanos()))
+            .unwrap_or_default();
+        Ok(Some(format!("{modified}:{}", metadata.len())))
+    })
+    .await
 }
 
 fn is_workspace_popup(label: &str) -> bool {
@@ -2163,7 +2217,8 @@ pub fn run() {
             rename_workspace_path,
             delete_workspace_path,
   resolve_workspace_image,
-  read_image_data_url,
+            read_image_file,
+            read_image_data_url,
   image_file_fingerprint,
             plugin_process_spawn,
             plugin_process_write,
@@ -2193,8 +2248,8 @@ pub fn run() {
 }
 
 #[cfg(test)]
-#[test]
-fn workspace_tree_includes_only_registered_viewers_and_markdown() {
+#[tokio::test]
+async fn workspace_tree_includes_only_registered_viewers_and_markdown() {
     let dir = tempfile::tempdir().unwrap();
     let nested = dir.path().join("nested");
     std::fs::create_dir(&nested).unwrap();
@@ -2202,12 +2257,48 @@ fn workspace_tree_includes_only_registered_viewers_and_markdown() {
         std::fs::write(nested.join(name), b"").unwrap();
     }
     let names = |extensions| {
-        let tree = list_workspace_tree(dir.path().to_string_lossy().into_owned(), extensions).unwrap();
-        tree.children[0].children.iter().map(|file| file.name.clone()).collect::<Vec<_>>()
+        let path = dir.path().to_string_lossy().into_owned();
+        async move {
+            let tree = list_workspace_tree(path, extensions).await.unwrap();
+            tree.children[0]
+                .children
+                .iter()
+                .map(|file| file.name.clone())
+                .collect::<Vec<_>>()
+        }
     };
-    assert_eq!(names(None), ["a.md", "b.MARKDOWN"]);
-    assert_eq!(names(Some(vec!["pdf".into()])), ["a.md", "b.MARKDOWN", "c.PDF"]);
-    assert_eq!(names(Some(vec!["demo".into()])), ["a.md", "b.MARKDOWN", "d.demo"]);
+    assert_eq!(names(None).await, ["a.md", "b.MARKDOWN"]);
+    assert_eq!(names(Some(vec!["pdf".into()])).await, ["a.md", "b.MARKDOWN", "c.PDF"]);
+    assert_eq!(names(Some(vec!["demo".into()])).await, ["a.md", "b.MARKDOWN", "d.demo"]);
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn image_file_response_preserves_raw_bytes_and_legacy_data_url() {
+    use tauri::ipc::{InvokeResponseBody, IpcResponse};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.png");
+    let bytes = [0, 127, 128, 255];
+    std::fs::write(&path, bytes).unwrap();
+    let path = path.to_string_lossy().into_owned();
+
+    let response = read_image_file(path.clone()).await.unwrap().body().unwrap();
+    assert!(matches!(response, InvokeResponseBody::Raw(data) if data == bytes));
+    assert_eq!(read_image_data_url(path).await.unwrap(), "data:image/png;base64,AH+A/w==");
+}
+
+#[cfg(test)]
+#[test]
+fn app_state_write_replaces_previous_contents() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("app_state.json");
+
+    write_app_state(&path, r#"{"older":true}"#).unwrap();
+    write_app_state(&path, "{}").unwrap();
+
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "{}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
 #[cfg(test)]

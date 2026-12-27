@@ -1,7 +1,7 @@
 import { markdownTree, useFileViewerTabs } from "./documents/fileViewerTabs";
 import { fileExtension, markdownExtensions } from "./plugins/fileViewers";
 import type { Issue } from "./utils/recognition";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -51,7 +51,6 @@ import {
   WorkspaceDocumentsContext,
 } from "./documents/workspaceDocuments";
 import { WorkspaceFilesContext, type WorkspaceFiles } from "./documents/workspaceFiles";
-import { SettingsView } from "./components/SettingsView";
 import { PluginDomHost } from "./components/PluginDomHost";
 import {
   activeFolders,
@@ -150,6 +149,10 @@ function migrateLegacyKeybindings(
 function publishDocumentChange(change: { path: string; name: string; content: string }) {
   emitAppEvent("doc:change", change);
 }
+
+const SettingsView = lazy(() =>
+  import("./components/SettingsView").then((module) => ({ default: module.SettingsView })),
+);
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("workspace");
@@ -370,6 +373,20 @@ export default function App() {
   pluginRuntimeRef.current = pluginRuntime;
   const pluginToastTimerRef = useRef<number | null>(null);
   const localWriteAtRef = useRef<Map<string, number>>(new Map());
+  const pendingTextWrites = useRef(new Map<string, Promise<void>>());
+  const writeTextFile = useCallback((path: string, content: string) => {
+    const key = normPathKey(path);
+    const writes = pendingTextWrites.current;
+    const previous = writes.get(key);
+    const write = (previous?.catch(() => {}) ?? Promise.resolve())
+      .then(() => invoke<void>("write_text_file", { path, content }))
+      .finally(() => {
+        localWriteAtRef.current.set(key, Date.now());
+        if (writes.get(key) === write) writes.delete(key);
+      });
+    writes.set(key, write);
+    return write;
+  }, []);
   const externalConflictRef = useRef<Record<string, string>>({});
   const externalSyncInFlightRef = useRef(false);
   const openFilePathRef = useRef<(path: string, activate?: boolean, fromWorkspace?: boolean, targetGroup?: "current" | "other") => Promise<void>>(async () => {});
@@ -573,10 +590,7 @@ export default function App() {
     openFile: (path: string, options?: { targetGroup?: "current" | "other" }) =>
       openFilePathRef.current(path, true, false, options?.targetGroup),
     readFile: (path: string) => invoke<string>("read_text_file", { path }),
-    writeFile: (path: string, content: string) => {
-      localWriteAtRef.current.set(normPathKey(path), Date.now());
-      return invoke<void>("write_text_file", { path, content });
-    },
+    writeFile: writeTextFile,
     restoreWorkspaceFiles: async (request) => {
       const { root, changes } = request;
       const allowed = workspaceFoldersRef.current.some((path) => folderKey(path) === folderKey(root));
@@ -867,7 +881,8 @@ export default function App() {
     return () => { cancelled = true; };
   }, [applyWorkspaceSelection]);
 
-  // Save persisted state (debounced)
+  // Keep debounced writes ordered even when file I/O runs off the main thread.
+  const pendingStateSave = useRef(Promise.resolve());
   useEffect(() => {
     if (!hydrated) return;
     const timer = setTimeout(() => {
@@ -901,7 +916,10 @@ export default function App() {
         pluginSettings,
         settings,
       };
-      invoke("save_app_state", { stateJson: JSON.stringify(state, null, 2) }).catch(() => {});
+      const stateJson = JSON.stringify(state, null, 2);
+      pendingStateSave.current = pendingStateSave.current
+        .then(() => invoke<void>("save_app_state", { stateJson }))
+        .catch(() => {});
     }, 350);
     return () => clearTimeout(timer);
   }, [
@@ -1011,7 +1029,8 @@ export default function App() {
           const pathKey = normPathKey(latest.path);
           const writeAt = localWriteAtRef.current.get(pathKey) || 0;
           // Ignore reads racing with a save initiated by this app.
-          if (writeAt > startedAt || (writeAt > 0 && Date.now() - writeAt < 2000)) continue;
+          if (pendingTextWrites.current.has(pathKey) || writeAt > startedAt ||
+              (writeAt > 0 && Date.now() - writeAt < 2000)) continue;
 
           if (diskText === latest.savedContent) {
             delete externalConflictRef.current[latest.id];
@@ -1041,8 +1060,10 @@ export default function App() {
             ) {
               return prev;
             }
-            const latestWriteAt = localWriteAtRef.current.get(normPathKey(cur.path)) || 0;
-            if (latestWriteAt > startedAt || (latestWriteAt > 0 && Date.now() - latestWriteAt < 2000)) {
+            const latestPathKey = normPathKey(cur.path);
+            const latestWriteAt = localWriteAtRef.current.get(latestPathKey) || 0;
+            if (pendingTextWrites.current.has(latestPathKey) || latestWriteAt > startedAt ||
+                (latestWriteAt > 0 && Date.now() - latestWriteAt < 2000)) {
               return prev;
             }
             return prev.map((t) => {
@@ -1212,15 +1233,12 @@ export default function App() {
         filters: [{ name: "Markdown 文档", extensions: ["md", "markdown"] }],
       });
     },
-    write: (path, content) => {
-      localWriteAtRef.current.set(normPathKey(path), Date.now());
-      return invoke<void>("write_text_file", { path, content });
-    },
+    write: writeTextFile,
     onSaved: ({ path, name, wasVirtual }) => {
       emitAppEvent("doc:save", { path, name });
       if (wasVirtual && workspaceFoldersRef.current.length > 0) void refreshWorkspaces();
     },
-  }), [refreshWorkspaces, saveDocument]);
+  }), [refreshWorkspaces, saveDocument, writeTextFile]);
   const saveTabById = useCallback(async (tabId: string) => Boolean(await persistTab(tabId)), [persistTab]);
   saveDirtyDocsRef.current = async () => {
     const dirtyTabs = tabsRef.current.filter((tab) => tab.dirty && tab.path && !tab.isVirtual && !tab.loading);
@@ -1880,35 +1898,37 @@ export default function App() {
 
             {activeTab === "settings" && (
               <PresetCatalogContext.Provider value={presetCatalogService}>
-                <SettingsView
-                  health={health}
-                  checkingHealth={checkingHealth}
-                  settings={settings}
-                  onRefreshHealth={refreshHealth}
-                  onUpdateSettings={handleUpdateSettings}
-                  corePlugins={CORE_PLUGINS}
-                  disabledCorePluginIds={disabledCorePluginIds}
-                  onToggleCorePlugin={handleToggleCorePlugin}
-                  plugins={discoveredPlugins}
-                  enabledPluginIds={enabledPluginIds}
-                  pluginSettings={pluginSettings}
-                  pluginRuntimeErrors={pluginRuntime.runtimeErrors}
-                  pluginSettingsSections={pluginRuntime.settingsSections}
-                  pluginSettingsPages={pluginRuntime.settingsPages}
-                  focusPage={settingsPageFocus}
-                  registeredCommands={pluginRuntime.editorCommands}
-                  loadingPlugins={loadingPlugins}
-                  onRefreshPlugins={refreshPlugins}
-                  onTogglePlugin={handleTogglePlugin}
-                  onUpdatePluginSettings={handleUpdatePluginSettings}
-                  updateState={updateState}
-                  checkingUpdate={checkingUpdate}
-                  updateError={updateError}
-                  lastCheckedAt={updateLastCheckedAt}
-                  onCheckUpdates={checkRemoteUpdates}
-                  onCheckSinglePluginUpdate={checkSinglePluginUpdate}
-                  onClearUpdateError={() => setUpdateError(null)}
-                />
+                <Suspense fallback={<div role="status" className="p-4 text-sm">正在加载设置…</div>}>
+                  <SettingsView
+                    health={health}
+                    checkingHealth={checkingHealth}
+                    settings={settings}
+                    onRefreshHealth={refreshHealth}
+                    onUpdateSettings={handleUpdateSettings}
+                    corePlugins={CORE_PLUGINS}
+                    disabledCorePluginIds={disabledCorePluginIds}
+                    onToggleCorePlugin={handleToggleCorePlugin}
+                    plugins={discoveredPlugins}
+                    enabledPluginIds={enabledPluginIds}
+                    pluginSettings={pluginSettings}
+                    pluginRuntimeErrors={pluginRuntime.runtimeErrors}
+                    pluginSettingsSections={pluginRuntime.settingsSections}
+                    pluginSettingsPages={pluginRuntime.settingsPages}
+                    focusPage={settingsPageFocus}
+                    registeredCommands={pluginRuntime.editorCommands}
+                    loadingPlugins={loadingPlugins}
+                    onRefreshPlugins={refreshPlugins}
+                    onTogglePlugin={handleTogglePlugin}
+                    onUpdatePluginSettings={handleUpdatePluginSettings}
+                    updateState={updateState}
+                    checkingUpdate={checkingUpdate}
+                    updateError={updateError}
+                    lastCheckedAt={updateLastCheckedAt}
+                    onCheckUpdates={checkRemoteUpdates}
+                    onCheckSinglePluginUpdate={checkSinglePluginUpdate}
+                    onClearUpdateError={() => setUpdateError(null)}
+                  />
+                </Suspense>
               </PresetCatalogContext.Provider>
             )}
           </ErrorBoundary>

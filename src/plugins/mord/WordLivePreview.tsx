@@ -1372,44 +1372,55 @@ const PaginatedWordSheets = React.memo<{
     return parsed;
   }, [effectiveMd, rules, fileName, sourceMarkdown, referenceProvider]);
 
+  const [resolvedImageBlobs, setResolvedImageBlobs] = useState<Record<string, Blob>>({});
   const [resolvedImages, setResolvedImages] = useState<Record<string, string>>({});
+  const previewImageUrls = useRef(new Map<Blob, string>());
   const [imgLoadTick, setImgLoadTick] = useState(0);
   const imgRefsKey = useMemo(() => extractImageRefsFromMarkdown(effectiveMd).join("\n"), [effectiveMd]);
   const wsFoldersKey = useMemo(() => workspaceFolders.join("\n"), [workspaceFolders]);
 
   useEffect(() => {
     const refs = imgRefsKey ? imgRefsKey.split("\n") : [];
-    if (refs.length === 0) {
-      setResolvedImages((prev) => (Object.keys(prev).length === 0 ? prev : {}));
-      return;
-    }
     let cancelled = false;
     (async () => {
-      const loaded: Record<string, string> = {};
+      const loaded: Record<string, Blob> = {};
       for (const raw of refs) {
         const asset = await resolveAndLoadImage(raw, docPath, workspaceFolders);
-        if (asset?.dataUrl) {
-          loaded[raw] = asset.dataUrl;
-        }
+        if (cancelled) return;
+        if (asset) loaded[raw] = asset.blob;
       }
-      if (!cancelled) {
-        setResolvedImages((prev) => {
-          const prevKeys = Object.keys(prev);
-          const nextKeys = Object.keys(loaded);
-          if (
-            prevKeys.length === nextKeys.length &&
-            nextKeys.every((k) => prev[k] === loaded[k])
-          ) {
-            return prev;
-          }
-          return loaded;
-        });
-      }
+      setResolvedImageBlobs((previous) => {
+        const keys = Object.keys(loaded);
+        return keys.length === Object.keys(previous).length && keys.every((key) => previous[key] === loaded[key])
+          ? previous
+          : loaded;
+      });
     })();
     return () => {
       cancelled = true;
     };
   }, [imgRefsKey, docPath, wsFoldersKey, workspaceFolders]);
+
+  useLayoutEffect(() => {
+    const urls = previewImageUrls.current;
+    const nextUrls = new Map<Blob, string>();
+    const images: Record<string, string> = {};
+    for (const [reference, blob] of Object.entries(resolvedImageBlobs)) {
+      const url = nextUrls.get(blob) ?? urls.get(blob) ?? URL.createObjectURL(blob);
+      nextUrls.set(blob, url);
+      images[reference] = url;
+    }
+    for (const [blob, url] of urls) {
+      if (!nextUrls.has(blob)) URL.revokeObjectURL(url);
+    }
+    previewImageUrls.current = nextUrls;
+    setResolvedImages(images);
+  }, [resolvedImageBlobs]);
+
+  useLayoutEffect(() => () => {
+    for (const url of previewImageUrls.current.values()) URL.revokeObjectURL(url);
+    previewImageUrls.current.clear();
+  }, []);
 
   const handleImageLoaded = useCallback(() => {
     setImgLoadTick((t) => t + 1);

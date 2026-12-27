@@ -5,13 +5,22 @@ export const standaloneMarkdownImage = /^!\[((?:\\.|[^\]\\])*)\]\(((?:[^()\r\n]|
 
 export interface ResolvedImageAsset {
   resolvedPath: string;
-  dataUrl: string;
+  blob: Blob;
   fingerprint?: string | null;
 }
 
 const imageCache = new Map<string, ResolvedImageAsset | null>();
 const imageMissingCheckedAt = new Map<string, number>();
 const MISSING_RECHECK_MS = 5000;
+const imageMimeTypes: Record<string, string> = {
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  gif: "image/gif",
+};
 
 export interface LoadImageOptions {
   /** Allow a previously missing image to be resolved again (used by live preview polling). */
@@ -68,7 +77,7 @@ export function extractImageRefsFromMarkdown(md: string): string[] {
   return Array.from(refs);
 }
 
-/** Resolve a single raw image reference to its disk path + data URL (cached, revalidated by mtime/size). */
+/** Resolve a single raw image reference to its disk path + Blob (cached, revalidated by mtime/size). */
 export async function resolveAndLoadImage(
   rawPath: string,
   docPath: string,
@@ -112,9 +121,11 @@ export async function resolveAndLoadImage(
     } catch {
       fingerprint = null;
     }
-    const dataUrl = await invoke<string>("read_image_data_url", { path: resolved });
-    const asset: ResolvedImageAsset = { resolvedPath: resolved, dataUrl, fingerprint };
-    if (imageCache.size > 300) {
+    const bytes = await invoke<ArrayBuffer>("read_image_file", { path: resolved });
+    const extension = /\.([a-z]+)$/i.exec(resolved)?.[1].toLowerCase() ?? "";
+    const blob = new Blob([bytes], { type: imageMimeTypes[extension] ?? "application/octet-stream" });
+    const asset: ResolvedImageAsset = { resolvedPath: resolved, blob, fingerprint };
+    if (imageCache.size >= 300) {
       const first = imageCache.keys().next().value;
       if (first !== undefined) {
         imageCache.delete(first);
@@ -131,8 +142,8 @@ export async function resolveAndLoadImage(
   }
 }
 
-/** Rasterize an SVG data URL to a crisp 300 DPI PNG data URL using WebView2's built-in Chromium engine. */
-export async function rasterizeSvgDataUrlToPng(svgDataUrl: string): Promise<string | null> {
+/** Rasterize an SVG image to a 300 DPI PNG data URL with the browser's canvas renderer. */
+async function rasterizeSvgToPng(sourceUrl: string): Promise<string | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -160,7 +171,7 @@ export async function rasterizeSvgDataUrlToPng(svgDataUrl: string): Promise<stri
       }
     };
     img.onerror = () => resolve(null);
-    img.src = svgDataUrl;
+    img.src = sourceUrl;
   });
 }
 
@@ -184,9 +195,12 @@ export async function buildSvgPngFallbackMap(
       const norm = asset.resolvedPath.toLowerCase();
       if (seenResolved.has(norm)) continue;
       seenResolved.add(norm);
-      const pngDataUrl = await rasterizeSvgDataUrlToPng(asset.dataUrl);
-      if (pngDataUrl) {
-        result[asset.resolvedPath] = pngDataUrl;
+      const sourceUrl = URL.createObjectURL(asset.blob);
+      try {
+        const pngDataUrl = await rasterizeSvgToPng(sourceUrl);
+        if (pngDataUrl) result[asset.resolvedPath] = pngDataUrl;
+      } finally {
+        URL.revokeObjectURL(sourceUrl);
       }
     }
   }
