@@ -6,7 +6,7 @@ src-tauri/gen/
 src-tauri/resources/
 data/
 output/
-plugins/
+/plugins/
 __pycache__/
 *.pyc
 Pagella.exe

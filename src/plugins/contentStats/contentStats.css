@@ -1,0 +1,93 @@
+.mdx-content-stats {
+  --mdx-bg: #ffffff;
+  --mdx-border: #e4e4e7;
+  --mdx-text: #71717a;
+  --mdx-strong: #27272a;
+  --mdx-divider: #e4e4e7;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  max-width: 100%;
+  padding: 0 2px;
+  border: 1px solid var(--mdx-border);
+  border-radius: 8px;
+  background: var(--mdx-bg);
+  color: var(--mdx-text);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.dark .mdx-content-stats {
+  --mdx-bg: #18181b;
+  --mdx-border: #35363a;
+  --mdx-text: #a1a1aa;
+  --mdx-strong: #f4f4f5;
+  --mdx-divider: #35363a;
+}
+
+.mdx-content-stats .mdx-items {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.mdx-content-stats .mdx-stat {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.mdx-content-stats .mdx-stat + .mdx-stat::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 1px;
+  height: 11px;
+  margin-top: -5.5px;
+  background: var(--mdx-divider);
+}
+
+.mdx-content-stats .mdx-stat-label {
+  color: var(--mdx-text);
+}
+
+.mdx-content-stats .mdx-label-short {
+  display: none;
+}
+
+.mdx-content-stats .mdx-stat-value {
+  color: var(--mdx-strong);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mdx-content-stats .mdx-empty {
+  padding: 0 8px;
+  color: var(--mdx-text);
+  opacity: 0.85;
+}
+
+/* When the slot is narrow, switch to compact metric names before clipping. */
+@container (max-width: 300px) {
+  .mdx-content-stats .mdx-stat {
+    padding: 0 6px;
+  }
+
+  .mdx-content-stats .mdx-label-full {
+    display: none;
+  }
+
+  .mdx-content-stats .mdx-label-short {
+    display: inline;
+  }
+}

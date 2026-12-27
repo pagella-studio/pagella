@@ -1,0 +1,63 @@
+.pdf-scroll { scrollbar-gutter: stable; }
+.pdf-scroll canvas { user-select: none; }
+/* PDF.js positions text in the unrotated page's coordinate system. */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  transform-origin: 0 0;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  user-select: text;
+  --scale-round-x: 0.01px;
+  --scale-round-y: 0.01px;
+  --min-font-size: 1;
+}
+.pdf-text-layer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.pdf-text-layer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.pdf-text-layer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.pdf-text-layer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  cursor: text;
+  user-select: text;
+  white-space: pre;
+  transform-origin: 0 0;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+.pdf-text-layer ::selection { background: rgb(64 145 255 / 35%); color: transparent; }
+.pdf-text-layer br::selection { background: transparent; }
+.pdf-view[data-paper="dark"] :is([data-page], .pdf-thumbnail) { background: #1b1b1c; }
+.pdf-view[data-paper="dark"] :is([data-page], .pdf-thumbnail) canvas {
+  filter: invert(.9) hue-rotate(180deg) brightness(1.06);
+}
+.pdf-control-group {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 6px;
+}
+.pdf-control-group button {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.pdf-control-group button:hover, .pdf-control-group button[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.pdf-control-group button:disabled { opacity: .35; cursor: default; }
+.pdf-controls svg { width: 14px; height: 14px; }
+.pdf-thumbnail { outline: 1px solid #a1a1aa55; }
+.pdf-thumbnail canvas { position: absolute; inset: 0; }
+.pdf-thumbnails button:hover .pdf-thumbnail { outline: 2px solid #93b4eb; }
+.pdf-thumbnails button[aria-current] .pdf-thumbnail { outline: 3px solid #4385ef; }
+.pdf-thumbnails button[aria-current] { font-weight: 600; color: #4385ef; }

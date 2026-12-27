@@ -1,0 +1,671 @@
+import { startTransition, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  Link2,
+  Loader2,
+  Maximize2,
+  SlidersHorizontal,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { ErrorBoundary } from "../../components/ErrorBoundary";
+import { PluginDomHost } from "../../components/PluginDomHost";
+import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
+import type { PreviewRenderStats } from "../../types";
+import { publishPreviewStats } from "../../utils/previewStats";
+import { PaperThemeSwitch, usePaperTheme } from "../../components/PaperThemeSwitch";
+import { usePreviewServices } from "../previewContext";
+import type { WorkspaceTabContext, WorkspaceTabViews } from "../workspaceTabs";
+import { MordFormatBar } from "./MordFormatBar";
+import { capturePreviewZoomAnchor, restorePreviewZoomAnchor, type PreviewZoomAnchor } from "./previewZoomAnchor";
+import { useWordPreviewSync } from "./useWordPreviewSync";
+import { WordLivePreview } from "./WordLivePreview";
+
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 2.0;
+const clampZoom = (value: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
+
+interface MordPaneProps {
+  context: WorkspaceTabContext;
+  views: WorkspaceTabViews;
+  onRunConvert: () => Promise<void>;
+}
+
+export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
+  const { active: activeDoc } = useWorkspaceDocuments();
+  const {
+    isDarkUi,
+    settings,
+    rules: activeMdPreset,
+    availableFonts,
+    availableMathFonts,
+    onUpdateRules,
+    ribbonGroupWidths,
+    ribbonLocked,
+    onRibbonLockedChange,
+    onResizeRibbonGroup,
+    workspaceFolders,
+    conversion,
+    referenceProvider: pluginReferenceProvider,
+    hooks: pluginPreviewHooks,
+    toolbarItems: pluginPreviewToolbarItems,
+    actions: pluginPreviewActions,
+    exporters: pluginExporters,
+  } = usePreviewServices();
+  const {
+    isConverting,
+    convertMessage,
+    convertProgress,
+    convertStatus,
+    convertError,
+    lastOutputPath,
+    lastDurationMs,
+  } = conversion;
+  const { recognition } = settings;
+  const multiPagePreview = settings.multiPagePreview !== false;
+  const highlightPreviewActiveLine = settings.highlightPreviewActiveLine !== false;
+  const showWordPanel = context.visible;
+  const { activeEditor, activeSourceLine, editorViewRef, isResizing, navigateToEditorLine, openContextMenu } = views;
+  const formatPanelId = `mord-format-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [formatBarOpen, setFormatBarOpen] = useState(false);
+  const formatExpanded = formatBarOpen || ribbonLocked;
+  const [syncScroll, setSyncScroll] = useState(true);
+  const [autoFitZoom, setAutoFitZoom] = useState(true);
+  const [zoom, setZoom] = useState(0.9);
+  const zoomRequest = useRef<{ value: number; anchor: PreviewZoomAnchor | null }>({ value: zoom, anchor: null });
+  const [rightViewportWidth, setRightViewportWidth] = useState(800);
+  const {
+    rightScrollRef,
+    handleRightPaneScroll,
+    handlePreviewSelectionSync,
+    invalidatePreviewScrollCache: onLayoutChange,
+    scrollPreviewForZoom,
+  } = useWordPreviewSync({
+    activeEditor,
+    editorViewRef,
+    syncScroll,
+    wordPanelVisible: showWordPanel,
+    activeSourceLine,
+    documentId: activeDoc?.id ?? "",
+  });
+  const previewRules = useMemo(
+    () => ({ ...activeMdPreset, recognition, multiPagePreview }),
+    [activeMdPreset, recognition, multiPagePreview]
+  );
+
+  // Roving tabindex fallback for role="toolbar" when native focusgroup is unsupported.
+  useEffect(() => {
+    const bar = toolbarRef.current;
+    if (!bar || !showWordPanel) return;
+    if (typeof HTMLElement !== "undefined" && "focusGroup" in HTMLElement.prototype) return;
+    const getItems = () =>
+      Array.from(bar.querySelectorAll<HTMLButtonElement>("button:not([disabled])")).filter(
+        (el) => el.offsetParent !== null
+      );
+    const syncInitial = () => {
+      const items = getItems();
+      if (!items.length) return;
+      const hasZero = items.some((b) => b.tabIndex === 0);
+      items.forEach((b, i) => {
+        if (!hasZero) b.tabIndex = i === 0 ? 0 : -1;
+        else if (b.tabIndex !== 0) b.tabIndex = -1;
+      });
+    };
+    syncInitial();
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as HTMLButtonElement | null;
+      const items = getItems();
+      if (!target || !items.includes(target)) return;
+      items.forEach((b) => {
+        b.tabIndex = b === target ? 0 : -1;
+      });
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      const items = getItems();
+      const idx = items.indexOf(bar.ownerDocument.activeElement as HTMLButtonElement);
+      if (idx < 0 || !items.length) return;
+      const rtl = getComputedStyle(bar).direction === "rtl";
+      let next = -1;
+      switch (event.key) {
+        case "ArrowRight":
+          next = (idx + (rtl ? -1 : 1) + items.length) % items.length;
+          break;
+        case "ArrowLeft":
+          next = (idx + (rtl ? 1 : -1) + items.length) % items.length;
+          break;
+        case "Home":
+          next = 0;
+          break;
+        case "End":
+          next = items.length - 1;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      items[next]?.focus();
+    };
+    bar.addEventListener("focusin", onFocusIn);
+    bar.addEventListener("keydown", onKeyDown);
+    return () => {
+      bar.removeEventListener("focusin", onFocusIn);
+      bar.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showWordPanel, pluginPreviewToolbarItems.length, pluginPreviewActions.length, pluginExporters.length, convertStatus, isConverting]);
+
+  const computeFitZoom = useCallback(
+    (containerWidth: number) => {
+      const { size, orientation } = activeMdPreset.page;
+      const [width, height] = size === "Letter" ? [21.59, 27.94] : size === "B5" ? [17.6, 25.0] : [21.0, 29.7];
+      const paperWidth = Math.round((orientation === "landscape" ? height : width) * 34.3);
+      return clampZoom(Math.max(240, containerWidth - 48) / paperWidth);
+    },
+    [activeMdPreset.page]
+  );
+
+  const changeZoom = useCallback(
+    (value: number, focus?: { x: number; y: number }) => {
+      if (value === zoomRequest.current.value) return;
+      const node = rightScrollRef.current;
+      zoomRequest.current = { value, anchor: node ? capturePreviewZoomAnchor(node, focus) : null };
+      setZoom(value);
+    },
+    [rightScrollRef]
+  );
+
+  useLayoutEffect(() => {
+    const node = rightScrollRef.current;
+    const { value, anchor } = zoomRequest.current;
+    if (value !== zoom || !anchor || !node) return;
+    zoomRequest.current.anchor = null;
+    scrollPreviewForZoom(() => restorePreviewZoomAnchor(node, anchor));
+  }, [rightScrollRef, scrollPreviewForZoom, zoom]);
+
+  function handleFitWidth(focus?: { x: number; y: number }) {
+    setAutoFitZoom(true);
+    const node = rightScrollRef.current;
+    changeZoom(node ? computeFitZoom(node.clientWidth) : 1, focus);
+  }
+
+  const zoomBy = useCallback(
+    (step: number, focus?: { x: number; y: number }) => {
+      setAutoFitZoom(false);
+      changeZoom(step === 0 ? 1 : clampZoom(zoomRequest.current.value + step), focus);
+    },
+    [changeZoom]
+  );
+
+  useEffect(() => {
+    const node = rightScrollRef.current;
+    const owner = node?.ownerDocument.defaultView;
+    if (!node || !owner || !showWordPanel) return;
+    let frame: number | undefined;
+    let timer: number | undefined;
+
+    const measure = () => {
+      if (frame !== undefined) owner.cancelAnimationFrame(frame);
+      frame = owner.requestAnimationFrame(() => {
+        frame = undefined;
+        const width = node.clientWidth;
+        if (width < 120) return;
+        setRightViewportWidth((previous) => (Math.abs(previous - width) >= 6 ? width : previous));
+        if (autoFitZoom) {
+          const next = computeFitZoom(width);
+          changeZoom(next);
+        }
+      });
+    };
+
+    const scheduleMeasure = () => {
+      if (timer !== undefined) owner.clearTimeout(timer);
+      if (isResizing.current) {
+        measure();
+      } else {
+        timer = owner.setTimeout(measure, 150);
+      }
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey || event.deltaY === 0) return;
+      event.preventDefault();
+      zoomBy(event.deltaY < 0 ? 0.1 : -0.1, { x: event.clientX, y: event.clientY });
+    };
+
+    measure();
+    const observer = new ResizeObserver(scheduleMeasure);
+    observer.observe(node);
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("wheel", onWheel);
+      if (timer !== undefined) owner.clearTimeout(timer);
+      if (frame !== undefined) owner.cancelAnimationFrame(frame);
+    };
+  }, [autoFitZoom, changeZoom, computeFitZoom, context.ownerDocument, isResizing, rightScrollRef, showWordPanel, zoomBy]);
+
+  function onContextMenu(event: MouseEvent<HTMLDivElement>) {
+    const focus = { x: event.clientX, y: event.clientY };
+    const block = (event.target as Element).closest<HTMLElement>("[data-line], [data-line-start]");
+    const line = block?.dataset.line ?? block?.dataset.lineStart;
+    const ownerDocument = event.currentTarget.ownerDocument;
+    const selection = ownerDocument.getSelection();
+    const text = selection && event.currentTarget.contains(selection.anchorNode) ? selection.toString() : "";
+    openContextMenu(event, [
+      {
+        id: "copy",
+        label: "复制所选文字",
+        shortcut: "Ctrl+C",
+        disabled: !text,
+        onClick: () => ownerDocument.defaultView?.navigator.clipboard.writeText(text),
+      },
+      {
+        id: "source",
+        label: "定位到 Markdown 源码",
+        disabled: !activeDoc || line == null,
+        onClick: () => {
+          if (line != null) navigateToEditorLine(Number(line) + 1);
+        },
+      },
+      { id: "zoom-in", label: "放大", disabled: zoom >= MAX_ZOOM, onClick: () => zoomBy(0.1, focus) },
+      { id: "zoom-out", label: "缩小", disabled: zoom <= MIN_ZOOM, onClick: () => zoomBy(-0.1, focus) },
+      { id: "zoom-reset", label: "重置为 100%", onClick: () => zoomBy(0, focus) },
+      { id: "fit-width", label: "适应宽度", onClick: () => handleFitWidth(focus) },
+    ]);
+  }
+
+  function handleOpenSystem(path: string, revealInFolder: boolean) {
+    void invoke("open_path_in_system", { path, revealInFolder }).catch(() => {});
+  }
+
+  const [previewDocument, setPreviewDocument] = useState(activeDoc);
+  useEffect(() => {
+    if (!showWordPanel || activeDoc === previewDocument) return;
+    if (activeDoc?.id !== previewDocument?.id) {
+      setPreviewDocument(activeDoc);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      startTransition(() => setPreviewDocument(activeDoc));
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [activeDoc, previewDocument, showWordPanel]);
+  const previewMarkdown = (activeDoc?.id === previewDocument?.id ? previewDocument : activeDoc)?.content ?? "";
+  const lastPreviewLine = useRef<{ documentId: string; line: number | null } | null>(null);
+  const hasCurrentPreview = activeDoc === previewDocument;
+  useLayoutEffect(() => {
+    if (activeDoc && hasCurrentPreview) {
+      lastPreviewLine.current = { documentId: activeDoc.id, line: activeSourceLine };
+    }
+  }, [activeDoc, activeSourceLine, hasCurrentPreview]);
+  const previewLine = hasCurrentPreview
+    ? activeSourceLine
+    : lastPreviewLine.current?.documentId === activeDoc?.id
+      ? lastPreviewLine.current?.line ?? null
+      : null;
+  const [wordPaperTheme, setWordPaperTheme] = usePaperTheme(isDarkUi);
+
+  const hasDocument = Boolean(activeDoc);
+  const publishDocumentStats = useCallback(
+    (stats: PreviewRenderStats) => {
+      publishPreviewStats({
+        ...stats,
+        hasDocument,
+      });
+    },
+    [hasDocument]
+  );
+
+  const previewSourceMarkdown = useMemo(() => {
+    let md = previewMarkdown;
+    for (const hook of pluginPreviewHooks) {
+      if (hook.transformMarkdown) {
+        md = hook.transformMarkdown(md);
+      }
+    }
+    if (pluginReferenceProvider) {
+      const syntax = pluginReferenceProvider.createSyntax(recognition, md);
+      let fence = "";
+      md = md
+        .split(/\r?\n/)
+        .map((line) => {
+          const trimmed = line.trimStart();
+          const marker = trimmed.match(/^(`{3,}|~{3,})/)?.[1] || "";
+          if (fence) {
+            if (marker && marker[0] === fence[0] && marker.length >= fence.length) {
+              fence = "";
+            }
+            return line;
+          }
+          if (marker) {
+            fence = marker;
+            return line;
+          }
+          return syntax.normalize(line);
+        })
+        .join("\n");
+    }
+    return md;
+  }, [previewMarkdown, pluginPreviewHooks, pluginReferenceProvider, recognition]);
+
+  useEffect(() => {
+    onLayoutChange();
+  }, [previewSourceMarkdown, activeDoc?.id, zoom, previewRules, rightViewportWidth, onLayoutChange]);
+
+  const statusAnnouncement =
+    !isConverting && convertStatus === "done" && lastOutputPath
+      ? `已导出 Word 文档至 ${lastOutputPath}`
+      : !isConverting && convertStatus === "error" && convertError
+        ? `导出失败：${convertError}`
+        : "";
+
+  return (
+    <div className="mord-pane word-preview-pane flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden bg-[#f0f0f2] dark:bg-[#151517]">
+      <div
+        ref={toolbarRef}
+        role="toolbar"
+        aria-label="mord 工具栏"
+        {...({ focusgroup: "toolbar wrap" } as Record<string, string>)}
+        className={
+          showWordPanel
+            ? "shrink-0 h-9 px-2.5 border-b border-zinc-200/70 dark:border-[#2c2c2e] bg-[#fafafa] dark:bg-[#18181a] flex items-center gap-2"
+            : "hidden"
+        }
+      >
+        <div className="word-preview-controls flex flex-1 min-w-0 items-center gap-2 overflow-x-auto no-scrollbar">
+          <div role="group" aria-label="预览与排版控制" className="flex items-center gap-1.5 shrink-0">
+            <PaperThemeSwitch theme={wordPaperTheme} onChange={setWordPaperTheme} />
+
+            <button
+              type="button"
+              aria-label="同步滚动"
+              aria-pressed={syncScroll}
+              title={syncScroll ? "同步滚动：开" : "同步滚动：关"}
+              onClick={() => setSyncScroll((v) => !v)}
+              className={`min-w-6 min-h-6 w-7 h-6.5 rounded-md border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                syncScroll
+                  ? "border-zinc-400 dark:border-[#52545a] bg-zinc-200/80 dark:bg-[#2d2d2e] text-zinc-900 dark:text-[#f9fafb]"
+                  : "border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              }`}
+            >
+              <Link2 aria-hidden="true" className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              data-mord-format-toggle
+              aria-label="排版"
+              aria-expanded={formatExpanded}
+              aria-controls={formatPanelId}
+              title={
+                ribbonLocked
+                  ? "排版（已锁定）"
+                  : formatExpanded
+                    ? "收起排版"
+                    : "展开排版"
+              }
+              onClick={() => {
+                if (ribbonLocked) {
+                  onRibbonLockedChange(false);
+                  setFormatBarOpen(false);
+                } else {
+                  setFormatBarOpen((v) => !v);
+                }
+              }}
+              className={`min-w-6 min-h-6 h-6.5 px-2 rounded-md border text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                formatExpanded
+                  ? "border-zinc-400 dark:border-[#52545a] bg-zinc-200/80 dark:bg-[#2d2d2e] text-zinc-900 dark:text-[#f9fafb]"
+                  : "border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e]"
+              }`}
+            >
+              <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <span className="word-preview-action-label">排版</span>
+            </button>
+          </div>
+
+          <span role="separator" aria-orientation="vertical" className="h-4 w-px border-l border-zinc-200 dark:border-[#2c2c2e] shrink-0" />
+
+          {/* Plugin preview-toolbar slot (between preview controls and export actions) */}
+          <div className="word-preview-toolbar-slot flex-1 min-w-0 flex items-center gap-1.5 overflow-hidden">
+            {pluginPreviewToolbarItems.map((item) => (
+              <PluginDomHost
+                key={item.id}
+                render={item.render}
+                className="shrink-0 min-w-0 max-w-full"
+              />
+            ))}
+          </div>
+
+          <div role="group" aria-label="缩放与导出操作" className="flex items-center gap-1.5 shrink-0">
+            <div
+              role="group"
+              aria-label="页面缩放"
+              className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 text-[11px]"
+            >
+              <button
+                type="button"
+                aria-label="缩小"
+                aria-disabled={zoom <= MIN_ZOOM}
+                onClick={() => {
+                  if (zoom > MIN_ZOOM) zoomBy(-0.1);
+                }}
+                title="缩小"
+                className={`w-6 h-5.5 rounded flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                  zoom <= MIN_ZOOM ? "opacity-35 cursor-default" : ""
+                }`}
+              >
+                <ZoomOut aria-hidden="true" className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                aria-label={`当前缩放 ${Math.round(zoom * 100)}%，点击重置为 100%`}
+                onClick={() => zoomBy(0)}
+                title="重置 100%"
+                className="px-1.5 h-5.5 rounded font-mono font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer min-w-[42px] text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                aria-label="放大"
+                aria-disabled={zoom >= MAX_ZOOM}
+                onClick={() => {
+                  if (zoom < MAX_ZOOM) zoomBy(0.1);
+                }}
+                title="放大"
+                className={`w-6 h-5.5 rounded flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                  zoom >= MAX_ZOOM ? "opacity-35 cursor-default" : ""
+                }`}
+              >
+                <ZoomIn aria-hidden="true" className="w-3 h-3" />
+              </button>
+              <div className="w-px h-3.5 bg-zinc-200 dark:bg-zinc-700 mx-0.5" />
+              <button
+                type="button"
+                aria-label="自适应宽度"
+                aria-pressed={autoFitZoom}
+                onClick={() => handleFitWidth()}
+                title={autoFitZoom ? "自适应宽度：开" : "适应宽度"}
+                className={`w-6 h-5.5 rounded flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                  autoFitZoom
+                    ? "bg-zinc-200 dark:bg-[#353638] text-zinc-900 dark:text-[#f9fafb]"
+                    : "text-zinc-500 hover:text-zinc-900 dark:hover:text-[#f9fafb] hover:bg-zinc-100 dark:hover:bg-[#2d2d2e]"
+                }`}
+              >
+                <Maximize2 aria-hidden="true" className="w-3 h-3" />
+              </button>
+            </div>
+
+            {isConverting && (
+              <div className="flex items-center gap-1 text-[11.5px] text-zinc-700 dark:text-zinc-200">
+                <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+                <span className="max-w-[110px] truncate hidden lg:inline">{convertMessage}</span>
+                <span className="font-mono">{convertProgress}%</span>
+              </div>
+            )}
+
+            {!isConverting && convertStatus === "done" && lastOutputPath && (
+              <div className="flex items-center gap-1">
+                <span
+                  title={`已导出至 ${lastOutputPath} (${(lastDurationMs / 1000).toFixed(2)}s)`}
+                  className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400"
+                >
+                  <CheckCircle2 aria-hidden="true" className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline font-mono">{(lastDurationMs / 1000).toFixed(1)}s</span>
+                </span>
+                <button
+                  type="button"
+                  aria-label="打开输出文件"
+                  onClick={() => handleOpenSystem(lastOutputPath, false)}
+                  title="打开文件"
+                  className="min-w-6 min-h-6 w-6.5 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
+                >
+                  <ExternalLink aria-hidden="true" className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="在资源管理器中打开"
+                  onClick={() => handleOpenSystem(lastOutputPath, true)}
+                  title="定位文件"
+                  className="min-w-6 min-h-6 w-6.5 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
+                >
+                  <FolderOpen aria-hidden="true" className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {!isConverting && convertStatus === "error" && (
+              <span
+                title={convertError}
+                className="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 max-w-[140px] truncate"
+              >
+                <AlertCircle aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{convertError}</span>
+              </span>
+            )}
+
+            {pluginPreviewActions.map(({ id, label, title, Icon, run }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  if (!isConverting) run();
+                }}
+                aria-disabled={isConverting}
+                title={title}
+                aria-label={label}
+                className={`min-h-6 h-6.5 px-2 rounded-md text-[12px] font-medium border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] inline-flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                  isConverting ? "opacity-40 cursor-default" : ""
+                }`}
+              >
+                {Icon && <Icon className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-300" />}
+                <span className="word-preview-action-label">{label}</span>
+              </button>
+            ))}
+
+            {pluginExporters.map((exp) => {
+              const disabled = isConverting || !activeDoc;
+              return (
+                <button
+                  key={exp.id}
+                  type="button"
+                  aria-disabled={disabled}
+                  title={`导出 .${exp.extension}`}
+                  onClick={() => {
+                    if (disabled || !activeDoc) return;
+                    void exp.run({
+                      markdown: activeDoc.content,
+                      docPath: activeDoc.path,
+                      docName: activeDoc.name,
+                      rules: activeMdPreset,
+                    });
+                  }}
+                  className={`min-h-6 h-6.5 px-2 rounded-md text-[12px] font-medium border border-zinc-300 dark:border-[#43454a] bg-zinc-100 dark:bg-[#2c2c2e] text-zinc-800 dark:text-[#f9fafb] hover:bg-zinc-200 dark:hover:bg-[#353638] inline-flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                    disabled ? "opacity-40 cursor-default" : ""
+                  }`}
+                >
+                  <Download aria-hidden="true" className="w-3 h-3" />
+                  <span>{exp.label}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (!isConverting && activeDoc) void onRunConvert();
+              }}
+              aria-disabled={isConverting || !activeDoc}
+              title="导出 Word"
+              aria-label="导出 Word"
+              className={`min-h-6 h-6.5 px-2.5 rounded-md text-[12px] font-semibold bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] hover:bg-zinc-800 dark:hover:bg-white inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                isConverting || !activeDoc ? "opacity-40 cursor-not-allowed" : ""
+              }`}
+            >
+              {isConverting ? (
+                <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download aria-hidden="true" className="w-3.5 h-3.5" />
+              )}
+              <span className="word-preview-action-label">导出 Word</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p role="status" className="sr-only">
+        {statusAnnouncement}
+      </p>
+
+      {showWordPanel && (
+        <MordFormatBar
+          panelId={formatPanelId}
+          open={formatBarOpen}
+          locked={ribbonLocked}
+          onRequestClose={() => setFormatBarOpen(false)}
+          onLockedChange={(nextLocked) => {
+            onRibbonLockedChange(nextLocked);
+            setFormatBarOpen(true);
+          }}
+          activeMdPreset={activeMdPreset}
+          availableFonts={availableFonts}
+          availableMathFonts={availableMathFonts}
+          groupWidths={ribbonGroupWidths}
+          onUpdateMdPreset={onUpdateRules}
+          onResizeRibbonGroup={onResizeRibbonGroup}
+        />
+      )}
+
+      <div
+        ref={rightScrollRef}
+        onContextMenu={onContextMenu}
+        onScroll={handleRightPaneScroll}
+        onMouseUp={(e) => {
+          if (e.button === 0) e.currentTarget.ownerDocument.defaultView?.setTimeout(handlePreviewSelectionSync, 0);
+        }}
+        onDoubleClick={(e) => e.currentTarget.ownerDocument.defaultView?.setTimeout(handlePreviewSelectionSync, 0)}
+        className={showWordPanel ? "flex-1 min-h-0 overflow-auto [overflow-anchor:none] p-5" : "hidden"}
+      >
+        <ErrorBoundary fallbackTitle="预览刷新异常">
+          <WordLivePreview
+            rules={previewRules}
+            sourceMarkdown={activeDoc ? previewSourceMarkdown : undefined}
+            docPath={activeDoc?.path || ""}
+            workspaceFolders={workspaceFolders}
+            fileName={activeDoc?.stem || "示例文档"}
+            referenceProvider={pluginReferenceProvider}
+            zoom={zoom}
+            paperTheme={wordPaperTheme}
+            viewportWidth={rightViewportWidth}
+            activeSourceLine={activeDoc && highlightPreviewActiveLine ? previewLine : null}
+            onStatsChange={publishDocumentStats}
+          />
+        </ErrorBoundary>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,860 @@
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Compartment, EditorState, type Extension, RangeSetBuilder, type Text, Transaction } from "@codemirror/state";
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+  drawSelection,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { HighlightStyle, bracketMatching, syntaxHighlighting } from "@codemirror/language";
+import {
+  SearchQuery,
+  highlightSelectionMatches,
+  searchKeymap,
+  setSearchQuery,
+} from "@codemirror/search";
+import {
+  acceptCompletion,
+  autocompletion,
+  type CompletionSource,
+} from "@codemirror/autocomplete";
+import { tags } from "@lezer/highlight";
+import { markdownTables, TableStyle, TableTheme } from "codemirror-markdown-tables";
+import { markdownMathExtension } from "../../utils/markdownMath";
+import { editorDocumentPath } from "../../documents/editorDocumentPath";
+import {
+  cancelEditorReview,
+  editorReviewExtension,
+  registerEditorReviewCompartment,
+  unregisterEditorReviewCompartment,
+} from "./editorReview";
+import { clearInlineDiff, inlineDiffExtension } from "../editorDiff/inlineDiffExtension";
+
+interface MarkdownCodeEditorProps {
+  tabKey?: string;
+  value: string;
+  fontSize: number;
+  showLineNumbers: boolean;
+  centerCaretOnInput?: boolean;
+  caretAnchorPercent?: number;
+  bgColor?: string;
+  editorViewRef?: React.MutableRefObject<EditorView | null>;
+  onEditorViewChange?: (view: EditorView | null) => void;
+  documentRoot?: Document;
+  extraExtensions?: Extension[];
+  onChange: (next: string) => void;
+  onCursorLineChange?: (lineIdx: number) => void;
+  onSave?: () => void;
+  completionSources?: CompletionSource[];
+  docPath?: string;
+}
+
+// Keep navigation and occurrence selection available independently of search UI.
+const EDITOR_NAVIGATION_KEYMAP = searchKeymap.filter(
+  (binding) =>
+    binding.key !== "Mod-f" &&
+    binding.key !== "F3" &&
+    binding.key !== "Mod-g" &&
+    binding.key !== "Escape"
+);
+
+const ZH_CM_PHRASES: Record<string, string> = {
+  Find: "查找",
+  Replace: "替换",
+  next: "下一个",
+  previous: "上一个",
+  all: "全部",
+  "match case": "区分大小写",
+  "by word": "全词匹配",
+  regexp: "正则",
+  replace: "替换",
+  "replace all": "全部替换",
+  close: "关闭",
+  "current match": "当前匹配",
+  "replaced $ matches": "已替换 $ 处",
+  "replaced match on line $": "已替换第 $ 行匹配项",
+  "on line": "位于第",
+};
+
+/** Editor typography: Fira Code for Latin/symbols + regular Microsoft YaHei for Chinese. */
+const IDE_FONT_FAMILY =
+  "'Fira Code', 'Microsoft YaHei', Consolas, 'Courier New', monospace";
+const IDE_FONT_LIGATURES =
+  "'cv01', 'cv02', 'cv06', 'ss01', 'ss03', 'ss04', 'cv16', 'cv31', 'cv30', 'cv28'";
+
+/**
+ * Match the interactive Markdown table widget to the surrounding editor.
+ * Theme values use CSS variables (instead of the package's separate dark
+ * theme) so the table follows the app's `.dark` class just like the rest of
+ * the CodeMirror UI.
+ *
+ * `patches/codemirror-markdown-tables@1.0.1.patch` keeps unformatted tables
+ * visible without rewriting the file as soon as it opens; alignment is written
+ * only after an actual document edit.
+ */
+const MD_TABLE_EXTENSION = markdownTables({
+  theme: TableTheme.light.with({
+    "--tbl-theme-row-background": "var(--cm-bg)",
+    "--tbl-theme-header-row-background": "var(--cm-table-header-bg)",
+    "--tbl-theme-even-row-background": "var(--cm-bg)",
+    "--tbl-theme-odd-row-background": "var(--cm-bg)",
+    "--tbl-theme-border-color": "var(--cm-table-border)",
+    "--tbl-theme-border-hover-color": "var(--cm-table-border-hover)",
+    "--tbl-theme-border-active-color": "var(--cm-table-border-active)",
+    "--tbl-theme-outline-color": "var(--cm-table-accent)",
+    "--tbl-theme-text-color": "var(--cm-fg)",
+    "--tbl-theme-menu-border-color": "var(--cm-table-border)",
+    "--tbl-theme-menu-background": "var(--surface-0)",
+    "--tbl-theme-menu-hover-background": "var(--surface-2)",
+    "--tbl-theme-menu-text-color": "var(--text-primary)",
+    "--tbl-theme-menu-hover-text-color": "var(--text-primary)",
+    "--tbl-theme-select-all-focus-overlay": "var(--cm-table-selection)",
+    "--tbl-theme-select-all-blur-overlay": "var(--cm-table-selection-blur)",
+  }),
+  style: TableStyle.default.with({
+    "--tbl-style-font-family": IDE_FONT_FAMILY,
+    "--tbl-style-font-size": "inherit",
+    "--tbl-style-menu-font-family": "'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif",
+    "--tbl-style-menu-font-size": "12px",
+    "--tbl-style-default-header-alignment": "left",
+  }),
+  selectionType: "codemirror",
+  handlePosition: "inside",
+  lineWrapping: "wrap",
+  extensions: [keymap.of(defaultKeymap)],
+  globalKeyBindings: [...historyKeymap],
+});
+
+/** Foreground-only Markdown highlight style (no background fill blocks). */
+const mdHighlightStyle = HighlightStyle.define([
+  { tag: tags.processingInstruction, color: "var(--cm-meta)" },
+  { tag: tags.meta, color: "var(--cm-meta)" },
+  { tag: tags.contentSeparator, color: "var(--cm-meta)" },
+  { tag: tags.comment, color: "var(--cm-comment)", fontStyle: "italic" },
+  // Put headings AFTER processingInstruction so leading '###' hashes inherit the heading color
+  { tag: [tags.heading, tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6], color: "var(--cm-heading)", fontWeight: "700" },
+  { tag: tags.strong, color: "var(--cm-strong)", fontWeight: "700" },
+  { tag: tags.emphasis, color: "var(--cm-emphasis)", fontStyle: "italic" },
+  { tag: tags.quote, color: "var(--cm-quote)" },
+  { tag: tags.link, color: "var(--cm-link)" },
+  { tag: tags.url, color: "var(--cm-url)", textDecoration: "underline" },
+  { tag: tags.monospace, color: "var(--cm-code)" },
+  { tag: tags.list, color: "var(--cm-list)" },
+]);
+
+/**
+ * Token-level LaTeX math foreground syntax highlighter ($...$ and $$...$$):
+ * - $, $$: muted gray
+ * - \frac, \mathrm, \text, \sqrt, \tag, ...: teal (#56b6c2)
+ * - \partial, \rho_g, Greek & symbol commands: coral red (#e06c75)
+ * - \mathrm{d} argument: warm gold (#e5c07b)
+ * - {}, (): neutral light silver (#abb2bf)
+ * - numbers & \%: warm orange (#d88c5a)
+ * - operators (+, -, =): muted gray (#8b949e)
+ * - plain variables (v_g, t, z, A): neutral light gray (#cccccc)
+ */
+const mathDelimMark = Decoration.mark({ class: "cm-math-delim" });
+const mathCmdMark = Decoration.mark({ class: "cm-math-cmd" });
+const mathSymMark = Decoration.mark({ class: "cm-math-sym" });
+const mathArgMark = Decoration.mark({ class: "cm-math-arg" });
+const mathBraceMark = Decoration.mark({ class: "cm-math-brace" });
+const mathNumMark = Decoration.mark({ class: "cm-math-num" });
+const mathOpMark = Decoration.mark({ class: "cm-math-op" });
+const mathVarMark = Decoration.mark({ class: "cm-math-var" });
+
+const STRUCTURAL_LATEX_CMDS = new Set([
+  "\\frac", "\\dfrac", "\\tfrac", "\\sqrt", "\\sum", "\\int", "\\iint", "\\iiint", "\\oint",
+  "\\prod", "\\lim", "\\left", "\\right", "\\big", "\\Big", "\\bigg", "\\Bigg",
+  "\\mathrm", "\\mathbf", "\\mathit", "\\mathcal", "\\mathbb", "\\mathsf", "\\mathtt",
+  "\\text", "\\textbf", "\\textit", "\\operatorname", "\\overline", "\\underline",
+  "\\hat", "\\widehat", "\\tilde", "\\widetilde", "\\bar", "\\vec", "\\dot", "\\ddot",
+  "\\tag", "\\label", "\\begin", "\\end", "\\sin", "\\cos", "\\tan", "\\ln", "\\log", "\\exp",
+]);
+const TEXT_ARG_LATEX_CMDS = new Set([
+  "\\mathrm", "\\mathbf", "\\mathit", "\\mathcal", "\\mathbb", "\\text", "\\textbf", "\\textit", "\\operatorname",
+]);
+
+interface MathSpan {
+  from: number;
+  to: number;
+  isBlock: boolean;
+}
+
+/**
+ * Scan the entire document from line 1 to find exact $$...$$ display math and $...$ inline math spans
+ * (skipping inline code). Tracking parity from document start guarantees that
+ * scrolling, resizing, or switching theme can NEVER invert $$ open/close pairs.
+ */
+function findDocumentMathSpans(doc: Text): MathSpan[] {
+  const spans: MathSpan[] = [];
+  let inMathBlock = false;
+  let mathBlockStart = 0;
+
+  const inlineCodeOrMathRe = /(`+[^`]*?`+|\$\$[^\n]+?\$\$|\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$)/g;
+
+  let offset = 0;
+  for (const text of doc.iterLines()) {
+    const from = offset;
+    offset += text.length + 1;
+    if (!text.includes("$")) continue;
+    const trimmed = text.trim();
+
+    // Standalone $$ fence line (multi-line display equation)
+    if (trimmed === "$$") {
+      if (!inMathBlock) {
+        inMathBlock = true;
+        mathBlockStart = from + text.indexOf("$$");
+      } else {
+        const endPos = from + text.indexOf("$$") + 2;
+        spans.push({ from: mathBlockStart, to: endPos, isBlock: true });
+        inMathBlock = false;
+      }
+      continue;
+    }
+
+    if (inMathBlock) {
+      // Handle closing $$ at end of a non-empty equation line
+      if (trimmed.endsWith("$$") && trimmed.length > 2) {
+        const idx = text.lastIndexOf("$$");
+        spans.push({ from: mathBlockStart, to: from + idx + 2, isBlock: true });
+        inMathBlock = false;
+      }
+      continue;
+    }
+
+    // Handle opening $$ followed by content on the same line (without closing $$ on same line)
+    if (trimmed.startsWith("$$") && trimmed.length > 2 && !trimmed.endsWith("$$")) {
+      inMathBlock = true;
+      mathBlockStart = from + text.indexOf("$$");
+      continue;
+    }
+
+    // Single-line $$...$$ or inline $...$ spans outside inline `code`
+    inlineCodeOrMathRe.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = inlineCodeOrMathRe.exec(text)) !== null) {
+      const tok = m[0];
+      if (tok.startsWith("`")) continue;
+      const isBlock = tok.startsWith("$$") && tok.endsWith("$$") && tok.length >= 4;
+      spans.push({
+        from: from + m.index,
+        to: from + m.index + tok.length,
+        isBlock,
+      });
+    }
+  }
+
+  return spans;
+}
+
+const mathHighlighter = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    private mathDocument: Text | null = null;
+    private spans: MathSpan[] = [];
+    constructor(view: EditorView) {
+      this.decorations = this.build(view);
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.viewportChanged || update.geometryChanged) {
+        this.decorations = this.build(update.view);
+      }
+    }
+    build(view: EditorView): DecorationSet {
+      const builder = new RangeSetBuilder<Decoration>();
+      const visibleRanges = view.visibleRanges;
+      if (visibleRanges.length === 0) return builder.finish();
+      const visFrom = visibleRanges[0].from;
+      const visTo = visibleRanges[visibleRanges.length - 1].to;
+
+      if (this.mathDocument !== view.state.doc) {
+        this.mathDocument = view.state.doc;
+        this.spans = findDocumentMathSpans(this.mathDocument);
+      }
+      const tokenRe = /(\\[A-Za-z]+(?:_(?:\{[^{}]*\}|[A-Za-z0-9]))?|\\.|[{}[\]()]|\d+(?:\.\d+)?|[+\-=/*|<>]|[^\\{}[\]()\d+\-=/*|<>\s]+|\s+)/g;
+
+      for (const span of this.spans) {
+        if (span.from > visTo) break;
+        if (span.to < visFrom) continue;
+        const full = view.state.doc.sliceString(span.from, span.to);
+        const dLen = span.isBlock ? 2 : 1;
+        if (full.length <= dLen * 2) continue;
+
+        const innerStart = span.from + dLen;
+        const innerEnd = span.to - dLen;
+
+        builder.add(span.from, innerStart, mathDelimMark);
+
+        const inner = full.slice(dLen, full.length - dLen);
+        let tm: RegExpExecArray | null;
+        let expectTextArgBrace = false;
+        let inTextArgDepth = 0;
+        tokenRe.lastIndex = 0;
+        while ((tm = tokenRe.exec(inner)) !== null) {
+          const tok = tm[0];
+          if (/^\s+$/.test(tok)) continue;
+          const tFrom = innerStart + tm.index;
+          const tTo = tFrom + tok.length;
+
+          if (expectTextArgBrace && tok === "{") {
+            expectTextArgBrace = false;
+            inTextArgDepth = 1;
+            builder.add(tFrom, tTo, mathArgMark);
+            continue;
+          }
+          expectTextArgBrace = false;
+
+          if (inTextArgDepth > 0) {
+            if (tok === "{") inTextArgDepth++;
+            else if (tok === "}") inTextArgDepth--;
+            builder.add(tFrom, tTo, mathArgMark);
+            continue;
+          }
+
+          if (tok === "\\%") {
+            builder.add(tFrom, tTo, mathNumMark);
+          } else if (tok === "\\," || tok === "\\;" || tok === "\\:" || tok === "\\!" || tok === "\\ ") {
+            builder.add(tFrom, tTo, mathDelimMark);
+          } else if (tok.startsWith("\\")) {
+            const baseCmd = tok.split("_")[0];
+            if (STRUCTURAL_LATEX_CMDS.has(baseCmd)) {
+              builder.add(tFrom, tTo, mathCmdMark);
+              if (TEXT_ARG_LATEX_CMDS.has(baseCmd)) {
+                expectTextArgBrace = true;
+              }
+            } else {
+              builder.add(tFrom, tTo, mathSymMark);
+            }
+          } else if (/^[{}[\]()]$/.test(tok)) {
+            builder.add(tFrom, tTo, mathBraceMark);
+          } else if (/^\d/.test(tok)) {
+            builder.add(tFrom, tTo, mathNumMark);
+          } else if (/^[+\-=/*|<>]$/.test(tok)) {
+            builder.add(tFrom, tTo, mathOpMark);
+          } else {
+            builder.add(tFrom, tTo, mathVarMark);
+          }
+        }
+
+        builder.add(innerEnd, span.to, mathDelimMark);
+      }
+      return builder.finish();
+    }
+  },
+  { decorations: (v) => v.decorations }
+);
+
+function buildFontTheme(fontSize: number, bgColor?: string): Extension {
+  const lineHeightPx = Math.round(fontSize * 1.75);
+  const bgVal = bgColor && bgColor.trim() ? bgColor.trim() : "var(--cm-bg)";
+  const gutterBgVal = bgColor && bgColor.trim() ? bgColor.trim() : "var(--cm-gutter-bg)";
+  return EditorView.theme({
+    "&": {
+      height: "100%",
+      fontSize: `${fontSize}px`,
+      fontFamily: IDE_FONT_FAMILY,
+      fontFeatureSettings: IDE_FONT_LIGATURES,
+      WebkitFontSmoothing: "antialiased",
+      backgroundColor: bgVal,
+      color: "var(--cm-fg)",
+    },
+    ".cm-scroller": {
+      overflow: "auto",
+      fontFamily: IDE_FONT_FAMILY,
+      fontFeatureSettings: IDE_FONT_LIGATURES,
+      WebkitFontSmoothing: "antialiased",
+      lineHeight: `${lineHeightPx}px`,
+    },
+    ".cm-content": {
+      // The component sets these variables from the live viewport height:
+      // a half-viewport tail keeps continuous scrolling in normal mode, and
+      // equal top/bottom room lets typewriter mode center the active line.
+      padding: "14px 12px var(--editor-pad-bottom, 70vh)",
+      fontFamily: IDE_FONT_FAMILY,
+      fontFeatureSettings: IDE_FONT_LIGATURES,
+      caretColor: "var(--cm-caret)",
+    },
+    ".cm-line": {
+      padding: "0 2px",
+    },
+    ".cm-gutters": {
+      backgroundColor: gutterBgVal,
+      color: "var(--cm-gutter-fg)",
+      borderRight: "1px solid var(--cm-gutter-border)",
+      paddingRight: "4px",
+      minWidth: "42px",
+      userSelect: "none",
+    },
+    ".cm-lineNumbers .cm-gutterElement": {
+      padding: "0 10px 0 6px",
+      minWidth: "34px",
+      fontSize: `${Math.max(11, Math.min(13, fontSize - 1))}px`,
+      lineHeight: `${lineHeightPx}px`,
+    },
+    ".cm-activeLineGutter": {
+      backgroundColor: "var(--cm-active-line-bg)",
+      color: "var(--cm-active-gutter-fg)",
+      fontWeight: "600",
+    },
+    ".cm-activeLine": {
+      backgroundColor: "var(--cm-active-line-bg)",
+      outline: "1px solid var(--cm-active-line-border)",
+      outlineOffset: "2px",
+      borderRadius: "3px",
+    },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
+      backgroundColor: "var(--cm-selection-bg) !important",
+    },
+    ".cm-cursor": {
+      borderLeftColor: "var(--cm-caret)",
+      borderLeftWidth: "2px",
+    },
+    "&.cm-focused": {
+      outline: "none",
+    },
+  });
+}
+
+export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
+  tabKey = "__default__",
+  value: sourceText,
+  fontSize,
+  showLineNumbers,
+  centerCaretOnInput = true,
+  caretAnchorPercent = 30,
+  bgColor,
+  editorViewRef,
+  onEditorViewChange,
+  documentRoot,
+  extraExtensions,
+  onChange,
+  onCursorLineChange,
+  onSave,
+  completionSources,
+  docPath,
+}) => {
+  // Compare and patch using the same line endings as CodeMirror's document.
+  const value = useMemo(() => sourceText.replace(/\r\n?/g, "\n"), [sourceText]);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const activeTabKeyRef = useRef(tabKey);
+  const tabSnapshotsRef = useRef<Map<string, { state: EditorState; scrollTop: number }>>(new Map());
+
+  const lineNumbersComp = useRef(new Compartment());
+  const fontComp = useRef(new Compartment());
+  const pluginExtComp = useRef(new Compartment());
+  const completionComp = useRef(new Compartment());
+  const documentPathComp = useRef(new Compartment());
+  const reviewComp = useRef(new Compartment());
+
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const lastLocalEdit = useRef<{ doc: Text; value: string } | null>(null);
+  const onCursorLineRef = useRef(onCursorLineChange);
+  onCursorLineRef.current = onCursorLineChange;
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+  const completionExtension = () => completionSources?.length ? autocompletion({
+    override: completionSources,
+    activateOnTyping: true,
+    activateOnTypingDelay: 60,
+    closeOnBlur: true,
+    defaultKeymap: true,
+    maxRenderedOptions: 90,
+    tooltipClass: () => "md-completion-tooltip",
+  }) : [];
+  const externalSyncRef = useRef(false);
+  const centerCaretRef = useRef(centerCaretOnInput !== false);
+  centerCaretRef.current = centerCaretOnInput !== false;
+  const centerRafRef = useRef<number | null>(null);
+  const scrollAnimRafRef = useRef<number | null>(null);
+  const caretAnchorRef = useRef(0.3);
+  caretAnchorRef.current = Math.min(
+    0.6,
+    Math.max(0.2, (caretAnchorPercent || 30) / 100)
+  );
+
+  const scrollCaretToAnchor = (view: EditorView, smooth = true) => {
+    if (!centerCaretRef.current) return;
+    const scroller = view.scrollDOM;
+    const viewportHeight = scroller.clientHeight;
+    if (viewportHeight <= 0) return;
+    const head = view.state.selection.main.head;
+    const block = view.lineBlockAt(head);
+    const rect = scroller.getBoundingClientRect();
+    const lineCenterInViewport =
+      view.documentTop + block.top + block.height / 2 - rect.top;
+    const maxScroll = Math.max(0, scroller.scrollHeight - viewportHeight);
+    const target = Math.min(
+      maxScroll,
+      Math.max(
+        0,
+        scroller.scrollTop +
+          lineCenterInViewport -
+          viewportHeight * caretAnchorRef.current
+      )
+    );
+
+    if (scrollAnimRafRef.current !== null) {
+      cancelAnimationFrame(scrollAnimRafRef.current);
+      scrollAnimRafRef.current = null;
+    }
+    const distance = target - scroller.scrollTop;
+    if (Math.abs(distance) < 1) return;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+        document.documentElement.dataset.motion === "off");
+    if (!smooth || reduceMotion) {
+      scroller.scrollTop = target;
+      return;
+    }
+
+    const startTop = scroller.scrollTop;
+    const startedAt = performance.now();
+    const duration = Math.min(
+      300,
+      Math.max(140, Math.sqrt(Math.abs(distance)) * 9)
+    );
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      scroller.scrollTop = startTop + distance * eased;
+      if (progress < 1) {
+        scrollAnimRafRef.current = requestAnimationFrame(step);
+      } else {
+        scrollAnimRafRef.current = null;
+      }
+    };
+    scrollAnimRafRef.current = requestAnimationFrame(step);
+  };
+
+  const createEditorState = (docText: string) => {
+    const saveKeymap = keymap.of([
+      {
+        key: "Mod-s",
+        run: () => {
+          onSaveRef.current?.();
+          return true;
+        },
+      },
+      {
+        key: "Tab",
+        run: acceptCompletion,
+      },
+      indentWithTab,
+    ]);
+
+    return EditorState.create({
+      doc: docText,
+      extensions: [
+        EditorState.phrases.of(ZH_CM_PHRASES),
+        lineNumbersComp.current.of(
+          showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []
+        ),
+        fontComp.current.of(buildFontTheme(fontSize, bgColor)),
+        documentPathComp.current.of(editorDocumentPath.of(docPath ?? "")),
+        history(),
+        drawSelection(),
+        highlightActiveLine(),
+        bracketMatching(),
+        highlightSelectionMatches(),
+        EditorView.lineWrapping,
+        markdown({ base: markdownLanguage, extensions: [markdownMathExtension] }),
+        MD_TABLE_EXTENSION,
+        syntaxHighlighting(mdHighlightStyle),
+        mathHighlighter,
+        completionComp.current.of(completionExtension()),
+        saveKeymap,
+        keymap.of([...EDITOR_NAVIGATION_KEYMAP, ...defaultKeymap, ...historyKeymap]),
+        pluginExtComp.current.of(extraExtensions || []),
+        reviewComp.current.of([]),
+        ...editorReviewExtension,
+        inlineDiffExtension,
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged && !externalSyncRef.current) {
+            const doc = update.state.doc;
+            const value = doc.toString();
+            lastLocalEdit.current = { doc, value };
+            onChangeRef.current(value);
+          }
+          const pointerSelection = update.transactions.some((transaction) =>
+            transaction.isUserEvent("select.pointer")
+          );
+          if (
+            centerCaretRef.current &&
+            update.view.hasFocus &&
+            !update.view.composing &&
+            !externalSyncRef.current &&
+            !pointerSelection &&
+            (update.docChanged || update.selectionSet)
+          ) {
+            const targetView = update.view;
+            if (centerRafRef.current !== null) {
+              cancelAnimationFrame(centerRafRef.current);
+            }
+            centerRafRef.current = requestAnimationFrame(() => {
+              centerRafRef.current = null;
+              if (
+                viewRef.current !== targetView ||
+                !centerCaretRef.current ||
+                !targetView.hasFocus
+              ) {
+                return;
+              }
+              scrollCaretToAnchor(targetView, true);
+            });
+          }
+          if (update.selectionSet || update.docChanged) {
+            const head = update.state.selection.main.head;
+            const lineIdx = update.state.doc.lineAt(head).number - 1;
+            onCursorLineRef.current?.(lineIdx);
+          }
+        }),
+      ],
+    });
+  };
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    const state = createEditorState(value);
+    const view = new EditorView({ state, parent: host });
+    viewRef.current = view;
+    registerEditorReviewCompartment(view, reviewComp.current);
+    activeTabKeyRef.current = tabKey;
+
+    return () => {
+      cancelEditorReview(view);
+      unregisterEditorReviewCompartment(view);
+      if (centerRafRef.current !== null) {
+        cancelAnimationFrame(centerRafRef.current);
+        centerRafRef.current = null;
+      }
+      if (scrollAnimRafRef.current !== null) {
+        cancelAnimationFrame(scrollAnimRafRef.current);
+        scrollAnimRafRef.current = null;
+      }
+      viewRef.current = null;
+      view.destroy();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    if (editorViewRef) editorViewRef.current = view;
+    onEditorViewChange?.(view);
+    if (editorViewRef) {
+      onCursorLineRef.current?.(view.state.doc.lineAt(view.state.selection.main.head).number - 1);
+    }
+    return () => {
+      if (editorViewRef?.current === view) editorViewRef.current = null;
+      onEditorViewChange?.(null);
+    };
+  }, [editorViewRef, onEditorViewChange]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view && documentRoot && view.root !== documentRoot) view.setRoot(documentRoot);
+  }, [documentRoot]);
+
+  // Keep a generous scroll tail below the last line. Typewriter mode places
+  // the active line at the configured viewport ratio; the tail is sized so
+  // that even the last line can reach that position. No top padding is added,
+  // so the first lines never leave a blank half-page above the document.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const applyPadding = () => {
+      const viewportHeight = view.scrollDOM.clientHeight;
+      const lineHeight = Math.round(fontSize * 1.75);
+      if (centerCaretOnInput !== false) {
+        if (viewportHeight > 0) {
+          const anchor = Math.min(
+            0.6,
+            Math.max(0.2, (caretAnchorPercent || 30) / 100)
+          );
+          const tail = Math.ceil(viewportHeight * (1 - anchor)) + Math.ceil(lineHeight / 2) + 4;
+          view.dom.style.setProperty("--editor-pad-bottom", `${tail}px`);
+        } else {
+          view.dom.style.removeProperty("--editor-pad-bottom");
+        }
+      } else {
+        if (scrollAnimRafRef.current !== null) {
+          cancelAnimationFrame(scrollAnimRafRef.current);
+          scrollAnimRafRef.current = null;
+        }
+        view.dom.style.setProperty(
+          "--editor-pad-bottom",
+          viewportHeight > 0 ? `${Math.max(160, Math.round(viewportHeight * 0.55))}px` : "50vh"
+        );
+      }
+    };
+
+    applyPadding();
+    let rafId: number | null = null;
+    if (centerCaretOnInput !== false && view.hasFocus) {
+      rafId = requestAnimationFrame(() => {
+        if (viewRef.current === view && view.hasFocus && centerCaretRef.current) {
+          scrollCaretToAnchor(view, true);
+        }
+      });
+    }
+    const observer = new ResizeObserver(applyPadding);
+    observer.observe(view.scrollDOM);
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [centerCaretOnInput, caretAnchorPercent, fontSize]);
+
+  // Swap per-tab EditorState & scroll position smoothly when active tab changes
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || tabKey === activeTabKeyRef.current) return;
+
+    const prevKey = activeTabKeyRef.current;
+    // An inline review belongs to the visible document; switching tabs rejects it
+    // before snapshotting the per-tab state so no locked editor state is stored.
+    cancelEditorReview(view);
+    clearInlineDiff(view);
+    // Search highlights belong to the currently visible editor only. Strip the
+    // transient search state before snapshotting so switching back to this tab
+    // never resurrects stale match decorations.
+    const snapshotState = view.state.update({
+      effects: setSearchQuery.of(new SearchQuery({ search: "" })),
+    }).state;
+    tabSnapshotsRef.current.set(prevKey, {
+      state: snapshotState,
+      scrollTop: view.scrollDOM.scrollTop,
+    });
+    if (tabSnapshotsRef.current.size > 40) {
+      const oldestKey = tabSnapshotsRef.current.keys().next().value;
+      if (oldestKey !== undefined && oldestKey !== tabKey) {
+        tabSnapshotsRef.current.delete(oldestKey);
+      }
+    }
+
+    activeTabKeyRef.current = tabKey;
+    const saved = tabSnapshotsRef.current.get(tabKey);
+    externalSyncRef.current = true;
+    if (saved) {
+      view.setState(saved.state);
+      const effects = [
+        lineNumbersComp.current.reconfigure(
+          showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []
+        ),
+        fontComp.current.reconfigure(buildFontTheme(fontSize, bgColor)),
+        pluginExtComp.current.reconfigure(extraExtensions || []),
+        completionComp.current.reconfigure(completionExtension()),
+        documentPathComp.current.reconfigure(editorDocumentPath.of(docPath ?? "")),
+      ];
+      const curText = view.state.doc.toString();
+      view.dispatch({
+        effects,
+        ...(curText !== value ? { changes: { from: 0, to: curText.length, insert: value } } : {}),
+      });
+      requestAnimationFrame(() => {
+        if (viewRef.current) {
+          viewRef.current.scrollDOM.scrollTop = saved.scrollTop;
+        }
+      });
+    } else {
+      view.setState(createEditorState(value));
+      requestAnimationFrame(() => {
+        if (viewRef.current) {
+          viewRef.current.scrollDOM.scrollTop = 0;
+        }
+      });
+    }
+    externalSyncRef.current = false;
+
+    const head = view.state.selection.main.head;
+    const lineIdx = view.state.doc.lineAt(head).number - 1;
+    onCursorLineRef.current?.(lineIdx);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabKey]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: lineNumbersComp.current.reconfigure(
+        showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []
+      ),
+    });
+  }, [showLineNumbers]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: fontComp.current.reconfigure(buildFontTheme(fontSize, bgColor)),
+    });
+  }, [fontSize, bgColor]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: pluginExtComp.current.reconfigure(extraExtensions || []),
+    });
+  }, [extraExtensions]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: completionComp.current.reconfigure(completionExtension()),
+    });
+  }, [completionSources]);
+
+  useLayoutEffect(() => {
+    viewRef.current?.dispatch({
+      effects: documentPathComp.current.reconfigure(editorDocumentPath.of(docPath ?? "")),
+    });
+  }, [docPath]);
+
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const local = lastLocalEdit.current;
+    if (local?.doc === view.state.doc && local.value === value) return;
+    lastLocalEdit.current = null;
+    const current = view.state.doc.toString();
+    if (value !== current) {
+      cancelEditorReview(view);
+      // Map the other view's caret and undo history through the changed range.
+      let from = 0;
+      let to = current.length;
+      let insertEnd = value.length;
+      while (from < to && from < insertEnd && current[from] === value[from]) from++;
+      while (to > from && insertEnd > from && current[to - 1] === value[insertEnd - 1]) {
+        to--;
+        insertEnd--;
+      }
+      externalSyncRef.current = true;
+      view.dispatch({
+        changes: { from, to, insert: value.slice(from, insertEnd) },
+        annotations: Transaction.addToHistory.of(false),
+      });
+      externalSyncRef.current = false;
+    }
+  }, [value]);
+
+  return (
+    <div
+      ref={hostRef}
+      className="flex-1 min-h-0 w-full h-full overflow-hidden"
+    />
+  );
+};
