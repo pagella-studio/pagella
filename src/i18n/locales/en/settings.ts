@@ -10,8 +10,6 @@ export const enSettings = {
   "settings.nav.appearanceKeywords": "appearance theme light dark system language locale english chinese 外观 主题 语言",
   "settings.nav.editor": "Editor",
   "settings.nav.editorKeywords": "editor markdown line numbers typewriter center caret auto save font size shortcut keybinding space highlight preview multi-page mord word caption recognition cross reference 编辑 快捷键 题注",
-  "settings.nav.general": "General",
-  "settings.nav.generalKeywords": "general configuration local storage persistence 通用 存储",
   "settings.nav.envStatus": "Dependencies",
   "settings.nav.envStatusKeywords": "dependencies status environment check pandoc python venv pip install 依赖 环境",
   "settings.nav.envPaths": "Executables",
@@ -72,10 +70,6 @@ export const enSettings = {
   "settings.shortcuts.reset": "Reset default",
 
   // General
-  "settings.general.title": "General",
-  "settings.general.storageHeading": "Local Storage",
-  "settings.general.persistenceDesc": "Presets, history, and preferences save locally.",
-
   // Environment status
   "settings.env.title": "Dependencies",
   "settings.env.installDeps": "Install Missing",

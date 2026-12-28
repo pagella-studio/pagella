@@ -58,7 +58,7 @@ export function activateMord(api: CorePluginApi) {
     id: "templates",
     get label() { return t("mord.contrib.templatesLabel"); },
     get keywords() { return t("mord.contrib.templatesKeywords"); },
-    before: "general",
+    after: "editor",
     render: () => <TemplatePresetSettings />,
   });
   api.registerWorkspaceTab({

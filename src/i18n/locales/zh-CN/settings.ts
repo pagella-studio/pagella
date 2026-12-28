@@ -8,8 +8,6 @@ export const zhSettings = {
   "settings.nav.appearanceKeywords": "外观 主题 浅色 深色 跟随系统 语言 英文 中文 英语 切换 theme light dark language locale english chinese",
   "settings.nav.editor": "编辑",
   "settings.nav.editorKeywords": "编辑 编辑器 行号 显示 光标居中 打字机 焦点居中 自动保存 语法高亮 字体 默认字号 快捷键 键盘 公式 注释 导出 空格 消除 高亮 对照 预览 多页 排布 mord word preview 题注 识别 语法 交叉引用 图片标签 表格标签 公式标签 编号 分隔符 图题 表题 markdown editor line numbers typewriter center caret auto save font size shortcut keybinding space highlight",
-  "settings.nav.general": "通用",
-  "settings.nav.generalKeywords": "通用 配置 本地 保存 general storage",
   "settings.nav.envStatus": "依赖状态",
   "settings.nav.envStatusKeywords": "依赖 状态 环境 检测 pandoc python venv pip 安装 dependencies environment status",
   "settings.nav.envPaths": "程序路径",
@@ -70,10 +68,6 @@ export const zhSettings = {
   "settings.shortcuts.reset": "恢复默认",
 
   // General
-  "settings.general.title": "通用",
-  "settings.general.storageHeading": "本地存储",
-  "settings.general.persistenceDesc": "预设、历史记录和偏好自动保存到本地。",
-
   // Environment status
   "settings.env.title": "依赖状态",
   "settings.env.installDeps": "补全依赖",

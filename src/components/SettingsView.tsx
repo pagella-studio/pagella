@@ -102,7 +102,6 @@ const NAV_GROUPS: NavGroupDef[] = [
     items: [
       { id: "appearance", labelKey: "settings.nav.appearance", keywordsKey: "settings.nav.appearanceKeywords" },
       { id: "editor", labelKey: "settings.nav.editor", keywordsKey: "settings.nav.editorKeywords" },
-      { id: "general", labelKey: "settings.nav.general", keywordsKey: "settings.nav.generalKeywords" },
     ],
   },
   {
@@ -1340,32 +1339,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ))}
                 </div>
               )}
-            </section>
-          </div>
-        );
-
-      case "general":
-        return (
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                {t("settings.general.title")}
-              </h1>
-            </div>
-
-            <section className="space-y-3">
-              <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-                {t("settings.general.storageHeading")}
-              </h2>
-              <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
-                <div className="px-4 py-3.5 flex items-center justify-between gap-6">
-                  <div className="min-w-0">
-                    <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      {t("settings.general.persistenceDesc")}
-                    </div>
-                  </div>
-                </div>
-              </div>
             </section>
           </div>
         );
