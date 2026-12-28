@@ -1,14 +1,18 @@
 import React from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, X } from "lucide-react";
+import { Download, Loader2, Minus, Search, Square, X } from "lucide-react";
 import appIconUrl from "../assets/app-icon.svg";
 import { useI18n } from "../i18n";
 
 interface TitleBarProps {
   activeFileName?: string;
+  onQuickOpen?: () => void;
+  onExportWord?: () => Promise<void>;
+  exportDisabled?: boolean;
+  exporting?: boolean;
 }
 
-export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName }) => {
+export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName, onQuickOpen, onExportWord, exportDisabled, exporting }) => {
   const { t } = useI18n();
   const handleMinimize = async () => {
     try {
@@ -31,7 +35,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName }) => {
   return (
     <header
       data-tauri-drag-region
-      className="h-9 shrink-0 flex items-center justify-between px-3 border-b border-zinc-200/80 dark:border-[#2c2c2e] bg-[#f6f6f7] dark:bg-[#1b1b1c] select-none"
+      className="pagella-titlebar shrink-0 flex items-center justify-between px-4 gap-3 select-none"
     >
       {/* Left Brand */}
       <div data-tauri-drag-region className="flex items-center gap-2">
@@ -39,26 +43,47 @@ export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName }) => {
           src={appIconUrl}
           alt="Pagella"
           draggable={false}
-          className="w-5 h-5 object-contain shrink-0 pointer-events-none invert dark:invert-0"
+          className="w-6 h-6 object-contain shrink-0 pointer-events-none invert dark:invert-0"
         />
         <span
           data-tauri-drag-region
-          className="text-[12px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200"
+          className="text-sm font-semibold tracking-tight text-(--text-primary)"
         >
           Pagella
         </span>
       </div>
 
-      {/* Center Active Document Indicator */}
-      <div
-        data-tauri-drag-region
-        className="text-[11.5px] text-zinc-500 dark:text-zinc-400 truncate max-w-[45%]"
-      >
-        {activeFileName || ""}
-      </div>
+      {/* Use the registered quick-open command; it respects plugin enablement. */}
+      {onQuickOpen ? (
+        <button
+          type="button"
+          onClick={onQuickOpen}
+          aria-label={t("editor.quickOpen.cmdLabel")}
+          title={t("editor.quickOpen.cmdLabel")}
+          className="pagella-quick-open min-w-0 flex items-center gap-2 px-3 cursor-pointer truncate"
+        >
+          <Search aria-hidden="true" className="size-4 shrink-0" />
+          <span className="truncate">{activeFileName || t("editor.quickOpen.cmdLabel")}</span>
+        </button>
+      ) : (
+        <div data-tauri-drag-region className="min-w-0 text-xs text-(--text-secondary) truncate">{activeFileName || ""}</div>
+      )}
 
       {/* Right Window Controls */}
-      <div className="flex items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-1">
+        {onExportWord && (
+          <button
+            type="button"
+            aria-label={t("mord.toolbar.exportWord")}
+            title={t("mord.toolbar.exportWord")}
+            disabled={exportDisabled}
+            onClick={() => { void onExportWord(); }}
+            className="pagella-primary flex items-center gap-1.5 px-3 h-8 text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-default mr-2"
+          >
+            {exporting ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Download aria-hidden="true" className="size-4" />}
+            <span className="hidden sm:inline">{t("mord.toolbar.exportWord")}</span>
+          </button>
+        )}
         <button
           onClick={handleMinimize}
           aria-label={t("titleBar.minimize")}

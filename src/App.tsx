@@ -75,12 +75,14 @@ import {
 import type { GitRequest } from "./plugins/gitTypes";
 import {
   activateEnabledPlugins,
+  executeRegisteredCommand,
   emitAppEvent,
   resolvePluginSettingsWithDefaults,
   teardownAllPlugins,
   type PluginHostBridge,
   type PluginRuntimeSnapshot,
 } from "./plugins/pluginManager";
+import { QUICK_OPEN_COMMAND_ID } from "./plugins/quickOpen/QuickOpenModal";
 import { CORE_PLUGINS } from "./plugins/builtinPlugins";
 import { APP_GITHUB_REPO, resolvePluginUpdateSource } from "./plugins/officialCatalog";
 import type { EditorToolRequest } from "./plugins/workspaceTabs";
@@ -180,7 +182,7 @@ export default function App() {
   const [ribbonGroupWidths, setRibbonGroupWidths] = useState<Record<string, number>>({});
   const [ribbonLocked, setRibbonLocked] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(true);
-  const [sidebarWidth, setSidebarWidth] = useState(240);
+  const [sidebarWidth, setSidebarWidth] = useState(204);
   const [outlineWidth, setOutlineWidth] = useState(204);
   const [viewMode, setViewMode] = useState<ViewMode>("editor");
   const [workspacePanelCount, setWorkspacePanelCount] = useState<WorkspacePaneCount>(1);
@@ -1850,8 +1852,16 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="never">
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-white dark:bg-[#151517] text-zinc-900 dark:text-[#f9fafb] relative">
-      <TitleBar activeFileName={activeDoc?.name} />
+    <div className="pagella-shell h-screen w-screen flex flex-col overflow-hidden relative">
+      <TitleBar
+        activeFileName={activeDoc?.name}
+        onQuickOpen={pluginRuntime.editorCommands.some((command) => command.id === QUICK_OPEN_COMMAND_ID)
+          ? () => { executeRegisteredCommand(QUICK_OPEN_COMMAND_ID); }
+          : undefined}
+        onExportWord={activeTab === "workspace" && pluginRuntime.wordExport ? handleRunConvert : undefined}
+        exportDisabled={!activeDoc || conversionStatus.isConverting}
+        exporting={conversionStatus.isConverting}
+      />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <WorkspaceDocumentsContext.Provider value={workspaceDocuments}>

@@ -26,7 +26,7 @@ export function PaperThemeSwitch({ theme, onChange }: {
         return (
           <button key={value} type="button" aria-label={label} title={label}
             aria-pressed={theme === value} onClick={() => onChange(value)}
-            className={`min-w-6 w-7 h-5.5 rounded flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+            className={`pagella-toolbar-button min-w-6 w-7 h-5.5 rounded flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
               theme === value
                 ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-50 shadow-2xs"
                 : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"

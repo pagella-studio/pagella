@@ -720,8 +720,8 @@ function renderSingleBlock(
     activeSourceLine !== null &&
     activeSourceLine >= blk.lineStart &&
     activeSourceLine <= blk.lineEnd;
-  const activeBg = darkPaper ? "rgba(255, 255, 255, 0.06)" : "rgba(24, 24, 27, 0.045)";
-  const activeBorder = darkPaper ? "rgba(255, 255, 255, 0.3)" : "rgba(24, 24, 27, 0.24)";
+  const activeBg = darkPaper ? "rgba(169, 198, 174, 0.09)" : "rgba(83, 110, 97, 0.08)";
+  const activeBorder = darkPaper ? "rgba(169, 198, 174, 0.16)" : "rgba(83, 110, 97, 0.12)";
   const activeFrameShadow = `inset 0 0 0 1px ${activeBorder}`;
   const highlightStyle: React.CSSProperties = isBlockActive
     ? {
@@ -732,7 +732,6 @@ function renderSingleBlock(
         paddingRight: "8px",
         marginLeft: "-8px",
         marginRight: "-8px",
-        boxShadow: activeFrameShadow,
         borderRadius: "6px",
       }
     : {};
@@ -1614,7 +1613,7 @@ const WordPageSheet = React.memo<WordPageSheetProps>(({
         }}
         className={`relative overflow-hidden ring-1 ${
           darkPaper
-            ? "bg-[#1b1b1c] text-zinc-100 ring-[#2c2c2e]"
+            ? "bg-[#252a26] text-zinc-100 ring-[#353b36]"
             : "bg-white text-zinc-900 ring-zinc-300/80 dark:ring-zinc-700/60"
         }`}
       >
@@ -2356,10 +2355,10 @@ const PaginatedWordSheets = React.memo<{
     gridCols > 1
       ? darkPaper
         ? "0 4px 12px -2px rgba(0, 0, 0, 0.50), 0 1px 4px -1px rgba(0, 0, 0, 0.36)"
-        : "0 4px 12px -2px rgba(24, 24, 27, 0.24), 0 1px 4px -1px rgba(24, 24, 27, 0.12)"
+        : "0 3px 10px -2px rgba(24, 24, 27, 0.12), 0 1px 4px -1px rgba(24, 24, 27, 0.09)"
       : darkPaper
         ? "0 8px 22px -2px rgba(0, 0, 0, 0.60), 0 2px 7px -1px rgba(0, 0, 0, 0.42)"
-        : "0 7px 20px -2px rgba(24, 24, 27, 0.30), 0 2px 6px -1px rgba(24, 24, 27, 0.15)";
+        : "0 5px 16px -2px rgba(24, 24, 27, 0.13), 0 1px 4px -1px rgba(24, 24, 27, 0.10)";
 
   const headerAlignClass =
     header_footer.header_align === "left"
