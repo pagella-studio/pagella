@@ -698,6 +698,15 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     });
   };
 
+  const appliedConfigRef = useRef<{
+    showLineNumbers: boolean;
+    fontSize: number;
+    bgColor?: string;
+    extraExtensions?: Extension[];
+    completionSources?: CompletionSource[];
+    docPath?: string;
+  } | null>(null);
+
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -707,9 +716,19 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     viewRef.current = view;
     registerEditorReviewCompartment(view, reviewComp.current);
     activeTabKeyRef.current = tabKey;
+    lastLocalEdit.current = { tabKey, doc: state.doc, value };
+    appliedConfigRef.current = {
+      showLineNumbers,
+      fontSize,
+      bgColor,
+      extraExtensions,
+      completionSources,
+      docPath,
+    };
 
     return () => {
       flushPendingChange();
+      appliedConfigRef.current = null;
       cancelEditorReview(view);
       unregisterEditorReviewCompartment(view);
       if (centerRafRef.current !== null) {
@@ -859,6 +878,15 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
         }
       });
     }
+    lastLocalEdit.current = { tabKey, doc: view.state.doc, value };
+    appliedConfigRef.current = {
+      showLineNumbers,
+      fontSize,
+      bgColor,
+      extraExtensions,
+      completionSources,
+      docPath,
+    };
     externalSyncRef.current = false;
 
     const head = view.state.selection.main.head;
@@ -870,6 +898,8 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    if (appliedConfigRef.current && appliedConfigRef.current.showLineNumbers === showLineNumbers) return;
+    if (appliedConfigRef.current) appliedConfigRef.current.showLineNumbers = showLineNumbers;
     view.dispatch({
       effects: lineNumbersComp.current.reconfigure(
         showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []
@@ -880,6 +910,17 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    if (
+      appliedConfigRef.current &&
+      appliedConfigRef.current.fontSize === fontSize &&
+      appliedConfigRef.current.bgColor === bgColor
+    ) {
+      return;
+    }
+    if (appliedConfigRef.current) {
+      appliedConfigRef.current.fontSize = fontSize;
+      appliedConfigRef.current.bgColor = bgColor;
+    }
     view.dispatch({
       effects: fontComp.current.reconfigure(buildFontTheme(fontSize, bgColor)),
     });
@@ -888,19 +929,29 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    if (appliedConfigRef.current && appliedConfigRef.current.extraExtensions === extraExtensions) return;
+    if (appliedConfigRef.current) appliedConfigRef.current.extraExtensions = extraExtensions;
     view.dispatch({
       effects: pluginExtComp.current.reconfigure(extraExtensions || []),
     });
   }, [extraExtensions]);
 
   useEffect(() => {
-    viewRef.current?.dispatch({
+    const view = viewRef.current;
+    if (!view) return;
+    if (appliedConfigRef.current && appliedConfigRef.current.completionSources === completionSources) return;
+    if (appliedConfigRef.current) appliedConfigRef.current.completionSources = completionSources;
+    view.dispatch({
       effects: completionComp.current.reconfigure(completionExtension()),
     });
   }, [completionSources]);
 
   useLayoutEffect(() => {
-    viewRef.current?.dispatch({
+    const view = viewRef.current;
+    if (!view) return;
+    if (appliedConfigRef.current && appliedConfigRef.current.docPath === docPath) return;
+    if (appliedConfigRef.current) appliedConfigRef.current.docPath = docPath;
+    view.dispatch({
       effects: documentPathComp.current.reconfigure(editorDocumentPath.of(docPath ?? "")),
     });
   }, [docPath]);

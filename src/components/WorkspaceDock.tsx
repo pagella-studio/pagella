@@ -81,25 +81,69 @@ export function closeWorkspaceWindow(detached: DetachedWorkspace) {
   }
 }
 
-// Keep the portal container stable so moving it doesn't recreate CodeMirror
-// or restart a plugin's DOM host.
-export function DockedWorkspaceContent({ target, children }: {
+export function moveDockHost(host: HTMLElement, container: HTMLElement): boolean {
+  if (host.parentElement === container) return false;
+  const atomicContainer = container as HTMLElement & {
+    moveBefore?: (node: Node, child: Node | null) => void;
+  };
+  if (
+    host.isConnected &&
+    host.ownerDocument === container.ownerDocument &&
+    typeof atomicContainer.moveBefore === "function"
+  ) {
+    try {
+      atomicContainer.moveBefore(host, null);
+      return true;
+    } catch {
+      // Fall back to standard appendChild if atomic reparenting is rejected.
+    }
+  }
+  container.appendChild(host);
+  return true;
+}
+
+// Keep the portal container stable and connected (using atomic moveBefore and a
+// content-visibility:hidden parking container for inactive tabs) so moving a
+// long tab between panels preserves Chromium LayoutObjects, scroll offsets,
+// CodeMirror instances, and plugin DOM hosts.
+export function DockedWorkspaceContent({ target, inactiveTarget, children }: {
   target?: HTMLElement | null;
+  inactiveTarget?: HTMLElement | null;
   children: ReactNode;
 }) {
   const [host] = useState(() => {
     const node = document.createElement("div");
     node.className = "flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden";
+    node.dataset.dockHost = "true";
     return node;
   });
 
   useLayoutEffect(() => {
-    if (target && host.parentElement !== target) {
-      target.appendChild(host);
-      host.dispatchEvent(new CustomEvent("md-dock-reparent", { bubbles: false }));
+    const active = Boolean(target);
+    const destination = target ?? inactiveTarget ?? null;
+    if (!destination) {
+      host.remove();
+      return;
     }
-    return () => host.remove();
-  }, [host, target]);
+    if (!active) {
+      host.classList.add("dock-host-inactive");
+      host.inert = true;
+      host.setAttribute("aria-hidden", "true");
+    }
+    const moved = moveDockHost(host, destination);
+    if (active) {
+      host.classList.remove("dock-host-inactive");
+      host.inert = false;
+      host.removeAttribute("aria-hidden");
+      if (moved) {
+        host.dispatchEvent(new CustomEvent("md-dock-reparent", { bubbles: false }));
+      }
+    }
+  }, [host, target, inactiveTarget]);
+
+  useLayoutEffect(() => () => {
+    host.remove();
+  }, [host]);
 
   return createPortal(children, host);
 }

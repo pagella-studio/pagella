@@ -26,7 +26,7 @@ function findScrollContainer(start: EventTarget | null): HTMLElement | null {
         ? start.parentElement
         : null;
   while (node && node !== document.documentElement && node !== document.body) {
-    if (node.dataset.mdOsbOverlay) return null;
+    if (node.dataset.mdOsbOverlay || node.classList.contains("dock-host-inactive")) return null;
     if (!node.matches(IGNORE_SELECTOR) && (isScrollableY(node) || isScrollableX(node))) {
       return node;
     }
@@ -103,7 +103,7 @@ export function installOverlayScrollbars(): () => void {
   };
 
   const syncGeometry = () => {
-    if (!activeTarget || !activeTarget.isConnected) {
+    if (!activeTarget || !activeTarget.isConnected || activeTarget.closest(".dock-host-inactive")) {
       setVisible(false);
       activeTarget = null;
       return;

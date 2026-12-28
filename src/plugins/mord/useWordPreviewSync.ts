@@ -41,12 +41,41 @@ interface PreviewLineAnchor {
 }
 
 interface PreviewPageAnchor extends PreviewLineAnchor {
-  blocks: PreviewLineAnchor[];
+  node: HTMLElement;
+  /** Lazily measured on demand so offscreen pages keep content-visibility: auto intact. */
+  blocks: PreviewLineAnchor[] | null;
 }
 
 interface PreviewScrollCache {
   signature: string;
   pages: PreviewPageAnchor[];
+}
+
+function measurePageBlocks(right: HTMLDivElement, page: PreviewPageAnchor): PreviewLineAnchor[] {
+  if (page.blocks !== null) return page.blocks;
+  const rightRect = right.getBoundingClientRect();
+  const topOffset = right.scrollTop - rightRect.top;
+  const blocks: PreviewLineAnchor[] = [];
+  for (const block of Array.from(
+    page.node.querySelectorAll<HTMLElement>("[data-line-start]")
+  )) {
+    const rect = block.getBoundingClientRect();
+    if (rect.height <= 0) continue;
+    const blockStart = Number(block.dataset.lineStart ?? -1);
+    if (blockStart < 0) continue;
+    blocks.push({
+      top: rect.top + topOffset,
+      height: rect.height,
+      lineStart: blockStart,
+      lineEnd: Math.max(
+        blockStart,
+        Number(block.dataset.lineEnd ?? blockStart)
+      ),
+    });
+  }
+  blocks.sort((a, b) => a.lineStart - b.lineStart);
+  page.blocks = blocks;
+  return blocks;
 }
 
 interface WordPreviewSyncOptions {
@@ -107,29 +136,14 @@ export function useWordPreviewSync({
 
     const rightRect = right.getBoundingClientRect();
     const topOffset = right.scrollTop - rightRect.top;
+    // Measure only the fixed-size page wrappers upfront; defer descendant block
+    // measurements until a specific page is targeted so Chromium keeps
+    // content-visibility: auto layout skipping intact for offscreen pages.
     const pages: PreviewPageAnchor[] = pageNodes.map((pageNode) => {
       const pageRect = pageNode.getBoundingClientRect();
       const lineStart = Number(pageNode.dataset.pageLineStart ?? -1);
-      const blocks: PreviewLineAnchor[] = [];
-      for (const block of Array.from(
-        pageNode.querySelectorAll<HTMLElement>("[data-line-start]")
-      )) {
-        const rect = block.getBoundingClientRect();
-        if (rect.height <= 0) continue;
-        const blockStart = Number(block.dataset.lineStart ?? -1);
-        if (blockStart < 0) continue;
-        blocks.push({
-          top: rect.top + topOffset,
-          height: rect.height,
-          lineStart: blockStart,
-          lineEnd: Math.max(
-            blockStart,
-            Number(block.dataset.lineEnd ?? blockStart)
-          ),
-        });
-      }
-      blocks.sort((a, b) => a.lineStart - b.lineStart);
       return {
+        node: pageNode,
         top: pageRect.top + topOffset,
         height: pageRect.height,
         lineStart,
@@ -137,7 +151,7 @@ export function useWordPreviewSync({
           lineStart,
           Number(pageNode.dataset.pageLineEnd ?? lineStart)
         ),
-        blocks,
+        blocks: null,
       };
     });
     const next = { signature, pages };
@@ -162,10 +176,11 @@ export function useWordPreviewSync({
           cache.pages[cache.pages.length - 1];
       }
 
+      const pageBlocks = measurePageBlocks(right, page);
       let containing: PreviewLineAnchor | null = null;
       let previous: PreviewLineAnchor | null = null;
       let next: PreviewLineAnchor | null = null;
-      for (const block of page.blocks) {
+      for (const block of pageBlocks) {
         if (block.lineStart <= targetLine && targetLine <= block.lineEnd) {
           containing = block;
           break;

@@ -428,6 +428,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
   const [leftDockHost, setLeftDockHost] = useState<HTMLDivElement | null>(null);
   const [middleDockHost, setMiddleDockHost] = useState<HTMLDivElement | null>(null);
   const [rightDockHost, setRightDockHost] = useState<HTMLDivElement | null>(null);
+  const [inactiveDockHost, setInactiveDockHost] = useState<HTMLDivElement | null>(null);
   const [detachedHosts, setDetachedHosts] = useState<Record<string, HTMLDivElement>>({});
   const layoutInitializedRef = useRef(false);
   const mountedDockItems = useRef(new Set<string>());
@@ -1364,11 +1365,19 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       const fallback = getBrowserDropAt(window, pointer.clientX, pointer.clientY, pointer.screenX, pointer.screenY);
       const outsideMainWindow = pointer.clientX < 0 || pointer.clientY < 0
         || pointer.clientX >= window.innerWidth || pointer.clientY >= window.innerHeight;
-      void resolveDropAt(fallback, false).then((target) => {
+      const hasOpenPopups = Object.values(detachedWindowsRef.current).some(
+        (workspace) => !workspace.window.closed && Boolean(workspaceWindowLabel(workspace.window)),
+      );
+      const commitDrop = (target: WorkspaceDropTarget | null) => {
         if (getDetachedTabLocation(detachedWindowsRef.current, key)) return;
         if (target) applyDockDrop(key, target);
         else if (outsideMainWindow) detachTab(key, pointer.screenX, pointer.screenY);
-      });
+      };
+      if (!hasOpenPopups) {
+        commitDrop(fallback);
+      } else {
+        void resolveDropAt(fallback, false).then(commitDrop);
+      }
     }
     stopTrackingDockPointer.current = stop;
     owner.addEventListener("pointermove", move, true);
@@ -2172,6 +2181,12 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       >
       <div ref={splitContainerRef} className="flex-1 flex min-h-0 overflow-hidden relative">
         <div
+          ref={setInactiveDockHost}
+          aria-hidden="true"
+          data-dock-inactive-parking
+          className="dock-inactive-parking"
+        />
+        <div
           ref={dragShieldRef}
           style={{ display: "none" }}
           className="absolute inset-0 z-30 cursor-col-resize"
@@ -2394,7 +2409,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         if (target) mountedDockItems.current.add(item.key);
         if (!item.contribution.mountImmediately && !mountedDockItems.current.has(item.key)) return null;
         return (
-          <DockedWorkspaceContent key={item.key} target={target}>
+          <DockedWorkspaceContent key={item.key} target={target} inactiveTarget={inactiveDockHost}>
             {item.contribution.renderView({
               document: item.editor,
               ownerDocument: target?.ownerDocument,

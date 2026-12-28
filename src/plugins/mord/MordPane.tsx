@@ -405,11 +405,14 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
     void invoke("open_path_in_system", { path, revealInFolder }).catch(() => {});
   }
 
-  const [previewDocument, setPreviewDocument] = useState(activeDoc);
+  // Freeze previewDocument while hidden so typing doesn't re-render offscreen
+  // Word pages, yet keep the last rendered document and layout cache intact so
+  // dragging/revealing mord avoids re-parsing and re-paginating from scratch.
+  const [previewDocument, setPreviewDocument] = useState(() => (showWordPanel ? activeDoc : null));
   useEffect(() => {
     if (!showWordPanel || activeDoc === previewDocument) return;
     if (activeDoc?.id !== previewDocument?.id) {
-      setPreviewDocument(activeDoc);
+      startTransition(() => setPreviewDocument(activeDoc));
       return;
     }
     const contentLen = activeDoc?.content.length ?? 0;
@@ -419,9 +422,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
     }, delayMs);
     return () => window.clearTimeout(timer);
   }, [activeDoc, previewDocument, showWordPanel]);
-  const previewMarkdown = showWordPanel
-    ? (activeDoc?.id === previewDocument?.id ? previewDocument : activeDoc)?.content ?? ""
-    : "";
+  const previewMarkdown = previewDocument?.content ?? "";
   const lastPreviewLine = useRef<{ documentId: string; line: number | null } | null>(null);
   const hasCurrentPreview = activeDoc === previewDocument;
   useLayoutEffect(() => {
@@ -436,15 +437,16 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
       : null;
   const [wordPaperTheme, setWordPaperTheme] = usePaperTheme(isDarkUi);
 
-  const hasDocument = Boolean(activeDoc);
+  const hasDocument = Boolean(previewDocument);
   const publishDocumentStats = useCallback(
     (stats: PreviewRenderStats) => {
+      if (!showWordPanel) return;
       publishPreviewStats({
         ...stats,
         hasDocument,
       });
     },
-    [hasDocument]
+    [hasDocument, showWordPanel]
   );
 
   const previewSourceMarkdown = useMemo(() => {
@@ -497,11 +499,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
         role="toolbar"
         aria-label="mord 工具栏"
         {...({ focusgroup: "toolbar wrap" } as Record<string, string>)}
-        className={
-          showWordPanel
-            ? "shrink-0 h-9 px-2.5 border-b border-zinc-200/70 dark:border-[#2c2c2e] bg-[#fafafa] dark:bg-[#18181a] flex items-center gap-2"
-            : "hidden"
-        }
+        className="shrink-0 h-9 px-2.5 border-b border-zinc-200/70 dark:border-[#2c2c2e] bg-[#fafafa] dark:bg-[#18181a] flex items-center gap-2"
       >
         <div className="word-preview-controls flex flex-1 min-w-0 items-center gap-2 overflow-x-auto no-scrollbar">
           <div role="group" aria-label="预览与排版控制" className="flex items-center gap-1.5 shrink-0">
@@ -776,20 +774,20 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
           if (e.button === 0) e.currentTarget.ownerDocument.defaultView?.setTimeout(handlePreviewSelectionSync, 0);
         }}
         onDoubleClick={(e) => e.currentTarget.ownerDocument.defaultView?.setTimeout(handlePreviewSelectionSync, 0)}
-        className={showWordPanel ? "flex-1 min-h-0 overflow-auto [overflow-anchor:none] p-5" : "hidden"}
+        className="flex-1 min-h-0 overflow-auto [overflow-anchor:none] p-5"
       >
         <ErrorBoundary fallbackTitle="预览刷新异常">
           <WordLivePreview
             rules={previewRules}
-            sourceMarkdown={activeDoc ? previewSourceMarkdown : undefined}
-            docPath={activeDoc?.path || ""}
+            sourceMarkdown={previewDocument ? previewSourceMarkdown : undefined}
+            docPath={previewDocument?.path || ""}
             workspaceFolders={workspaceFolders}
-            fileName={activeDoc?.stem || "示例文档"}
+            fileName={previewDocument?.stem || "示例文档"}
             referenceProvider={pluginReferenceProvider}
             zoom={zoom}
             paperTheme={wordPaperTheme}
             viewportWidth={rightViewportWidth}
-            activeSourceLine={activeDoc && highlightPreviewActiveLine ? previewLine : null}
+            activeSourceLine={activeDoc && hasCurrentPreview && highlightPreviewActiveLine ? previewLine : null}
             onStatsChange={publishDocumentStats}
           />
         </ErrorBoundary>

@@ -540,8 +540,17 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
   useEffect(() => {
     if (!visible) return;
     const node = scroll.current!;
-    // Inactive portal hosts are removed from the DOM by the workspace.
-    node.scrollTo(position.current);
+    const restoreScroll = () => {
+      if (node.scrollTop !== position.current.top || node.scrollLeft !== position.current.left) {
+        node.scrollTo(position.current);
+      }
+    };
+    restoreScroll();
+    const dockHost = node.closest<HTMLElement>("[data-dock-host]");
+    dockHost?.addEventListener("md-dock-reparent", restoreScroll);
+    return () => {
+      dockHost?.removeEventListener("md-dock-reparent", restoreScroll);
+    };
   }, [visible]);
 
   const remember = useCallback((event?: WheelEvent) => {
@@ -563,13 +572,35 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
   useEffect(() => {
     if (!visible) return;
     const node = scroll.current!;
-    const resize = new ResizeObserver(() => {
-      if (!node.clientWidth || node.clientWidth === available) return;
+    const owner = node.ownerDocument.defaultView ?? window;
+    let settleTimer: number | undefined;
+    const commitWidth = () => {
+      const nextWidth = node.clientWidth;
+      if (!nextWidth || nextWidth === available) return;
       if (available) remember();
-      setAvailable(node.clientWidth);
+      setAvailable(nextWidth);
+    };
+    if (available === 0 && node.clientWidth > 0) {
+      commitWidth();
+    }
+    const resize = new ResizeObserver(() => {
+      const nextWidth = node.clientWidth;
+      if (!nextWidth || nextWidth === available) return;
+      if (available === 0) {
+        commitWidth();
+        return;
+      }
+      if (settleTimer !== undefined) owner.clearTimeout(settleTimer);
+      settleTimer = owner.setTimeout(() => {
+        settleTimer = undefined;
+        commitWidth();
+      }, 85);
     });
     resize.observe(node);
-    return () => resize.disconnect();
+    return () => {
+      resize.disconnect();
+      if (settleTimer !== undefined) owner.clearTimeout(settleTimer);
+    };
   }, [visible, available, remember]);
 
   useLayoutEffect(() => {

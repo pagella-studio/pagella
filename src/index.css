@@ -193,6 +193,33 @@
   );
 }
 
+/* Keep inactive workspace tab hosts connected with cached layout state so
+   moving/switching long tabs avoids full DOM detachment and style/layout rebuilds. */
+.dock-inactive-parking {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+  z-index: -1;
+  contain: strict;
+}
+
+.dock-host-inactive {
+  display: none;
+}
+
+@supports (content-visibility: hidden) {
+  .dock-host-inactive {
+    display: flex;
+    content-visibility: hidden;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+}
+
 /* Hide native scrollbars globally; real DOM overlay scrollbars animate smoothly above content */
 * {
   scrollbar-width: none;
