@@ -2382,8 +2382,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
+                  aria-expanded={showUpdateSource}
                   onClick={() => setShowUpdateSource((v) => !v)}
-                  className="h-8 px-2.5 rounded-lg text-[12px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#242427] transition-colors cursor-pointer"
+                  className={`h-8 px-2.5 rounded-lg text-[12px] transition-colors cursor-pointer ${
+                    showUpdateSource
+                      ? "bg-zinc-100 dark:bg-[#242427] text-zinc-900 dark:text-zinc-100 font-medium"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#242427]"
+                  }`}
                 >
                   更新源
                 </button>
@@ -2414,7 +2419,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                   className="overflow-hidden !my-0"
                 >
-                  <div className="pt-5">
+                  <div className="pb-8">
                   <section className="rounded-xl border border-zinc-200/80 dark:border-[#2a2a2d] bg-zinc-50/50 dark:bg-[#1a1a1c] p-4 space-y-3.5">
                     <div className="space-y-1.5">
                       <label className="block text-[11.5px] text-zinc-500 dark:text-zinc-400">
