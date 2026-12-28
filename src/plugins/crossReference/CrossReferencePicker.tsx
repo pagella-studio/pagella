@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
 import { BookMarked, X } from "lucide-react";
 import { SelectMenu } from "../../components/SelectMenu";
 import {
@@ -77,7 +78,11 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
 
   useLayoutEffect(() => {
     inputRef.current?.focus();
-  }, [ownerDocument]);
+  }, [ownerDocument, mode]);
+
+  useEffect(() => {
+    setQuery("");
+  }, [mode]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -166,11 +171,16 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
   }, [selectedIndex, entries.length]);
 
   return (
-    <div
+    <motion.div
       id="crossref-quick-picker"
       data-crossref-picker="true"
       role="dialog"
       aria-label={`插入${label}`}
+      initial={{ opacity: 0, y: -8, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -6, scale: 0.98, pointerEvents: "none" }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      style={{ transformOrigin: "top right" }}
       className="absolute right-3 top-3 z-30 w-[min(26rem,calc(100%-1.5rem))] overflow-hidden rounded-lg border border-zinc-200/90 bg-white text-zinc-700 shadow-[0_10px_28px_rgba(24,24,27,0.14),0_2px_5px_rgba(24,24,27,0.08)] dark:border-[#3a3b3f] dark:bg-[#222224] dark:text-zinc-200 dark:shadow-[0_12px_32px_rgba(0,0,0,0.46)]"
     >
       <div className="flex h-9 items-center gap-1.5 border-b border-zinc-200/80 pl-2.5 pr-1 dark:border-[#343538]">
@@ -334,6 +344,6 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
           <span className="shrink-0 font-mono">{shortcutLabel}</span>
         ) : null}
       </div>
-    </div>
+    </motion.div>
   );
 };

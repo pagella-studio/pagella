@@ -1,5 +1,6 @@
 import { openSearchPanel, search, searchKeymap, searchPanelOpen, SearchQuery } from "@codemirror/search";
 import { EditorView, keymap } from "@codemirror/view";
+import { AnimatePresence } from "motion/react";
 import { Search } from "lucide-react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import type { WorkspaceSearchResult } from "../../utils/workspaceSearch";
@@ -57,24 +58,30 @@ function SearchOverlay({ context, readFile }: {
 }) {
   const { tabs } = useWorkspaceDocuments();
   return (
-    <EditorSearchBar
-      viewRef={context.viewRef}
-      viewKey={context.viewKey}
-      ownerDocument={context.ownerDocument}
-      shortcut={context.shortcut}
-      sourceMarkdown={context.document.content}
-      tabs={tabs}
-      workspaceTrees={context.workspaceTrees}
-      readFile={readFile}
-      onOpenWorkspaceResult={(result) => context.openLocation(result.path, (view) => locateMatch(view, result))}
-      onClose={context.close}
-    />
+    <AnimatePresence>
+      {context.expanded && (
+        <EditorSearchBar
+          key="editor-search-bar"
+          viewRef={context.viewRef}
+          viewKey={context.viewKey}
+          ownerDocument={context.ownerDocument}
+          shortcut={context.shortcut}
+          sourceMarkdown={context.document.content}
+          tabs={tabs}
+          workspaceTrees={context.workspaceTrees}
+          readFile={readFile}
+          onOpenWorkspaceResult={(result) => context.openLocation(result.path, (view) => locateMatch(view, result))}
+          onClose={context.close}
+        />
+      )}
+    </AnimatePresence>
   );
 }
 
 export function activateEditorSearch(api: CorePluginApi) {
   api.registerEditorTool({
     id: FIND_TOOL_ID,
+    keepMounted: true,
     renderButton: (context) => <SearchButton {...context} />,
     renderOverlay: (context) => <SearchOverlay context={context} readFile={api.workspace.readFile} />,
   });

@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 import { BookMarked, ArrowUpRight, X } from "lucide-react";
 import { EditorView } from "@codemirror/view";
 import { editorDocumentPath } from "../../documents/editorDocumentPath";
@@ -464,64 +465,71 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
   }, [documentViews]);
 
   const win = context.ownerDocument.defaultView ?? window;
-  const usagesPopover = usagesMenu
-    ? createPortal(
-      <div
-        ref={usagesMenuRef}
-        role="dialog"
-        aria-label={usagesMenu.title}
-        style={{
-          left: `${Math.max(8, Math.min(usagesMenu.x, win.innerWidth - 340))}px`,
-          top: `${Math.max(8, Math.min(usagesMenu.y + 8, win.innerHeight - 280))}px`,
-        }}
-        className="fixed z-[9996] w-[332px] max-h-[268px] flex flex-col rounded-lg border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#1e1e20] shadow-xl text-[12px] text-zinc-700 dark:text-zinc-200 overflow-hidden"
-      >
-        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-zinc-200/80 dark:border-[#2e2e32] text-[11.5px] font-medium text-zinc-600 dark:text-zinc-300">
-          <span className="truncate">{usagesMenu.title}</span>
-          <button
-            type="button"
-            onClick={() => setUsagesMenu(null)}
-            aria-label="关闭"
-            className="w-5 h-5 rounded flex items-center justify-center text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-        <div className="overflow-y-auto p-1">
-          {usagesMenu.usages.map((usage, i) => (
+  const usagesPopover = createPortal(
+    <AnimatePresence>
+      {usagesMenu && (
+        <motion.div
+          key="crossref-usages-popover"
+          ref={usagesMenuRef}
+          role="dialog"
+          aria-label={usagesMenu.title}
+          initial={{ opacity: 0, y: -4, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -4, scale: 0.98, pointerEvents: "none" }}
+          transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+          style={{
+            left: `${Math.max(8, Math.min(usagesMenu.x, win.innerWidth - 340))}px`,
+            top: `${Math.max(8, Math.min(usagesMenu.y + 8, win.innerHeight - 280))}px`,
+            transformOrigin: "top left",
+          }}
+          className="fixed z-[9996] w-[332px] max-h-[268px] flex flex-col rounded-lg border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#1e1e20] shadow-xl text-[12px] text-zinc-700 dark:text-zinc-200 overflow-hidden"
+        >
+          <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-zinc-200/80 dark:border-[#2e2e32] text-[11.5px] font-medium text-zinc-600 dark:text-zinc-300">
+            <span className="truncate">{usagesMenu.title}</span>
             <button
-              key={`${usage.path}:${usage.line}:${usage.col}:${i}`}
               type="button"
-              onClick={() => {
-                const targetView = usagesMenu.sourceView;
-                setUsagesMenu(null);
-                if (usage.isCurrent || sameDocPath(usage.path, doc.path)) {
-                  jumpToLine(targetView, usage.line, usage.col);
-                  return;
-                }
-                context.openLocation(usage.path, (nextView) => {
-                  const lineNo = Math.max(1, Math.min(nextView.state.doc.lines, usage.line));
-                  const line = nextView.state.doc.line(lineNo);
-                  triggerJumpFlash(nextView, lineNo);
-                  return { anchor: Math.min(line.to, line.from + usage.col) };
-                });
-              }}
-              className="w-full px-2.5 py-1.5 rounded-md text-left hover:bg-zinc-100 dark:hover:bg-[#2a2a2d] flex flex-col gap-0.5 cursor-pointer transition-colors"
+              onClick={() => setUsagesMenu(null)}
+              aria-label="关闭"
+              className="w-5 h-5 rounded flex items-center justify-center text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
             >
-              <span className="flex items-center justify-between gap-2 text-[11px] font-medium text-zinc-800 dark:text-zinc-100">
-                <span className="truncate">{usage.label}:{usage.line}</span>
-                <ArrowUpRight className="w-3 h-3 text-zinc-400 shrink-0" />
-              </span>
-              <span className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">{usage.snippet}</span>
+              <X className="w-3.5 h-3.5" />
             </button>
-          ))}
-        </div>
-      </div>,
-      context.ownerDocument.body,
-    )
-    : null;
+          </div>
+          <div className="overflow-y-auto p-1">
+            {usagesMenu.usages.map((usage, i) => (
+              <button
+                key={`${usage.path}:${usage.line}:${usage.col}:${i}`}
+                type="button"
+                onClick={() => {
+                  const targetView = usagesMenu.sourceView;
+                  setUsagesMenu(null);
+                  if (usage.isCurrent || sameDocPath(usage.path, doc.path)) {
+                    jumpToLine(targetView, usage.line, usage.col);
+                    return;
+                  }
+                  context.openLocation(usage.path, (nextView) => {
+                    const lineNo = Math.max(1, Math.min(nextView.state.doc.lines, usage.line));
+                    const line = nextView.state.doc.line(lineNo);
+                    triggerJumpFlash(nextView, lineNo);
+                    return { anchor: Math.min(line.to, line.from + usage.col) };
+                  });
+                }}
+                className="w-full px-2.5 py-1.5 rounded-md text-left hover:bg-zinc-100 dark:hover:bg-[#2a2a2d] flex flex-col gap-0.5 cursor-pointer transition-colors"
+              >
+                <span className="flex items-center justify-between gap-2 text-[11px] font-medium text-zinc-800 dark:text-zinc-100">
+                  <span className="truncate">{usage.label}:{usage.line}</span>
+                  <ArrowUpRight className="w-3 h-3 text-zinc-400 shrink-0" />
+                </span>
+                <span className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">{usage.snippet}</span>
+              </button>
+            ))}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    context.ownerDocument.body,
+  );
 
-  if (!context.expanded) return usagesPopover;
   const mode: ReferencePickerMode = context.variant === "bibliography" ? "bibliography" : "caption";
   const placeholder = provider.buildPlaceholder(recognition, mode);
   const shortcutLabel = context.shortcutsFor(mode === "bibliography" ? BIBLIOGRAPHY_COMMAND_ID : CAPTION_REFERENCE_COMMAND_ID).join(" / ");
@@ -554,20 +562,24 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
   return (
     <>
       {usagesPopover}
-      <CrossReferencePicker
-        key={mode}
-        ownerDocument={context.ownerDocument}
-        targets={localTargets}
-        currentDocPath={doc.path}
-        workspaceTargets={workspace.targets}
-        indexing={workspace.indexing}
-        mode={mode}
-        placeholderTemplate={placeholder}
-        shortcutLabel={shortcutLabel}
-        onModeChange={context.setVariant}
-        onInsert={insert}
-        onClose={close}
-      />
+      <AnimatePresence>
+        {context.expanded && (
+          <CrossReferencePicker
+            key="crossref-picker"
+            ownerDocument={context.ownerDocument}
+            targets={localTargets}
+            currentDocPath={doc.path}
+            workspaceTargets={workspace.targets}
+            indexing={workspace.indexing}
+            mode={mode}
+            placeholderTemplate={placeholder}
+            shortcutLabel={shortcutLabel}
+            onModeChange={context.setVariant}
+            onInsert={insert}
+            onClose={close}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { closeSearchPanel, SearchQuery } from "@codemirror/search";
 import { EditorView } from "@codemirror/view";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -483,11 +484,16 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
   const navTitleNext = "下一个 (Enter)";
 
   return (
-    <div
+    <motion.div
       id="editor-search-panel"
       data-editor-search="true"
       role="search"
       aria-label={scope === "document" ? "在当前 Markdown 文档中搜索" : "在工作区中搜索"}
+      initial={{ opacity: 0, y: -8, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -6, scale: 0.98, pointerEvents: "none" }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      style={{ transformOrigin: "top right" }}
       className="absolute right-3 top-3 z-30 w-[min(26rem,calc(100%-1.5rem))] overflow-hidden rounded-lg border border-zinc-200/90 bg-white text-zinc-700 shadow-[0_8px_24px_rgba(24,24,27,0.12),0_1px_3px_rgba(24,24,27,0.08)] dark:border-[#3a3b3f] dark:bg-[#222224] dark:text-zinc-200 dark:shadow-[0_10px_28px_rgba(0,0,0,0.42)]"
     >
       <div className="flex h-9 items-center gap-0.5 py-1 pl-2 pr-1">
@@ -602,8 +608,16 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
         </button>
       </div>
 
-      {showWorkspacePanel && (
-        <div className="border-t border-zinc-200/80 dark:border-[#343538]">
+      <AnimatePresence initial={false}>
+        {showWorkspacePanel && (
+          <motion.div
+            key="workspace-search-results"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden border-t border-zinc-200/80 dark:border-[#343538]"
+          >
           {workspaceIndexing && (
             <div className="flex h-7 items-center gap-1.5 border-b border-zinc-200/70 px-3 text-[10.5px] text-zinc-400 dark:border-[#343538] dark:text-zinc-500">
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -693,8 +707,9 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
               </span>
             </div>
           )}
-        </div>
-      )}
-    </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
   );
 };

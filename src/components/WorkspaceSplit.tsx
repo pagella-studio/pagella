@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
 
 const clampPct = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
@@ -16,8 +17,10 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
   third?: ReactNode;
   sideBySide?: boolean;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const minPct = sideBySide ? 15 : 20;
   const [size, setSize] = useState(50);
+  const [draggingDivider, setDraggingDivider] = useState(false);
   const [threeSizes, setThreeSizes] = useState<[number, number, number]>([100 / 3, 100 / 3, 100 / 3]);
   const hasSecond = Boolean(second);
   const hasThird = Boolean(second && third);
@@ -50,27 +53,37 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    setDraggingDivider(true);
     event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerEnd = () => {
+    setDraggingDivider(false);
   };
 
   const getPointerPct = (event: React.PointerEvent<HTMLDivElement>) => {
     const handle = event.currentTarget;
-    const rect = handle.parentElement?.getBoundingClientRect();
+    const rect = containerRef.current?.getBoundingClientRect();
     if (!rect || !handle.hasPointerCapture(event.pointerId)) return null;
     const length = sideBySide ? rect.width : rect.height;
     const position = sideBySide ? event.clientX - rect.left : event.clientY - rect.top;
     return length ? (position / length) * 100 : null;
   };
 
+  const splitEase = [0.22, 1, 0.36, 1] as const;
+
   const renderSeparator = (
+    key: string,
     ariaLabel: string,
     valueNow: number,
     min: number,
     max: number,
     onPct: (pct: number) => void,
     onStep: (delta: number) => void,
+    animated = false,
   ) => (
-    <div
+    <motion.div
+      key={key}
       role="separator"
       aria-label={ariaLabel}
       aria-orientation={sideBySide ? "vertical" : "horizontal"}
@@ -78,12 +91,19 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
       aria-valuemax={Math.round(max)}
       aria-valuenow={Math.round(valueNow)}
       tabIndex={0}
+      initial={animated ? { opacity: 0 } : false}
+      animate={animated ? { opacity: 1 } : undefined}
+      exit={animated ? { opacity: 0, pointerEvents: "none" } : undefined}
+      transition={animated ? { duration: 0.18, ease: splitEase } : undefined}
       className={workspaceSeparatorClass(sideBySide)}
       onPointerDown={handlePointerDown}
       onPointerMove={(event) => {
         const pct = getPointerPct(event);
         if (pct !== null) onPct(pct);
       }}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      onLostPointerCapture={handlePointerEnd}
       onKeyDown={(event) => {
         const previous = sideBySide ? "ArrowLeft" : "ArrowUp";
         const next = sideBySide ? "ArrowRight" : "ArrowDown";
@@ -95,26 +115,41 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
   );
 
   return (
-    <div className={`flex flex-1 min-h-0 min-w-0 ${sideBySide ? "flex-row" : "flex-col"}`}>
+    <div ref={containerRef} className={`flex flex-1 min-h-0 min-w-0 ${sideBySide ? "flex-row" : "flex-col"}`}>
       <div
         className="flex min-h-0 min-w-0 flex-col"
-        style={{ flex: hasThird ? `0 0 ${threeSizes[0]}%` : hasSecond ? `0 1 ${size}%` : 1 }}
+        style={{ flex: hasThird ? `0 0 ${threeSizes[0]}%` : 1 }}
       >
         {first}
       </div>
-      {hasSecond && !hasThird && <>
-        {renderSeparator(
+      <AnimatePresence initial={false}>
+        {hasSecond && !hasThird && renderSeparator(
+          "split-two-sep",
           sideBySide ? "调整左右视图宽度" : "调整上下编辑视图高度",
           size,
           minPct,
           100 - minPct,
           resizeTwo,
           (delta) => resizeTwo(size + delta),
+          true,
         )}
-        <div className="flex flex-1 min-h-0 min-w-0 flex-col">{second}</div>
-      </>}
+        {hasSecond && !hasThird && (
+          <motion.div
+            key="split-two-second"
+            initial={{ flexBasis: "0%", opacity: 0 }}
+            animate={{ flexBasis: `${100 - size}%`, opacity: 1 }}
+            exit={{ flexBasis: "0%", opacity: 0, pointerEvents: "none" }}
+            transition={draggingDivider ? { duration: 0 } : { duration: 0.24, ease: splitEase }}
+            style={{ flexGrow: 0, flexShrink: 0 }}
+            className="flex min-h-0 min-w-0 flex-col overflow-hidden"
+          >
+            {second}
+          </motion.div>
+        )}
+      </AnimatePresence>
       {hasThird && <>
         {renderSeparator(
+          "split-three-sep-1",
           sideBySide ? "调整左中视图宽度" : "调整上中视图高度",
           threeSizes[0],
           minPct,
@@ -126,6 +161,7 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
           {second}
         </div>
         {renderSeparator(
+          "split-three-sep-2",
           sideBySide ? "调整中右视图宽度" : "调整中下视图高度",
           threeSizes[0] + threeSizes[1],
           threeSizes[0] + minPct,
