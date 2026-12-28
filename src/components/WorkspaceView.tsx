@@ -10,7 +10,6 @@ import {
   DndContext,
   DragOverlay,
   PointerSensor,
-  closestCenter,
   pointerWithin,
   useSensor,
   useSensors,
@@ -18,14 +17,11 @@ import {
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
 import {
+  FileText,
   FileUp,
-  Columns2,
-  Columns3,
   Plus,
   Puzzle,
-  Square,
   X,
-  FileText,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -45,6 +41,8 @@ import type {
 import { commandShortcuts, findSingleShortcutCommand, isBrowserReloadShortcut } from "../plugins/shortcuts";
 import { createShortcutSequenceHandler } from "../plugins/shortcutSequences";
 import { smoothScrollEditorToLine } from "../utils/editorScroll";
+import { folderKey } from "../utils/workspaceSelection";
+import { EMPTY_DOCK_GROUP, moveDockTab, reconcileDockGroups, resizeDockPair, type DockGroup, type SavedDockGroup } from "../utils/workspaceDockLayout";
 import { useWorkspaceDocuments } from "../documents/workspaceDocuments";
 import { PluginDomHost } from "./PluginDomHost";
 import { closeWorkspaceWindow, detachedGroupHost, DetachedWorkspaceWindow, DockedWorkspaceContent, openWorkspaceWindow, withoutGroupTab, WORKSPACE_DOCK_SIDES, WorkspaceDockStrip, workspaceWindowLabel, type DetachedTabDrag, type DetachedWorkspaceGroups, type WorkspaceDockSide } from "./WorkspaceDock";
@@ -55,10 +53,10 @@ import { RuleRibbon } from "./RuleRibbon";
 interface WorkspaceViewProps {
   viewMode: ViewMode;
   onChangeViewMode: (mode: ViewMode) => void;
-  panelCount: WorkspacePaneCount;
-  onChangePanelCount: (count: WorkspacePaneCount) => void;
-  paneWidths: number[];
-  onChangePaneWidths: (widths: number[]) => void;
+  legacyPanelCount: WorkspacePaneCount;
+  legacyPaneWidths: number[];
+  savedDockLayout?: SavedDockGroup[];
+  onChangeDockLayout: (layout: SavedDockGroup[]) => void;
   previewPanelId: string;
   focusWorkspaceTab?: { id?: string; filePath?: string; side?: "other"; nonce: number } | null;
   previewPanelOrder: string[];
@@ -108,7 +106,7 @@ function SortablePreviewTab({ id, label, domId, panelId, selected, side, onSelec
   domId: string;
   panelId: string;
   selected: boolean;
-  side: WorkspaceDockSide;
+  side: string;
   onSelect: (id: string) => void;
   onClose?: () => void;
   onDetach: (event: React.MouseEvent) => void;
@@ -179,7 +177,7 @@ function SortablePreviewTab({ id, label, domId, panelId, selected, side, onSelec
 interface SortableEditorTabProps {
   tab: EditorTab;
   dockKey: string;
-  side: WorkspaceDockSide;
+  side: string;
   isActive: boolean;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
@@ -281,56 +279,117 @@ type WorkspaceTabItem = { contribution: WorkspaceTabContribution } & (
   | { key: string; label: string; preview: string; editor?: never }
 );
 
-type DockDropTarget = { kind: "tab"; side: WorkspaceDockSide; windowId?: string; before?: string };
-type SplitRightDropTarget = { kind: "split-right"; windowId?: string };
-type PaneDropTarget = { kind: "pane"; side: WorkspaceDockSide; windowId?: string };
-type WorkspaceDropTarget = DockDropTarget | SplitRightDropTarget | PaneDropTarget;
-type DropPreview =
-  | { key: string; windowId?: string; kind: "split-right" }
-  | { key: string; windowId?: string; kind: "pane"; side: WorkspaceDockSide };
+type DockDropTarget = { kind: "tab"; before?: string } & (
+  { side: string; windowId?: undefined } | { side: WorkspaceDockSide; windowId: string }
+);
+type PaneDropTarget = { kind: "pane" } & (
+  { side: string; windowId?: undefined } | { side: WorkspaceDockSide; windowId: string }
+);
+type SplitRightDropTarget = { kind: "split-right" } & (
+  { side: string; windowId?: undefined } | { side?: undefined; windowId: string }
+);
+type WorkspaceDropTarget = DockDropTarget | PaneDropTarget | SplitRightDropTarget;
+type DropPreview = (PaneDropTarget | SplitRightDropTarget) & { key: string };
 type DetachedWindows = Record<string, DetachedWorkspaceGroups>;
 
-const MIN_PANE_PCT = 15;
-const DEFAULT_TWO_PANE_WIDTHS: [number, number] = [48, 52];
-const DEFAULT_THREE_PANE_WIDTHS: [number, number, number] = [100 / 3, 100 / 3, 100 / 3];
+function WorkspaceDropIndicator({ containerRef, target }: {
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  target: { side: string; kind: DropPreview["kind"] } | null;
+}) {
+  const indicatorRef = useRef<HTMLDivElement>(null);
+  const side = target?.side;
+  const kind = target?.kind;
+  useLayoutEffect(() => {
+    const indicator = indicatorRef.current;
+    const container = containerRef.current;
+    if (!indicator || !container) return;
+    const pane = side && container.querySelector(`[data-dock-content="${CSS.escape(side)}"]`);
+    if (!pane || !kind) {
+      delete indicator.dataset.dropPreview;
+      return;
+    }
+    if (!indicator.dataset.dropPreview) {
+      indicator.toggleAttribute("data-moving", Number(getComputedStyle(indicator).opacity) > 0);
+    }
+    const position = () => {
+      const viewport = container.getBoundingClientRect();
+      const bounds = pane.getBoundingClientRect();
+      const width = kind === "split-right" ? bounds.width / 2 : bounds.width;
+      const x = bounds.right - viewport.left - width;
+      indicator.style.transform = `translate(${x}px, ${bounds.top - viewport.top}px)`;
+      indicator.style.width = `${width}px`;
+      indicator.style.height = `${bounds.height}px`;
+    };
+    position();
+    indicator.dataset.dropPreview = kind;
+    const observer = new ResizeObserver(position);
+    observer.observe(pane);
+    observer.observe(container);
+    container.addEventListener("scroll", position, { passive: true });
+    return () => {
+      observer.disconnect();
+      container.removeEventListener("scroll", position);
+      indicator.setAttribute("data-moving", "");
+    };
+  }, [containerRef, kind, side]);
 
-function clampPaneWidth(value: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, value));
+  return <div ref={indicatorRef} aria-hidden="true" className="workspace-drop-preview" />;
 }
 
-function normalizeTwoWidths(widths: number[]): [number, number] {
-  const first = Number.isFinite(widths[0]) ? widths[0] : DEFAULT_TWO_PANE_WIDTHS[0];
-  const clamped = clampPaneWidth(first, MIN_PANE_PCT, 100 - MIN_PANE_PCT);
-  return [clamped, 100 - clamped];
+const MIN_GROUP_WIDTH = 120;
+
+function updateHosts(hosts: Record<string, HTMLDivElement>, id: string, node: HTMLDivElement | null) {
+  if (node) return hosts[id] === node ? hosts : { ...hosts, [id]: node };
+  if (!hosts[id]) return hosts;
+  const next = { ...hosts };
+  delete next[id];
+  return next;
 }
 
-function normalizeThreeWidths(widths: number[]): [number, number, number] {
-  const a = Number.isFinite(widths[0]) && widths[0] > 0 ? widths[0] : DEFAULT_THREE_PANE_WIDTHS[0];
-  const b = Number.isFinite(widths[1]) && widths[1] > 0 ? widths[1] : DEFAULT_THREE_PANE_WIDTHS[1];
-  const c = Number.isFinite(widths[2]) && widths[2] > 0 ? widths[2] : DEFAULT_THREE_PANE_WIDTHS[2];
-  const sum = a + b + c;
-  if (!sum) return [...DEFAULT_THREE_PANE_WIDTHS];
-  let w0 = Math.max(MIN_PANE_PCT, (a / sum) * 100);
-  let w1 = Math.max(MIN_PANE_PCT, (b / sum) * 100);
-  let w2 = Math.max(MIN_PANE_PCT, (c / sum) * 100);
-  const total = w0 + w1 + w2;
-  w0 = (w0 / total) * 100;
-  w1 = (w1 / total) * 100;
-  w2 = 100 - w0 - w1;
-  return [w0, w1, w2];
-}
-
-function getActiveSides(count: WorkspacePaneCount): readonly WorkspaceDockSide[] {
-  return count === 3 ? ["left", "middle", "right"] : count === 2 ? ["left", "right"] : ["left"];
-}
-
-function sameDockOrder(
-  a: Record<WorkspaceDockSide, string[]>,
-  b: Record<WorkspaceDockSide, string[]>,
-) {
-  return WORKSPACE_DOCK_SIDES.every((side) =>
-    a[side].length === b[side].length && a[side].every((key, index) => key === b[side][index]),
+function WorkspaceGroupHost({ id, panelId, onMount, children }: {
+  id: string;
+  panelId: string;
+  onMount: (id: string, node: HTMLDivElement | null) => void;
+  children?: React.ReactNode;
+}) {
+  const setHost = useCallback((node: HTMLDivElement | null) => onMount(id, node), [id, onMount]);
+  return (
+    <div id={panelId} ref={setHost} className="flex flex-1 flex-col min-h-0 overflow-hidden">
+      {children}
+    </div>
   );
+}
+
+function persistentDockKey(item: WorkspaceTabItem): string | undefined {
+  if (item.editor) return item.editor.path ? `document:${folderKey(item.editor.path)}` : undefined;
+  return item.contribution.scope === "singleton" ? item.key : undefined;
+}
+
+function restoreDockGroups(
+  items: WorkspaceTabItem[],
+  saved: SavedDockGroup[] | undefined,
+  legacyCount: WorkspacePaneCount,
+  legacyWidths: number[],
+): DockGroup[] {
+  if (saved) {
+    const keys = new Map(items.map((item) => [persistentDockKey(item), item.key]));
+    return saved.map((group, index) => ({
+      id: `group-${index}`,
+      weight: group.weight,
+      tabs: group.tabs.flatMap((tab) => keys.get(tab) ?? []),
+      active: group.active ? keys.get(group.active) : undefined,
+    }));
+  }
+  const sides = legacyCount === 3 ? ["left", "middle", "right"] : legacyCount === 2 ? ["left", "right"] : ["left"];
+  return sides.map((side, index) => ({
+    id: side,
+    weight: Number.isFinite(legacyWidths[index]) && legacyWidths[index] > 0 ? legacyWidths[index] : 48,
+    tabs: items.filter(({ contribution }) => {
+      if (legacyCount === 1) return true;
+      const preferred = contribution.defaultSide;
+      return (legacyCount === 2 && preferred === "middle" ? "right" : preferred) === side;
+    }).map(({ key }) => key),
+  }));
 }
 
 function getDetachedTabLocation(windows: DetachedWindows, key: string) {
@@ -342,22 +401,16 @@ function getDetachedTabLocation(windows: DetachedWindows, key: string) {
   return undefined;
 }
 
-function resolveSideForCount(side: WorkspaceDockSide, count: WorkspacePaneCount): WorkspaceDockSide {
-  if (count === 1) return "left";
-  if (count === 2 && side === "middle") return "right";
-  return side;
-}
-
 const editorDockKey = (tab: EditorTab) => `editor:${tab.dockId ?? tab.id}`;
 const previewDockKey = (id: string) => `preview:${id}`;
 
 export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
   viewMode,
   onChangeViewMode,
-  panelCount,
-  onChangePanelCount,
-  paneWidths,
-  onChangePaneWidths,
+  legacyPanelCount,
+  legacyPaneWidths,
+  savedDockLayout,
+  onChangeDockLayout,
   previewPanelId,
   focusWorkspaceTab,
   previewPanelOrder,
@@ -420,21 +473,16 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     }
     return [...ordered, ...pending.values()];
   }, [openedOnDemandIds, pluginWorkspaceTabs, previewPanelOrder]);
-  const panelSplit = panelCount >= 2;
-  const isThreePane = panelCount === 3;
-  const activeSides = getActiveSides(panelCount);
   const dockId = useId();
-  const [dockOrder, setDockOrder] = useState<Record<WorkspaceDockSide, string[]>>({ left: [], middle: [], right: [] });
-  const [dockSelection, setDockSelection] = useState<Partial<Record<WorkspaceDockSide, string>>>({});
-  const [focusedSide, setFocusedSide] = useState<WorkspaceDockSide>("left");
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const [dockGroups, setDockGroups] = useState<DockGroup[] | null>(null);
+  const [focusedGroup, setFocusedGroup] = useState(EMPTY_DOCK_GROUP.id);
+  const handledFocusNonceRef = useRef(0);
   const [detachedWindows, setDetachedWindows] = useState<DetachedWindows>({});
   const detachedWindowsRef = useRef(detachedWindows);
-  const [leftDockHost, setLeftDockHost] = useState<HTMLDivElement | null>(null);
-  const [middleDockHost, setMiddleDockHost] = useState<HTMLDivElement | null>(null);
-  const [rightDockHost, setRightDockHost] = useState<HTMLDivElement | null>(null);
+  const [dockHosts, setDockHosts] = useState<Record<string, HTMLDivElement>>({});
   const [inactiveDockHost, setInactiveDockHost] = useState<HTMLDivElement | null>(null);
   const [detachedHosts, setDetachedHosts] = useState<Record<string, HTMLDivElement>>({});
-  const layoutInitializedRef = useRef(false);
   const mountedDockItems = useRef(new Set<string>());
   const viewerKeys = useRef(new Set<string>());
   useEffect(() => {
@@ -443,21 +491,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     viewerKeys.current = current;
     if (!removed.size) return;
     for (const key of removed) mountedDockItems.current.delete(key);
-    setDockOrder(prev => ({
-      left: prev.left.filter(key => !removed.has(key)),
-      middle: prev.middle.filter(key => !removed.has(key)),
-      right: prev.right.filter(key => !removed.has(key)),
-    }));
   }, [previewTabs]);
   const stopTrackingDockPointer = useRef<(() => void) | null>(null);
+  const mountDockHost = useCallback((key: string, node: HTMLDivElement | null) => {
+    setDockHosts((prev) => updateHosts(prev, key, node));
+  }, []);
   const mountDetachedHost = useCallback((key: string, node: HTMLDivElement | null) => {
-    setDetachedHosts((prev) => {
-      if (node) return prev[key] === node ? prev : { ...prev, [key]: node };
-      if (!prev[key]) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
+    setDetachedHosts((prev) => updateHosts(prev, key, node));
   }, []);
   const [externalTarget, setExternalTarget] = useState<(DockDropTarget & { key: string }) | null>(null);
   const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
@@ -489,53 +529,53 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     }
     return hosts;
   }, [detachedWindows, itemByKey]);
-  const dockedItems = useMemo(() => {
-    const lists: Record<WorkspaceDockSide, WorkspaceTabItem[]> = { left: [], middle: [], right: [] };
-    const placed = new Set<string>();
-    for (const side of WORKSPACE_DOCK_SIDES) {
-      const targetSide = resolveSideForCount(side, panelCount);
-      for (const key of dockOrder[side]) {
-        const item = itemByKey.get(key);
-        if (!item || placed.has(key)) continue;
-        lists[targetSide].push(item);
-        placed.add(key);
-      }
-    }
-    for (const item of allDockItems) {
-      if (placed.has(item.key)) continue;
-      const rawSide: WorkspaceDockSide = !panelSplit
-        ? "left"
-        : layoutInitializedRef.current
-          ? item.contribution.scope === "singleton" ? item.contribution.defaultSide : focusedSide
-          : item.contribution.defaultSide;
-      const side = resolveSideForCount(rawSide, panelCount);
-      lists[side].push(item);
-      placed.add(item.key);
-    }
-    return lists;
-  }, [allDockItems, dockOrder, focusedSide, itemByKey, panelCount, panelSplit]);
-  const availableDocks = useMemo(() => ({
-    left: dockedItems.left.filter(({ key }) => !detachedTabs.has(key)),
-    middle: dockedItems.middle.filter(({ key }) => !detachedTabs.has(key)),
-    right: dockedItems.right.filter(({ key }) => !detachedTabs.has(key)),
-  }), [dockedItems, detachedTabs]);
-  const leftSelected = availableDocks.left.find((item) => item.key === dockSelection.left)
-    ?? availableDocks.left.find((item) => item.editor?.id === activeTabId);
-  const leftActive = leftSelected ?? (
-    !dockSelection.left && !activeDoc && availableDocks.middle.length === 0 && availableDocks.right.length === 0
-      ? undefined
-      : availableDocks.left.find((item) => item.editor) ?? availableDocks.left[0]
-  );
-  const middleActive = availableDocks.middle.find((item) => item.key === dockSelection.middle)
-    ?? availableDocks.middle[0];
-  const rightActive = availableDocks.right.find((item) => item.key === dockSelection.right)
-    ?? availableDocks.right.find((item) => item.preview === previewPanelId)
-    ?? availableDocks.right[0];
-  const activeBySide: Record<WorkspaceDockSide, WorkspaceTabItem | undefined> = {
-    left: leftActive,
-    middle: middleActive,
-    right: rightActive,
-  };
+  const attachedItems = useMemo(() => allDockItems.filter(({ key }) => !detachedTabs.has(key)), [allDockItems, detachedTabs]);
+  const groups = useMemo(() => reconcileDockGroups(
+    dockGroups ?? restoreDockGroups(attachedItems, savedDockLayout, legacyPanelCount, legacyPaneWidths),
+    attachedItems.map(({ key }) => key),
+    focusedGroup,
+  ), [dockGroups, attachedItems, focusedGroup, legacyPanelCount, legacyPaneWidths, savedDockLayout]);
+  const focusedSide = groups.some(({ id }) => id === focusedGroup) ? focusedGroup : groups[0].id;
+  const groupTabs = useMemo(() => Object.fromEntries(groups.map(({ id, tabs }) =>
+    [id, tabs.flatMap((key) => itemByKey.get(key) ?? [])],
+  )), [groups, itemByKey]);
+  const activeBySide: Record<string, WorkspaceTabItem | undefined> = Object.fromEntries(groups.map((group) => {
+    const items = groupTabs[group.id];
+    const active = items.find(({ key }) => key === group.active)
+      ?? items.find(({ editor }) => editor?.id === activeTabId)
+      ?? items.find(({ editor }) => editor)
+      ?? (groups.length > 1 || activeDoc ? items.find(({ preview }) => preview === previewPanelId) ?? items[0] : undefined);
+    return [group.id, active];
+  }));
+  const activeKeys = groups.map(({ id }) => activeBySide[id]?.key).join("|");
+  const groupsRef = useRef(groups);
+  groupsRef.current = groups;
+  const focusedSideRef = useRef(focusedSide);
+  focusedSideRef.current = focusedSide;
+
+  useLayoutEffect(() => {
+    if ((dockGroups || attachedItems.length) && groups !== dockGroups) setDockGroups(groups);
+  }, [attachedItems.length, dockGroups, groups]);
+
+  useEffect(() => {
+    if (!dockGroups) return;
+    const keys = new Map(attachedItems.map((item) => [item.key, persistentDockKey(item)]));
+    const next = groups.flatMap((group) => {
+      const tabs = group.tabs.flatMap((key) => keys.get(key) ?? []);
+      return tabs.length ? [{ tabs, active: group.active ? keys.get(group.active) : undefined, weight: group.weight }] : [];
+    });
+    if (JSON.stringify(next) !== JSON.stringify(savedDockLayout)) onChangeDockLayout(next);
+  }, [attachedItems, dockGroups, groups, onChangeDockLayout, savedDockLayout]);
+
+  function setGroupActive(id: string, key: string) {
+    setDockGroups((current) => {
+      const layout = current ?? groupsRef.current;
+      const group = layout.find((entry) => entry.id === id);
+      if (!group || group.active === key || !group.tabs.includes(key)) return current;
+      return layout.map((entry) => entry === group ? { ...entry, active: key } : entry);
+    });
+  }
+
   const closeFocusedTab = activeBySide[focusedSide]?.contribution.onClose;
   useEffect(() => {
     if (!workspaceActive || !closeFocusedTab) return;
@@ -550,9 +590,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [closeFocusedTab, workspaceActive]);
-  const activeEditorSide = WORKSPACE_DOCK_SIDES.find((side) =>
-    availableDocks[side].some((item) => item.editor?.id === activeTabId),
-  );
+  const activeEditorSide = groups.find(({ tabs: keys }) => keys.some((key) => itemByKey.get(key)?.editor?.id === activeTabId))?.id;
   const activeEditorItem = tabs.find((tab) => tab.id === activeTabId);
   const activeEditorDockKey = activeEditorItem ? editorDockKey(activeEditorItem) : undefined;
   const lastEditorDock = useRef("");
@@ -561,54 +599,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     if (lastEditorDock.current === location) return;
     lastEditorDock.current = location;
     if (activeEditorSide && activeEditorDockKey) {
-      setDockSelection((prev) => prev[activeEditorSide] === activeEditorDockKey
-        ? prev : { ...prev, [activeEditorSide]: activeEditorDockKey });
-      setFocusedSide(activeEditorSide);
-    }
-  }, [activeEditorSide, activeEditorDockKey]);
-
-  // Materialize initial placement once, then assign new tabs to the focused
-  // group (single-pane mode always keeps them in the primary group).
-  useLayoutEffect(() => {
-    if (!layoutInitializedRef.current) {
-      if (!allDockItems.length) return;
-      layoutInitializedRef.current = true;
-      const nextOrder: Record<WorkspaceDockSide, string[]> = {
-        left: dockedItems.left.map((item) => item.key),
-        middle: isThreePane ? dockedItems.middle.map((item) => item.key) : [],
-        right: panelSplit ? dockedItems.right.map((item) => item.key) : [],
-      };
-      setDockOrder((prev) => sameDockOrder(prev, nextOrder) ? prev : nextOrder);
-      if (!panelSplit) setFocusedSide("left");
-      return;
-    }
-    const placed = new Set([...dockOrder.left, ...dockOrder.middle, ...dockOrder.right]);
-    const missing = allDockItems.filter((item) => !placed.has(item.key));
-    if (!missing.length) return;
-    setDockOrder((prev) => {
-      const next: Record<WorkspaceDockSide, string[]> = {
-        left: [...prev.left],
-        middle: [...prev.middle],
-        right: [...prev.right],
-      };
-      const nextPlaced = new Set([...next.left, ...next.middle, ...next.right]);
-      let changed = false;
-      for (const item of missing) {
-        if (nextPlaced.has(item.key)) continue;
-        // Plugin/preview tabs register asynchronously after the editor shell has
-        // initialized. Their first placement follows their declared default side;
-        // only new document tabs join the currently focused group.
-        const rawSide: WorkspaceDockSide = !panelSplit
-          ? "left"
-          : item.contribution.scope === "singleton" ? item.contribution.defaultSide : focusedSide;
-        const targetSide = resolveSideForCount(rawSide, panelCount);
-        next[targetSide].push(item.key);
-        nextPlaced.add(item.key);
-        changed = true;
+      setGroupActive(activeEditorSide, activeEditorDockKey);
+      if (focusWorkspaceTab?.side !== "other" || focusWorkspaceTab.nonce === handledFocusNonceRef.current) {
+        setFocusedGroup(activeEditorSide);
       }
-      return changed ? next : prev;
-    });
-  }, [allDockItems, dockedItems, dockOrder, focusedSide, isThreePane, panelCount, panelSplit]);
+    }
+  }, [activeEditorSide, activeEditorDockKey, focusWorkspaceTab]);
+
   const [splitEditorKey, setSplitEditorKey] = useState<string | null | undefined>(undefined);
   const [bottomEditorKey, setBottomEditorKey] = useState<string | null>(null);
   useLayoutEffect(() => {
@@ -696,9 +693,9 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     })
   );
 
-  function selectDockItem(item: WorkspaceTabItem, side: WorkspaceDockSide) {
-    setFocusedSide(side);
-    setDockSelection((prev) => prev[side] === item.key ? prev : { ...prev, [side]: item.key });
+  function selectDockItem(item: WorkspaceTabItem, side: string) {
+    setFocusedGroup(side);
+    setGroupActive(side, item.key);
     activateDockItem(item);
   }
 
@@ -707,152 +704,6 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       if (item.editor.id !== activeTabId) onSelectEditorTab(item.editor.id);
     } else if (item.contribution.scope === "singleton" && item.preview !== previewPanelId) {
       onChangePreviewPanel(item.preview);
-    }
-  }
-
-  const twoPaneWidths = useMemo(() => normalizeTwoWidths(paneWidths), [paneWidths]);
-  const threePaneWidths = useMemo(() => normalizeThreeWidths(paneWidths), [paneWidths]);
-
-  function openPanelSplit() {
-    const order: Record<WorkspaceDockSide, string[]> = {
-      left: dockedItems.left.map((item) => item.key),
-      middle: [],
-      right: dockedItems.right.map((item) => item.key),
-    };
-    let nextFocus = focusedSide;
-    if (!order.right.length) {
-      // Opening the split from a single group should stay useful: move an
-      // active preview (or the designated companion preview) to the new group.
-      const previewCandidate = (leftActive && !leftActive.editor ? leftActive : undefined)
-        ?? availableDocks.left.find((item) => item.preview && item.contribution.showBesideEditorOnSplit)
-        ?? availableDocks.left.find((item) => item.preview);
-      if (previewCandidate) {
-        order.left = order.left.filter((key) => key !== previewCandidate.key);
-        order.right = [previewCandidate.key];
-        const leftEditor = availableDocks.left.find((item) => item.editor && item.key !== previewCandidate.key);
-        setDockSelection((prev) => {
-          const next = { ...prev, right: previewCandidate.key };
-          if (!leftEditor) delete next.left;
-          else if (!prev.left || prev.left === previewCandidate.key || !order.left.includes(prev.left)) {
-            next.left = leftEditor.key;
-          }
-          return next;
-        });
-        nextFocus = leftEditor ? "left" : "right";
-      } else {
-        setDockSelection((prev) => {
-          const next = { ...prev };
-          delete next.right;
-          return next;
-        });
-        if (!availableDocks.left.length) nextFocus = "right";
-      }
-    }
-    setDockOrder(order);
-    setFocusedSide(resolveSideForCount(nextFocus, 2));
-    onChangePaneWidths([...DEFAULT_TWO_PANE_WIDTHS]);
-    onChangePanelCount(2);
-  }
-
-  function openThirdPane() {
-    const leftKeys = dockedItems.left.map((item) => item.key);
-    const oldRightKeys = dockedItems.right.map((item) => item.key);
-    // Prefer moving an extra inactive preview/plugin panel to the 3rd pane.
-    const inactivePreviewInRight = availableDocks.right.find(
-      (item) => item.preview && item.key !== rightActive?.key,
-    );
-    const inactivePreviewInLeft = availableDocks.left.find(
-      (item) => item.preview && item.key !== leftActive?.key,
-    );
-    const anyPreviewInLeft = availableDocks.left.find((item) => item.preview && availableDocks.left.length > 1);
-    const candidate = inactivePreviewInRight ?? inactivePreviewInLeft ?? anyPreviewInLeft;
-
-    const order: Record<WorkspaceDockSide, string[]> = {
-      left: [...leftKeys],
-      middle: [...oldRightKeys],
-      right: [],
-    };
-    if (candidate) {
-      order.left = order.left.filter((key) => key !== candidate.key);
-      order.middle = order.middle.filter((key) => key !== candidate.key);
-      order.right = [candidate.key];
-      setDockSelection((prev) => ({
-        ...prev,
-        middle: order.middle.includes(prev.right ?? "") ? prev.right : order.middle[0],
-        right: candidate.key,
-      }));
-    } else {
-      setDockSelection((prev) => {
-        const next = { ...prev, middle: prev.right };
-        delete next.right;
-        return next;
-      });
-    }
-    setDockOrder(order);
-    setFocusedSide(candidate ? "right" : focusedSide === "right" ? "middle" : "left");
-    onChangePaneWidths([...DEFAULT_THREE_PANE_WIDTHS]);
-    onChangePanelCount(3);
-  }
-
-  function closePanelSplit() {
-    const merged: string[] = [];
-    for (const side of WORKSPACE_DOCK_SIDES) {
-      for (const item of dockedItems[side]) {
-        if (!merged.includes(item.key)) merged.push(item.key);
-      }
-    }
-    const activeCandidate = activeBySide[focusedSide]?.key;
-    const fallbackKey = activeCandidate && merged.includes(activeCandidate)
-      ? activeCandidate
-      : (leftActive?.key ?? middleActive?.key ?? rightActive?.key);
-    setDockOrder({ left: merged, middle: [], right: [] });
-    if (fallbackKey) {
-      setDockSelection((prev) => ({ ...prev, left: fallbackKey }));
-    }
-    setFocusedSide("left");
-    onChangePanelCount(1);
-  }
-
-  function cyclePanelSplit() {
-    if (panelCount === 1) openPanelSplit();
-    else if (panelCount === 2) openThirdPane();
-    else closePanelSplit();
-  }
-
-  function collapseEmptyPane(emptySide: WorkspaceDockSide) {
-    if (panelCount === 3) {
-      const nextOrder: Record<WorkspaceDockSide, string[]> = {
-        left: [...dockedItems.left.map((item) => item.key)],
-        middle: [],
-        right: [],
-      };
-      const nextSelection: Partial<Record<WorkspaceDockSide, string>> = {};
-      if (emptySide === "right") {
-        // left stays, middle shifts into right
-        nextOrder.right = dockedItems.middle.map((item) => item.key);
-        nextSelection.left = dockSelection.left;
-        nextSelection.right = dockSelection.middle;
-      } else if (emptySide === "middle") {
-        // left stays, right stays
-        nextOrder.right = dockedItems.right.map((item) => item.key);
-        nextSelection.left = dockSelection.left;
-        nextSelection.right = dockSelection.right;
-      } else {
-        // left is empty: middle shifts into left, right stays
-        nextOrder.left = dockedItems.middle.map((item) => item.key);
-        nextOrder.right = dockedItems.right.map((item) => item.key);
-        nextSelection.left = dockSelection.middle;
-        nextSelection.right = dockSelection.right;
-      }
-      setDockOrder(nextOrder);
-      setDockSelection(nextSelection);
-      setFocusedSide((prev) => resolveSideForCount(prev === emptySide ? "left" : prev, 2));
-      onChangePaneWidths([...DEFAULT_TWO_PANE_WIDTHS]);
-      onChangePanelCount(2);
-      return;
-    }
-    if (panelCount === 2) {
-      closePanelSplit();
     }
   }
 
@@ -985,7 +836,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       return;
     }
     const origin = source ? current[source.windowId].origins[key]
-      : WORKSPACE_DOCK_SIDES.find((s) => dockedItems[s].some((entry) => entry.key === key)) ?? "left";
+      : groupsRef.current.find(({ tabs }) => tabs.includes(key))?.id ?? focusedSideRef.current;
     const next = { ...current };
     if (source) removeDetachedTab(next, source.windowId, key, source.windowId === windowId);
     const updated = next[windowId];
@@ -1011,8 +862,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     }
     const source = getDetachedTabLocation(current, key);
     const origin = source ? current[source.windowId].origins[key]
-      : WORKSPACE_DOCK_SIDES.find((s) => dockedItems[s].some((entry) => entry.key === key))
-        ?? workspace.origins[key] ?? "left";
+      : groupsRef.current.find(({ tabs }) => tabs.includes(key))?.id
+        ?? workspace.origins[key] ?? focusedSideRef.current;
     const next = { ...current };
     if (source) removeDetachedTab(next, source.windowId, key, source.windowId === windowId);
     const updated = next[windowId];
@@ -1041,96 +892,78 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     if (source?.windowId !== windowId) workspace.window.focus();
   }
 
-  function dockTab(key: string, side: WorkspaceDockSide, targetKey?: string) {
+  function dockTab(key: string, side: string, targetKey?: string) {
     const item = itemByKey.get(key);
-    if (!item) return;
+    const layout = groupsRef.current;
+    const destination = layout.find(({ id }) => id === side);
+    if (!item || !destination) return;
     if (key === targetKey) {
       selectDockItem(item, side);
       return;
     }
-    const sameKind = (entry: WorkspaceTabItem) => Boolean(entry.editor) === Boolean(item.editor);
-    const previous = availableDocks[side].filter(sameKind);
+    const previous = destination.tabs.flatMap((id) => {
+      const entry = itemByKey.get(id);
+      return entry && Boolean(entry.editor) === Boolean(item.editor) ? [entry] : [];
+    });
     const previousIndex = previous.findIndex((entry) => entry.key === key);
-    const order: Record<WorkspaceDockSide, string[]> = {
-      left: dockedItems.left.map((entry) => entry.key).filter((id) => id !== key),
-      middle: dockedItems.middle.map((entry) => entry.key).filter((id) => id !== key),
-      right: dockedItems.right.map((entry) => entry.key).filter((id) => id !== key),
-    };
-    const targetIndex = targetKey ? order[side].indexOf(targetKey) : -1;
-    order[side].splice(targetIndex < 0 ? order[side].length : targetIndex, 0, key);
-    setDockOrder(order);
+    const next = moveDockTab(layout, key, side, { before: targetKey });
+    setDockGroups(next);
     if (previousIndex >= 0) {
+      const nextGroup = next.find(({ id }) => id === side);
       const visible = new Set(previous.map((entry) => entry.key));
-      const reordered = order[side].filter((entry) => visible.has(entry));
+      const reordered = nextGroup?.tabs.filter((id) => visible.has(id)) ?? [];
       const nextIndex = reordered.indexOf(key);
-      if (previousIndex !== nextIndex) {
+      if (previousIndex !== nextIndex && nextIndex >= 0) {
         const sortTarget = previous[nextIndex];
         if (item.editor && sortTarget?.editor) {
           onReorderEditorTabs(item.editor.id, sortTarget.editor.id);
         } else if (item.contribution.scope === "singleton") {
-          const panels = reordered.flatMap(id => {
+          const panels = reordered.flatMap((id) => {
             const tab = itemByKey.get(id)?.contribution;
             return tab?.scope === "singleton" ? [tab.id] : [];
           });
-          const remaining = previewTabs.filter(tab => tab.scope === "singleton" && !panels.includes(tab.id));
-          onReorderPreviewPanels([...panels, ...remaining.map(tab => tab.id)]);
+          const remaining = previewTabs.filter((tab) => tab.scope === "singleton" && !panels.includes(tab.id));
+          onReorderPreviewPanels([...panels, ...remaining.map(({ id }) => id)]);
         }
       }
     }
-    const source = getDetachedTabLocation(detachedWindowsRef.current, key);
-    if (source) {
-      const next = { ...detachedWindowsRef.current };
-      removeDetachedTab(next, source.windowId, key);
-      commitDetachedWindows(next);
-    }
-    if (side === "middle" && panelCount < 3) {
-      onChangePaneWidths([...DEFAULT_THREE_PANE_WIDTHS]);
-      onChangePanelCount(3);
-    } else if (side === "right" && panelCount < 2) {
-      onChangePaneWidths([...DEFAULT_TWO_PANE_WIDTHS]);
-      onChangePanelCount(2);
-    }
+    returnToMain(key);
     selectDockItem(item, side);
   }
 
-  function splitMainRight(key: string) {
+  function returnToMain(key: string) {
+    const source = getDetachedTabLocation(detachedWindowsRef.current, key);
+    if (!source) return;
+    const next = { ...detachedWindowsRef.current };
+    removeDetachedTab(next, source.windowId, key);
+    commitDetachedWindows(next);
+  }
+
+  function splitMainRight(key: string, side: string) {
     const item = itemByKey.get(key);
     if (!item) return;
-    if (panelCount === 1) {
-      dockTab(key, "right");
-      return;
-    }
-    if (panelCount === 2) {
-      // Shift current right tabs into middle, move dragged tab into right.
-      const order: Record<WorkspaceDockSide, string[]> = {
-        left: dockedItems.left.map((entry) => entry.key).filter((id) => id !== key),
-        middle: dockedItems.right.map((entry) => entry.key).filter((id) => id !== key),
-        right: [key],
-      };
-      const source = getDetachedTabLocation(detachedWindowsRef.current, key);
-      if (source) {
-        const next = { ...detachedWindowsRef.current };
-        removeDetachedTab(next, source.windowId, key);
-        commitDetachedWindows(next);
-      }
-      setDockOrder(order);
-      setDockSelection((prev) => ({
-        ...prev,
-        middle: order.middle.includes(prev.right ?? "") ? prev.right : order.middle[0],
-        right: key,
-      }));
-      onChangePaneWidths([...DEFAULT_THREE_PANE_WIDTHS]);
-      onChangePanelCount(3);
-      selectDockItem(item, "right");
-      return;
-    }
-    dockTab(key, "right");
+    const layout = groupsRef.current;
+    const newId = crypto.randomUUID();
+    const next = moveDockTab(layout, key, side, { newId });
+    if (next === layout) return;
+    setDockGroups(next);
+    returnToMain(key);
+    setFocusedGroup(newId);
+    activateDockItem(item);
+  }
+
+  function openBeside(key: string) {
+    const layout = groupsRef.current;
+    const index = layout.findIndex(({ id }) => id === focusedSideRef.current);
+    const target = layout[index + 1] ?? layout[index - 1];
+    if (target) dockTab(key, target.id);
+    else splitMainRight(key, focusedSideRef.current);
   }
 
   function detachTab(key: string, screenX: number, screenY: number) {
     const item = itemByKey.get(key);
     if (!item || getDetachedTabLocation(detachedWindowsRef.current, key)) return;
-    const side = WORKSPACE_DOCK_SIDES.find((s) => availableDocks[s].some((entry) => entry.key === key)) ?? "left";
+    const side = groupsRef.current.find(({ tabs }) => tabs.includes(key))?.id ?? focusedSideRef.current;
     const detached = openWorkspaceWindow(item.label, screenX, screenY);
     if (!detached) {
       setDockNotice(t("dock.detachFailed"));
@@ -1143,30 +976,6 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     });
     activateDockItem(item);
     detached.window.focus();
-  }
-
-  function getDockSideAt(x: number, y: number, returning = false): WorkspaceDockSide | null {
-    for (const side of activeSides) {
-      const strip = splitContainerRef.current?.querySelector(`[data-workspace-dock="${side}"]`);
-      const rect = strip?.querySelector("[data-dock-tab-area]")?.getBoundingClientRect();
-      if (rect && rect.width > 0 && rect.height > 0 && x >= rect.left && x <= rect.right &&
-        y >= rect.top - (returning ? 16 : 0) && y <= rect.bottom + (returning ? 48 : 0)) {
-        return side;
-      }
-    }
-    return null;
-  }
-
-  function getPaneContentSideAt(x: number, y: number): WorkspaceDockSide | null {
-    for (const side of activeSides) {
-      const content = splitContainerRef.current?.querySelector(`[data-dock-content="${side}"]`);
-      const rect = content?.getBoundingClientRect();
-      if (rect && rect.width > 0 && rect.height > 0 &&
-        x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
-        return side;
-      }
-    }
-    return null;
   }
 
   function getDetachedDropAt(windowId: string, x: number, y: number): WorkspaceDropTarget | null {
@@ -1205,34 +1014,27 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
   }
 
   function getMainDropAt(x: number, y: number, returning = false): WorkspaceDropTarget | null {
-    const side = getDockSideAt(x, y, returning);
-    if (side) {
-      const strip = splitContainerRef.current?.querySelector(`[data-workspace-dock="${side}"]`);
-      const before = strip && [...strip.querySelectorAll<HTMLElement>("[data-main-dock-tab]")].find((tab) => {
-        const bounds = tab.getBoundingClientRect();
-        return x < bounds.left + bounds.width / 2;
-      });
-      return { kind: "tab", side, before: before ? before.dataset.mainDockTab : undefined };
-    }
     const container = splitContainerRef.current;
-    const rootRect = container?.getBoundingClientRect();
-    if (!rootRect || x < rootRect.left || x > rootRect.right || y < rootRect.top || y > rootRect.bottom) {
-      return null;
+    const bounds = container?.getBoundingClientRect();
+    if (!container || !bounds || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
+    for (const { id } of groupsRef.current) {
+      const strip = container.querySelector<HTMLElement>(`[data-workspace-dock="${id}"]`);
+      const rect = strip?.getBoundingClientRect();
+      if (!strip || !rect || x < rect.left || x > rect.right || y < rect.top - (returning ? 8 : 0) || y > rect.bottom) continue;
+      const area = strip.querySelector("[data-dock-tab-area]")?.getBoundingClientRect();
+      const before = [...strip.querySelectorAll<HTMLElement>("[data-main-dock-tab]")].find((tab) => {
+        const tabRect = tab.getBoundingClientRect();
+        return area && tabRect.right > area.left && tabRect.left < area.right && x < tabRect.left + tabRect.width / 2;
+      });
+      return { kind: "tab", side: id, before: before?.dataset.mainDockTab };
     }
-    const paneSide = getPaneContentSideAt(x, y);
-    if (!paneSide) return null;
-    // 1-pane: right half creates 2nd pane.
-    if (panelCount === 1 && x >= rootRect.left + rootRect.width / 2) {
-      return { kind: "split-right" };
+    for (const { id } of groupsRef.current) {
+      const rect = container.querySelector(`[data-dock-content="${id}"]`)?.getBoundingClientRect();
+      if (!rect || x < rect.left || x > rect.right + 1 || y < rect.top || y > rect.bottom) continue;
+      const edgeWidth = Math.min(96, rect.width * 0.3);
+      return x >= rect.right - edgeWidth ? { kind: "split-right", side: id } : { kind: "pane", side: id };
     }
-    // 2-pane: right 30% of the rightmost pane creates 3rd pane.
-    if (panelCount === 2 && paneSide === "right") {
-      const rightRect = splitContainerRef.current?.querySelector(`[data-dock-content="right"]`)?.getBoundingClientRect();
-      if (rightRect && x >= rightRect.left + rightRect.width * 0.7) {
-        return { kind: "split-right" };
-      }
-    }
-    return { kind: "pane", side: paneSide };
+    return null;
   }
 
   function getBrowserDropAt(owner: Window, x: number, y: number, screenX: number, screenY: number) {
@@ -1284,28 +1086,20 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
 
   function updateDropFeedback(key: string, drop: WorkspaceDropTarget | null) {
     let next = drop;
-    if (next?.kind === "pane") {
-      const sourceMainSide = WORKSPACE_DOCK_SIDES.find((s) => dockedItems[s].some((item) => item.key === key)) ?? null;
-      const sourceDetached = getDetachedTabLocation(detachedWindowsRef.current, key);
-      const sameGroup = next.windowId
-        ? sourceDetached?.windowId === next.windowId && sourceDetached.side === next.side
-        : !sourceDetached && sourceMainSide === next.side;
-      if (sameGroup) next = null;
+    if (next?.kind === "pane" || (next?.kind === "split-right" && !next.windowId)) {
+      const source = getDetachedTabLocation(detachedWindowsRef.current, key);
+      const group = groupsRef.current.find(({ id }) => id === next?.side);
+      const ownPane = !source && group?.tabs.includes(key);
+      if ((next.kind === "pane" && (next.windowId
+        ? source?.windowId === next.windowId && source.side === next.side
+        : ownPane)) || (next.kind === "split-right" && ownPane && group?.tabs.length === 1)) next = null;
     }
     updateExternalTarget(key, next?.kind === "tab" ? next : null);
     setDropPreview((current) => {
       if (!next || next.kind === "tab") return current?.key === key ? null : current;
-      if (next.kind === "split-right") {
-        if (current?.key === key && current.kind === "split-right" && current.windowId === next.windowId) return current;
-        return next.windowId
-          ? { key, windowId: next.windowId, kind: "split-right" }
-          : { key, kind: "split-right" };
-      }
-      if (current?.key === key && current.kind === "pane" &&
+      if (current?.key === key && current.kind === next.kind &&
           current.side === next.side && current.windowId === next.windowId) return current;
-      return next.windowId
-        ? { key, windowId: next.windowId, kind: "pane", side: next.side }
-        : { key, kind: "pane", side: next.side };
+      return { ...next, key };
     });
   }
 
@@ -1327,20 +1121,16 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         moveToDetachedGroup(key, target.windowId, target.side);
         return;
       }
-      const sourceMainSide = WORKSPACE_DOCK_SIDES.find((s) => dockedItems[s].some((item) => item.key === key)) ?? null;
-      const sourceDetached = getDetachedTabLocation(detachedWindowsRef.current, key);
-      if (!sourceDetached && sourceMainSide === target.side) {
-        setFocusedSide(target.side);
-        return;
+      if (groupsRef.current.find(({ id }) => id === target.side)?.tabs.includes(key)) {
+        const item = itemByKey.get(key);
+        if (item) selectDockItem(item, target.side);
+      } else {
+        dockTab(key, target.side);
       }
-      dockTab(key, target.side);
       return;
     }
-    if (target.windowId) {
-      splitDetachedRight(key, target.windowId);
-      return;
-    }
-    splitMainRight(key);
+    if (target.windowId) splitDetachedRight(key, target.windowId);
+    else if (target.side) splitMainRight(key, target.side);
   }
 
   function trackDockPointer(event: React.PointerEvent, key: string) {
@@ -1477,6 +1267,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     let changed = false;
     for (const [id, workspace] of Object.entries(current)) {
       if (workspace.window.closed) {
+        const tabs = [...workspace.left.tabs, ...(workspace.middle?.tabs ?? []), ...(workspace.right?.tabs ?? [])];
+        setDockGroups((current) => tabs.reduce((layout, key) => {
+          if (!itemByKey.has(key)) return layout;
+          const origin = workspace.origins[key];
+          const target = layout.find((group) => group.id === origin) ?? layout.find((group) => group.id === focusedSideRef.current) ?? layout[0];
+          return moveDockTab(layout, key, target.id);
+        }, current ?? groupsRef.current));
         delete next[id];
         setDropPreview((current) => current?.windowId === id ? null : current);
         if (popupTabDrag.current?.windowId === id) {
@@ -1515,10 +1312,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     };
   }, []);
 
+  const mainActiveHosts = new Map(groups.flatMap(({ id }) => {
+    const key = activeBySide[id]?.key;
+    return key ? [[key, id] as const] : [];
+  }));
   function getDockTarget(key: string) {
-    if (leftActive?.key === key) return leftDockHost;
-    if (isThreePane && middleActive?.key === key) return middleDockHost;
-    if (panelSplit && rightActive?.key === key) return rightDockHost;
+    const groupId = mainActiveHosts.get(key);
+    if (groupId) return dockHosts[groupId];
     const host = detachedActiveHosts.get(key);
     return host ? detachedHosts[host] : null;
   }
@@ -1552,61 +1352,51 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     top = Math.max(pad, Math.min(top, win.innerHeight - menuH - pad));
     setEditorCtxMenuPos({ left, top });
   }, [editorCtxMenu]);
-  const tabBarRefs = useRef<Record<WorkspaceDockSide, HTMLDivElement | null>>({ left: null, middle: null, right: null });
-  const setLeftTabBarRef = useCallback((node: HTMLDivElement | null) => { tabBarRefs.current.left = node; }, []);
-  const setMiddleTabBarRef = useCallback((node: HTMLDivElement | null) => { tabBarRefs.current.middle = node; }, []);
-  const setRightTabBarRef = useCallback((node: HTMLDivElement | null) => { tabBarRefs.current.right = node; }, []);
-  const [tabScrollState, setTabScrollState] = useState<Record<WorkspaceDockSide, { left: boolean; right: boolean }>>({
-    left: { left: false, right: false },
-    middle: { left: false, right: false },
-    right: { left: false, right: false },
-  });
+  const [tabScrollState, setTabScrollState] = useState<Record<string, { left: boolean; right: boolean }>>({});
 
-  const updateTabScrollState = useCallback((onlySide?: WorkspaceDockSide) => {
-    setTabScrollState((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      const sides: readonly WorkspaceDockSide[] = onlySide ? [onlySide] : WORKSPACE_DOCK_SIDES;
-      for (const side of sides) {
-        const el = tabBarRefs.current[side];
-        const left = Boolean(el && el.scrollLeft > 2);
-        const right = Boolean(el && el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
-        if (prev[side].left !== left || prev[side].right !== right) {
-          next[side] = { left, right };
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
+  const updateTabScrollState = useCallback(() => {
+    const strips = splitContainerRef.current?.querySelectorAll<HTMLElement>("[data-workspace-dock]");
+    if (!strips) return;
+    const next: Record<string, { left: boolean; right: boolean }> = Object.fromEntries([...strips].map((strip) => {
+      const el = strip.querySelector<HTMLElement>('[role="tablist"]');
+      return [strip.dataset.workspaceDock!, {
+        left: Boolean(el && el.scrollLeft > 2),
+        right: Boolean(el && el.scrollLeft + el.clientWidth < el.scrollWidth - 2),
+      }];
+    }));
+    setTabScrollState((previous) => {
+      const unchanged = Object.keys(previous).length === strips.length &&
+        Object.entries(next).every(([key, value]) => previous[key]?.left === value.left && previous[key]?.right === value.right);
+      return unchanged ? previous : next;
     });
   }, []);
 
+  const groupIds = groups.map(({ id }) => id).join("|");
   useEffect(() => {
-    const ro = new ResizeObserver(() => updateTabScrollState());
-    for (const side of WORKSPACE_DOCK_SIDES) {
-      const el = tabBarRefs.current[side];
-      if (el) ro.observe(el);
+    const lists = splitContainerRef.current?.querySelectorAll('[data-workspace-dock] [role="tablist"]');
+    const observer = new ResizeObserver(updateTabScrollState);
+    lists?.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [groupIds, updateTabScrollState]);
+
+  useEffect(() => {
+    const strips = splitContainerRef.current?.querySelectorAll<HTMLElement>("[data-workspace-dock]");
+    for (const strip of strips ?? []) {
+      const active = strip.querySelector<HTMLElement>('[data-main-dock-tab][aria-selected="true"]');
+      const list = strip.querySelector<HTMLElement>('[role="tablist"]');
+      if (!active || !list) continue;
+      const tab = active.getBoundingClientRect();
+      const viewport = list.getBoundingClientRect();
+      const delta = tab.left < viewport.left ? tab.left - viewport.left : Math.max(0, tab.right - viewport.right);
+      if (delta) list.scrollBy({ left: delta, behavior: "smooth" });
     }
     updateTabScrollState();
-    return () => ro.disconnect();
-  }, [panelCount, previewTabs.length, tabs.length, updateTabScrollState]);
+  }, [activeKeys, groupIds, previewTabs.length, tabs.length, updateTabScrollState]);
 
-  useEffect(() => {
-    for (const side of WORKSPACE_DOCK_SIDES) {
-      const el = tabBarRefs.current[side];
-      const active = activeBySide[side];
-      if (!el || !active) continue;
-      const activeNode = el.querySelector<HTMLElement>(`[data-main-dock-tab="${CSS.escape(active.key)}"]`);
-      activeNode?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
-    }
-    const timer = window.setTimeout(() => updateTabScrollState(), 180);
-    return () => window.clearTimeout(timer);
-  }, [leftActive?.key, middleActive?.key, panelCount, previewTabs.length, rightActive?.key, tabs.length, updateTabScrollState]);
-
-  const scrollTabBarBy = (side: WorkspaceDockSide, deltaX: number) => {
-    const el = tabBarRefs.current[side];
-    if (!el) return;
-    el.scrollBy({ left: deltaX, behavior: "smooth" });
-  };
+  function scrollTabBarBy(side: string, deltaX: number) {
+    splitContainerRef.current?.querySelector<HTMLElement>(`[data-workspace-dock="${side}"] [role="tablist"]`)
+      ?.scrollBy({ left: deltaX, behavior: "smooth" });
+  }
 
   useEffect(() => {
     if (!tabCtxMenu && !editorCtxMenu) return;
@@ -1633,19 +1423,9 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     };
   }, [tabCtxMenu, editorCtxMenu]);
 
-  const splitContainerRef = useRef<HTMLDivElement>(null);
-  const leftPaneRef = useRef<HTMLDivElement>(null);
-  const middlePaneRef = useRef<HTMLDivElement>(null);
-  const dragShieldRef = useRef<HTMLDivElement>(null);
   const draggingDividerRef = useRef(false);
-  const activeDividerIndexRef = useRef<0 | 1 | null>(null);
-  const panelCountRef = useRef<WorkspacePaneCount>(panelCount);
-  panelCountRef.current = panelCount;
-  const twoPaneWidthsRef = useRef<[number, number]>(twoPaneWidths);
-  twoPaneWidthsRef.current = twoPaneWidths;
-  const threePaneWidthsRef = useRef<[number, number, number]>(threePaneWidths);
-  threePaneWidthsRef.current = threePaneWidths;
-  const rafRef = useRef<number | null>(null);
+  const cancelResizeRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelResizeRef.current?.(), []);
 
   useEffect(() => {
     const cleanups = Object.values(detachedWindows).map(({ window: owner }) => {
@@ -1681,77 +1461,74 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     return () => cleanups.forEach((cleanup) => cleanup());
   }, [detachedWindows, pluginEditorCommands]);
 
-  // Update the divider without rendering the editor on every drag frame.
-  useEffect(() => {
-    let position = 0;
+  function measureGroups() {
+    return [...(splitContainerRef.current?.querySelectorAll<HTMLElement>("[data-workspace-group]") ?? [])];
+  }
+
+  function storeGroupWidths(ids: string[], widths: number[]) {
+    const weights = new Map(ids.map((id, index) => [id, widths[index]]));
+    setDockGroups((current) => (current ?? groupsRef.current).map((group) => {
+      const weight = weights.get(group.id);
+      return weight && weight !== group.weight ? { ...group, weight } : group;
+    }));
+  }
+
+  function resizeDivider(event: React.PointerEvent<HTMLDivElement>, index: number) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    cancelResizeRef.current?.();
+    const divider = event.currentTarget;
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const panes = measureGroups();
+    if (!panes[index + 1]) return;
+    const ids = panes.map((pane) => pane.dataset.workspaceGroup!);
+    const widths = panes.map((pane) => pane.getBoundingClientRect().width);
+    const startWeights = panes.map((pane) => pane.style.flexGrow);
+    const minimum = Math.min(MIN_GROUP_WIDTH, (widths[index] + widths[index + 1]) / 2);
+    let frame: number | null = null;
+    let position = startX;
+    let next = widths;
+    draggingDividerRef.current = true;
+    divider.setPointerCapture(pointerId);
     const applyPosition = () => {
-      if (!splitContainerRef.current || !leftPaneRef.current) return;
-      const rect = splitContainerRef.current.getBoundingClientRect();
-      if (!rect.width) return;
-      const pct = ((position - rect.left) / rect.width) * 100;
-      if (panelCountRef.current === 3) {
-        const prev = threePaneWidthsRef.current;
-        if (activeDividerIndexRef.current === 0) {
-          const pairSum = prev[0] + prev[1];
-          const w0 = clampPaneWidth(pct, MIN_PANE_PCT, pairSum - MIN_PANE_PCT);
-          const w1 = pairSum - w0;
-          threePaneWidthsRef.current = [w0, w1, prev[2]];
-          leftPaneRef.current.style.width = `${w0}%`;
-          if (middlePaneRef.current) middlePaneRef.current.style.width = `${w1}%`;
-        } else if (activeDividerIndexRef.current === 1) {
-          const w1 = clampPaneWidth(pct - prev[0], MIN_PANE_PCT, 100 - prev[0] - MIN_PANE_PCT);
-          const w2 = 100 - prev[0] - w1;
-          threePaneWidthsRef.current = [prev[0], w1, w2];
-          if (middlePaneRef.current) middlePaneRef.current.style.width = `${w1}%`;
-        }
-      } else {
-        const w0 = clampPaneWidth(pct, MIN_PANE_PCT, 100 - MIN_PANE_PCT);
-        twoPaneWidthsRef.current = [w0, 100 - w0];
-        leftPaneRef.current.style.width = `${w0}%`;
-      }
+      frame = null;
+      next = resizeDockPair(widths, index, position - startX, minimum);
+      panes.forEach((pane, i) => { pane.style.flexGrow = String(next[i]); });
     };
-    const onMove = (e: MouseEvent) => {
-      if (!draggingDividerRef.current) return;
-      position = e.clientX;
-      if (rafRef.current !== null) return;
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = null;
-        applyPosition();
-      });
+    const move = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== pointerId) return;
+      position = pointer.clientX;
+      frame ??= requestAnimationFrame(applyPosition);
     };
-    const stopDrag = () => {
+    const stop = (commit: boolean) => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      divider.removeEventListener("pointermove", move);
+      divider.removeEventListener("pointerup", finish);
+      divider.removeEventListener("pointercancel", finish);
+      divider.removeEventListener("lostpointercapture", finish);
+      if (divider.hasPointerCapture(pointerId)) divider.releasePointerCapture(pointerId);
       draggingDividerRef.current = false;
-      activeDividerIndexRef.current = null;
-      if (dragShieldRef.current) dragShieldRef.current.style.display = "none";
-      leftPaneRef.current?.style.removeProperty("transition-property");
-      middlePaneRef.current?.style.removeProperty("transition-property");
-    };
-    const onUp = () => {
-      if (!draggingDividerRef.current) return;
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
+      cancelResizeRef.current = null;
+      if (commit && position !== startX) {
         applyPosition();
-      }
-      stopDrag();
-      if (panelCountRef.current === 3) {
-        onChangePaneWidths([...threePaneWidthsRef.current]);
+        storeGroupWidths(ids, next);
       } else {
-        onChangePaneWidths([...twoPaneWidthsRef.current]);
+        panes.forEach((pane, i) => { pane.style.flexGrow = startWeights[i]; });
       }
     };
-    window.addEventListener("mousemove", onMove, { passive: true });
-    window.addEventListener("mouseup", onUp);
-    return () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      if (draggingDividerRef.current) stopDrag();
+    const finish = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== pointerId) return;
+      const commit = pointer.type === "pointerup";
+      if (commit) position = pointer.clientX;
+      stop(commit);
     };
-  }, [onChangePaneWidths]);
+    divider.addEventListener("pointermove", move);
+    divider.addEventListener("pointerup", finish);
+    divider.addEventListener("pointercancel", finish);
+    divider.addEventListener("lostpointercapture", finish);
+    cancelResizeRef.current = () => stop(false);
+  }
 
   const handleOpenSystem = async (path: string, reveal: boolean) => {
     try {
@@ -1844,23 +1621,20 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     };
   }
 
-  function renderDockStrip(side: WorkspaceDockSide) {
-    const items = availableDocks[side];
+  function renderDockStrip(side: string, groupIndex: number) {
+    const items = groupTabs[side];
     const active = activeBySide[side];
-    const scroll = tabScrollState[side];
-    const sideLabel = side === "left" ? t("dock.group.left") : side === "middle" ? t("dock.group.middle") : t("dock.group.right");
-    const splitToggleTitle = panelCount === 3 ? t("dock.split.merge") : panelCount === 2 ? t("dock.split.three") : t("dock.split.two");
-    const SplitToggleIcon = panelCount === 3 ? Square : panelCount === 2 ? Columns3 : Columns2;
-    const isRightmostSide = (!panelSplit && side === "left") || (panelSplit && side === "right");
+    const scroll = tabScrollState[side] ?? { left: false, right: false };
+    const sideLabel = groups.length === 1 ? t("dock.editorTabs") : t("dock.group.number", { number: groupIndex + 1 });
+    const isRightmostSide = groupIndex === groups.length - 1;
     return (
       <WorkspaceDockStrip
         side={side}
-        externalTarget={externalTarget?.kind === "tab" && externalTarget.side === side && !externalTarget.windowId && detachedTabs.has(externalTarget.key)}
+        externalTarget={externalTarget?.kind === "tab" && externalTarget.side === side && !externalTarget.windowId}
         tabs={<div
-          ref={side === "left" ? setLeftTabBarRef : side === "middle" ? setMiddleTabBarRef : setRightTabBarRef}
           role="tablist"
-          aria-label={panelSplit ? sideLabel : t("dock.editorTabs")}
-          onScroll={() => updateTabScrollState(side)}
+          aria-label={sideLabel}
+          onScroll={updateTabScrollState}
           onWheel={(event) => {
             if (event.deltaY) event.currentTarget.scrollLeft += event.deltaY;
           }}
@@ -1941,24 +1715,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
           title={t("dock.newDoc")}
           aria-label={t("dock.newMarkdownDoc")}
           onClick={() => {
-            setFocusedSide(side);
+            setFocusedGroup(side);
             onCreateNewTab();
           }}
           className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-[#2a2a2d] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 dark:focus-visible:ring-zinc-500"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
-        {panelSplit && items.length === 0 && (
-          <button
-            type="button"
-            title={t("dock.closeSplit")}
-            aria-label={t("dock.closeEmptySplit")}
-            onClick={() => collapseEmptyPane(side)}
-            className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-zinc-400 dark:text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-[#2a2a2d] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 dark:focus-visible:ring-zinc-500"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
         {isRightmostSide && (
           <>
             {pluginButtons.length > 0 && (
@@ -1977,80 +1740,21 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                 ))}
               </div>
             )}
-            <button
-              type="button"
-              data-panel-split-toggle
-              title={splitToggleTitle}
-              aria-label={splitToggleTitle}
-              aria-pressed={panelSplit}
-              onClick={cyclePanelSplit}
-              className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 dark:focus-visible:ring-zinc-500 ${
-                panelSplit
-                  ? "bg-zinc-200/80 text-zinc-900 dark:bg-[#2d2d2e] dark:text-zinc-100"
-                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-[#2a2a2d]"
-              }`}
-            >
-              <SplitToggleIcon aria-hidden="true" className="w-3.5 h-3.5" />
-            </button>
           </>
         )}
       </WorkspaceDockStrip>
     );
   }
 
-  // Keep empty panes intact so user-arranged 2/3-column layouts never collapse unexpectedly.
-  // Users can populate empty panes via drag/drop, New Document, or close them explicitly.
-  function renderEmptyPaneWatermark(side: WorkspaceDockSide) {
-    const icon = side === "left"
-      ? <FileText className="w-5 h-5" />
-      : isThreePane
-        ? <Columns3 className="w-5 h-5" />
-        : <Columns2 className="w-5 h-5" />;
-    return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-zinc-400 dark:text-zinc-500 select-none">
-        {icon}
-        <span className="text-xs">{t("dock.emptyPane.hint")}</span>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setFocusedSide(side);
-              onCreateNewTab();
-            }}
-            className="h-7 px-3 rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-[12px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] transition-colors cursor-pointer"
-          >
-            {t("dock.newDoc")}
-          </button>
-          {panelSplit && (
-            <button
-              type="button"
-              onClick={() => collapseEmptyPane(side)}
-              className="h-7 px-3 rounded-md border border-transparent text-[12px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-[#2a2a2d] transition-colors cursor-pointer"
-            >
-              {t("dock.closeThisPane")}
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   function closeOnDemandTab(previewId: string) {
-    const key = previewDockKey(previewId);
     setOpenedOnDemandIds((prev) => {
       if (!prev.has(previewId)) return prev;
       const next = new Set(prev);
       next.delete(previewId);
       return next;
     });
-    setDockOrder((prev) => ({
-      left: prev.left.filter((id) => id !== key),
-      middle: prev.middle.filter((id) => id !== key),
-      right: prev.right.filter((id) => id !== key),
-    }));
   }
 
-  const handledFocusNonceRef = useRef(0);
   useEffect(() => {
     if (!focusWorkspaceTab || focusWorkspaceTab.nonce === handledFocusNonceRef.current) return;
     if (focusWorkspaceTab.filePath) {
@@ -2058,49 +1762,42 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       const matched = allDockItems.find((entry) => entry.editor?.path && entry.editor.path.replace(/\\/g, "/").toLowerCase() === targetNorm);
       if (!matched) return;
       handledFocusNonceRef.current = focusWorkspaceTab.nonce;
-      if (focusWorkspaceTab.side === "other") {
-        const targetSide: WorkspaceDockSide = focusedSide === "left" ? "right" : "left";
-        if (panelCount < 2) onChangePanelCount(2);
-        dockTab(matched.key, targetSide);
-        return;
+      if (focusWorkspaceTab.side === "other") openBeside(matched.key);
+      else {
+        const side = groupsRef.current.find(({ tabs }) => tabs.includes(matched.key))?.id;
+        if (side) selectDockItem(matched, side);
+        else {
+          const location = getDetachedTabLocation(detachedWindowsRef.current, matched.key);
+          if (location) {
+            detachedWindowsRef.current[location.windowId].window.focus();
+            selectDetachedItem(location.windowId, location.side, matched.key);
+          }
+        }
       }
-      const side = WORKSPACE_DOCK_SIDES.find((s) => dockedItems[s].some((entry) => entry.key === matched.key)) ?? focusedSide;
-      selectDockItem(matched, side);
       return;
     }
     if (!focusWorkspaceTab.id) return;
-    handledFocusNonceRef.current = focusWorkspaceTab.nonce;
     const rawId = focusWorkspaceTab.id.replace(/^preview:/, "");
     const onDemand = pluginWorkspaceTabs.find((tab) => tab.id === rawId && tab.openOnDemand);
     if (onDemand && !openedOnDemandIds.has(onDemand.id)) {
       const key = previewDockKey(onDemand.id);
-      const targetSide = resolveSideForCount(focusedSide, panelCount);
-      setOpenedOnDemandIds((prev) => {
-        const next = new Set(prev);
-        next.add(onDemand.id);
-        return next;
-      });
-      setDockOrder((prev) => ({
-        ...prev,
-        [targetSide]: prev[targetSide].includes(key) ? prev[targetSide] : [...prev[targetSide], key],
-      }));
-      setDockSelection((prev) => ({ ...prev, [targetSide]: key }));
-      setFocusedSide(targetSide);
+      const targetSide = focusedSideRef.current;
+      handledFocusNonceRef.current = focusWorkspaceTab.nonce;
+      setOpenedOnDemandIds((prev) => new Set([...prev, onDemand.id]));
+      setDockGroups((current) => moveDockTab(current ?? groupsRef.current, key, targetSide));
+      setFocusedGroup(targetSide);
       onChangePreviewPanel(onDemand.id);
       return;
     }
     const item = itemByKey.get(focusWorkspaceTab.id) ?? itemByKey.get(`preview:${focusWorkspaceTab.id}`);
     if (!item) return;
+    handledFocusNonceRef.current = focusWorkspaceTab.nonce;
     if (focusWorkspaceTab.side === "other") {
-      const targetSide: WorkspaceDockSide = focusedSide === "left" ? "right" : "left";
-      if (panelCount < 2) onChangePanelCount(2);
-      dockTab(item.key, targetSide);
+      openBeside(item.key);
       return;
     }
-    const side = WORKSPACE_DOCK_SIDES.find((s) => dockedItems[s].some((entry) => entry.key === item.key)) ?? null;
+    const side = groupsRef.current.find(({ tabs }) => tabs.includes(item.key))?.id;
     if (side) {
-      if (side === "middle" && panelCount < 3) onChangePanelCount(3);
-      else if (side === "right" && panelCount < 2) onChangePanelCount(2);
       selectDockItem(item, side);
       return;
     }
@@ -2166,7 +1863,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         />
       )}
 
-      {/* Resizable editor and secondary pane */}
+      {/* Editor groups share one horizontal workspace. */}
       <DndContext
         sensors={tabSensors}
         collisionDetection={pointerWithin}
@@ -2178,184 +1875,61 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         }}
         onDragEnd={() => setDraggedTab(null)}
       >
-      <div ref={splitContainerRef} className="flex-1 flex min-h-0 overflow-hidden relative">
+      <div className="relative flex-1 min-h-0 min-w-0 overflow-hidden">
+      <div ref={splitContainerRef} className="absolute inset-0 flex overflow-x-auto overflow-y-hidden">
         <div
           ref={setInactiveDockHost}
           aria-hidden="true"
           data-dock-inactive-parking
           className="dock-inactive-parking"
         />
-        <div
-          ref={dragShieldRef}
-          style={{ display: "none" }}
-          className="absolute inset-0 z-30 cursor-col-resize"
-        />
-
-        {/* PRIMARY EDITOR GROUP: one unified tab strip for documents and tools */}
-        <div
-          ref={leftPaneRef}
-          style={{
-            width: isThreePane
-              ? `${threePaneWidths[0]}%`
-              : panelSplit
-                ? `${twoPaneWidths[0]}%`
-                : "100%",
-            contain: "layout style",
-          }}
-          className="flex flex-col min-w-0 min-h-0 h-full overflow-hidden bg-white dark:bg-[#151517] shrink-0 motion-safe:transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          onPointerDownCapture={() => setFocusedSide("left")}
-          onFocusCapture={() => setFocusedSide("left")}
-        >
-          {renderDockStrip("left")}
-          <div data-dock-content="left" className="relative flex flex-1 flex-col min-h-0 overflow-hidden">
-            <div id={`${dockId}-left`} ref={setLeftDockHost} className="flex flex-1 flex-col min-h-0 overflow-hidden">
-              {!leftActive && availableDocks.middle.length === 0 && availableDocks.right.length === 0
-                && documentContribution?.renderView({ detached: false, visible: true }, workspaceTabViews)}
-            </div>
-            {!leftActive && (availableDocks.middle.length > 0 || availableDocks.right.length > 0) && (
-              renderEmptyPaneWatermark("left")
-            )}
-          </div>
-        </div>
-
-        {/* FIRST DRAGGABLE DIVIDER (between left and middle/right) */}
-        {panelSplit && (
-          <div
-            role="separator"
-            aria-label={isThreePane ? t("dock.resizeLeftMiddle") : t("dock.resizeLeftRight")}
-            aria-orientation="vertical"
-            aria-valuemin={MIN_PANE_PCT}
-            aria-valuemax={isThreePane ? Math.round(threePaneWidths[0] + threePaneWidths[1] - MIN_PANE_PCT) : 100 - MIN_PANE_PCT}
-            aria-valuenow={Math.round(isThreePane ? threePaneWidths[0] : twoPaneWidths[0])}
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-              e.preventDefault();
-              const delta = e.key === "ArrowRight" ? 4 : -4;
-              if (isThreePane) {
-                const pairSum = threePaneWidths[0] + threePaneWidths[1];
-                const w0 = clampPaneWidth(threePaneWidths[0] + delta, MIN_PANE_PCT, pairSum - MIN_PANE_PCT);
-                onChangePaneWidths([w0, pairSum - w0, threePaneWidths[2]]);
-              } else {
-                const w0 = clampPaneWidth(twoPaneWidths[0] + delta, MIN_PANE_PCT, 100 - MIN_PANE_PCT);
-                onChangePaneWidths([w0, 100 - w0]);
-              }
-            }}
-            onMouseDown={(e) => {
-              if (e.button !== 0) return;
-              e.preventDefault();
-              activeDividerIndexRef.current = 0;
-              draggingDividerRef.current = true;
-              if (dragShieldRef.current) dragShieldRef.current.style.display = "block";
-              if (leftPaneRef.current) leftPaneRef.current.style.transitionProperty = "none";
-              if (middlePaneRef.current) middlePaneRef.current.style.transitionProperty = "none";
-            }}
-            title={t("common.resizeWidth")}
-            className="group relative z-10 w-px shrink-0 cursor-col-resize bg-zinc-200/80 dark:bg-[#2a2a2d] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-zinc-400/90 dark:hover:bg-zinc-500 active:bg-zinc-600 dark:active:bg-zinc-300 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-px before:-right-px before:bg-zinc-400/50 dark:before:bg-zinc-400/35 before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:inset-y-0 after:-left-[5px] after:-right-[5px] after:z-20 after:cursor-col-resize focus-visible:outline-none focus-visible:bg-zinc-500 dark:focus-visible:bg-zinc-400"
-          />
-        )}
-
-        {/* MIDDLE PANE (only in 3-pane mode) */}
-        {isThreePane && (
-          <div
-            ref={middlePaneRef}
-            data-workspace-group="middle"
-            style={{ width: `${threePaneWidths[1]}%`, contain: "layout style" }}
-            className="relative flex flex-col min-w-0 min-h-0 h-full overflow-hidden bg-[#f5f5f7] dark:bg-[#151517] shrink-0 motion-safe:transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-            onPointerDownCapture={() => setFocusedSide("middle")}
-            onFocusCapture={() => setFocusedSide("middle")}
-          >
-            {renderDockStrip("middle")}
-            <div data-dock-content="middle" className="relative flex flex-1 flex-col min-h-0 overflow-hidden">
-              <div id={`${dockId}-middle`} ref={setMiddleDockHost} className="flex flex-1 flex-col min-h-0 overflow-hidden" />
-              {!availableDocks.middle.length && renderEmptyPaneWatermark("middle")}
-            </div>
-          </div>
-        )}
-
-        {/* SECOND DRAGGABLE DIVIDER (between middle and right in 3-pane mode) */}
-        {isThreePane && (
-          <div
-            role="separator"
-            aria-label={t("dock.resizeMiddleRight")}
-            aria-orientation="vertical"
-            aria-valuemin={Math.round(threePaneWidths[0] + MIN_PANE_PCT)}
-            aria-valuemax={100 - MIN_PANE_PCT}
-            aria-valuenow={Math.round(threePaneWidths[0] + threePaneWidths[1])}
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-              e.preventDefault();
-              const delta = e.key === "ArrowRight" ? 4 : -4;
-              const w1 = clampPaneWidth(threePaneWidths[1] + delta, MIN_PANE_PCT, 100 - threePaneWidths[0] - MIN_PANE_PCT);
-              onChangePaneWidths([threePaneWidths[0], w1, 100 - threePaneWidths[0] - w1]);
-            }}
-            onMouseDown={(e) => {
-              if (e.button !== 0) return;
-              e.preventDefault();
-              activeDividerIndexRef.current = 1;
-              draggingDividerRef.current = true;
-              if (dragShieldRef.current) dragShieldRef.current.style.display = "block";
-              if (leftPaneRef.current) leftPaneRef.current.style.transitionProperty = "none";
-              if (middlePaneRef.current) middlePaneRef.current.style.transitionProperty = "none";
-            }}
-            title={t("common.resizeWidth")}
-            className="group relative z-10 w-px shrink-0 cursor-col-resize bg-zinc-200/80 dark:bg-[#2a2a2d] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-zinc-400/90 dark:hover:bg-zinc-500 active:bg-zinc-600 dark:active:bg-zinc-300 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-px before:-right-px before:bg-zinc-400/50 dark:before:bg-zinc-400/35 before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:inset-y-0 after:-left-[5px] after:-right-[5px] after:z-20 after:cursor-col-resize focus-visible:outline-none focus-visible:bg-zinc-500 dark:focus-visible:bg-zinc-400"
-          />
-        )}
-
-        {panelSplit && (
-          <div
-            data-workspace-group="right"
-            className="relative flex flex-1 flex-col min-w-0 min-h-0 h-full overflow-hidden bg-[#f0f0f2] dark:bg-[#151517]"
-            onPointerDownCapture={() => setFocusedSide("right")}
-            onFocusCapture={() => setFocusedSide("right")}
-          >
-            {renderDockStrip("right")}
-            <div data-dock-content="right" className="relative flex flex-1 flex-col min-h-0 overflow-hidden">
-              <div id={`${dockId}-right`} ref={setRightDockHost} className="flex flex-1 flex-col min-h-0 overflow-hidden" />
-              {!availableDocks.right.length && renderEmptyPaneWatermark("right")}
-            </div>
-          </div>
-        )}
-
-        {dropPreview && (
-          <div
-            aria-hidden="true"
-            data-drop-preview={dropPreview.kind}
-            style={dropPreview.kind === "split-right"
-              ? panelCount === 2
-                ? { left: "66.666%", right: 0 }
-                : { left: "50%", right: 0 }
-              : isThreePane
-                ? dropPreview.side === "left"
-                  ? { left: 0, width: `${threePaneWidths[0]}%` }
-                  : dropPreview.side === "middle"
-                    ? { left: `${threePaneWidths[0]}%`, width: `${threePaneWidths[1]}%` }
-                    : { left: `${threePaneWidths[0] + threePaneWidths[1]}%`, right: 0 }
-                : dropPreview.side === "left"
-                  ? { left: 0, width: panelSplit ? `${twoPaneWidths[0]}%` : "50%" }
-                  : { left: panelSplit ? `${twoPaneWidths[0]}%` : "50%", right: 0 }}
-            className="pointer-events-none absolute bottom-0 top-10 z-20 p-1.5"
-          >
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-md border-2 border-zinc-400/80 bg-zinc-400/25 text-zinc-700 dark:border-zinc-300/70 dark:bg-zinc-300/20 dark:text-zinc-100">
-              {dropPreview.kind === "split-right" ? (
-                panelCount === 2 ? <Columns3 className="w-5 h-5 opacity-80" /> : <Columns2 className="w-5 h-5 opacity-80" />
-              ) : (
-                <FileText className="w-5 h-5 opacity-80" />
+        {groups.map((group, index) => {
+          const active = activeBySide[group.id];
+          return (
+            <React.Fragment key={group.id}>
+              <div
+                data-workspace-group={group.id}
+                style={{ flexGrow: group.weight, flexBasis: 0, minWidth: MIN_GROUP_WIDTH, contain: "layout style" }}
+                className="relative flex flex-col min-h-0 h-full overflow-hidden bg-white dark:bg-[#151517]"
+                onPointerDownCapture={() => setFocusedGroup(group.id)}
+                onFocusCapture={() => setFocusedGroup(group.id)}
+              >
+                {renderDockStrip(group.id, index)}
+                <div data-dock-content={group.id} className="relative flex flex-1 flex-col min-h-0 overflow-hidden">
+                  <WorkspaceGroupHost id={group.id} panelId={`${dockId}-${group.id}`} onMount={mountDockHost}>
+                    {!active && groups.length === 1 && documentContribution?.renderView({ detached: false, visible: true }, workspaceTabViews)}
+                  </WorkspaceGroupHost>
+                </div>
+              </div>
+              {index < groups.length - 1 && (
+                <div
+                  role="separator"
+                  aria-label={t("dock.resizeGroups", { left: index + 1, right: index + 2 })}
+                  aria-orientation="vertical"
+                  aria-valuenow={Math.round(100 * group.weight / (group.weight + groups[index + 1].weight))}
+                  tabIndex={0}
+                  onPointerDown={(event) => resizeDivider(event, index)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                    event.preventDefault();
+                    const panes = measureGroups();
+                    const widths = panes.map((pane) => pane.getBoundingClientRect().width);
+                    storeGroupWidths(panes.map((pane) => pane.dataset.workspaceGroup!), resizeDockPair(
+                      widths, index, event.key === "ArrowRight" ? 24 : -24, MIN_GROUP_WIDTH,
+                    ));
+                  }}
+                  title={t("common.resizeWidth")}
+                  className="relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-zinc-200 dark:bg-[#2a2a2d] hover:bg-zinc-500 focus-visible:bg-zinc-500 after:absolute after:inset-y-0 after:-inset-x-[5px] after:content-[''] focus-visible:outline-none"
+                />
               )}
-              <span className="rounded-md bg-white/90 px-2.5 py-1 text-xs font-medium text-zinc-800 shadow-sm dark:bg-[#2a2a2d] dark:text-zinc-100">
-                {dropPreview.kind === "split-right"
-                  ? panelCount === 2 ? t("dock.drop.splitThird") : t("dock.drop.splitRight")
-                  : dropPreview.side === "left"
-                    ? t("dock.drop.moveLeft")
-                    : dropPreview.side === "middle"
-                      ? t("dock.drop.moveMiddle")
-                      : t("dock.drop.moveRight")}
-              </span>
-            </div>
-          </div>
-        )}
+            </React.Fragment>
+          );
+        })}
+      </div>
+      <WorkspaceDropIndicator
+        containerRef={splitContainerRef}
+        target={dropPreview?.windowId === undefined ? dropPreview : null}
+      />
       </div>
 
       <DragOverlay dropAnimation={null}>
@@ -2398,7 +1972,10 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
             onMount={mountDetachedHost}
             onSelect={(side, key) => selectDetachedItem(id, side, key)}
             onAdd={(side, key) => moveToDetachedGroup(key, id, side)}
-            onReturn={(key) => dockTab(key, panelSplit ? (detached.origins[key] ?? "left") : "left")}
+            onReturn={(key) => {
+              const origin = detached.origins[key];
+              dockTab(key, groupsRef.current.some(({ id }) => id === origin) ? origin : focusedSideRef.current);
+            }}
             onDrag={(...args) => handleWindowDockDrag(id, ...args)}
           />
         );

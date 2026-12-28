@@ -1,3 +1,4 @@
+import type { SavedDockGroup } from "./utils/workspaceDockLayout";
 import type { EditorView } from "@codemirror/view";
 import type { ReactNode } from "react";
 
@@ -552,6 +553,7 @@ export interface PersistedState {
   workspacePanelSplit?: boolean;
   workspacePanelCount?: WorkspacePaneCount;
   workspacePaneWidths?: number[];
+  workspaceDockLayout?: SavedDockGroup[];
   previewPanelId?: string;
   previewPanelOrder?: string[];
   ribbonGroupWidths?: Record<string, number>;

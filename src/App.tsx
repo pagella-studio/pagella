@@ -1,4 +1,5 @@
 import { markdownTree, useFileViewerTabs } from "./documents/fileViewerTabs";
+import { readDockLayout, type SavedDockGroup } from "./utils/workspaceDockLayout";
 import { fileExtension, markdownExtensions } from "./plugins/fileViewers";
 import type { Issue } from "./utils/recognition";
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -183,6 +184,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>("editor");
   const [workspacePanelCount, setWorkspacePanelCount] = useState<WorkspacePaneCount>(1);
   const [workspacePaneWidths, setWorkspacePaneWidths] = useState<number[]>([48, 52]);
+  const [workspaceDockLayout, setWorkspaceDockLayout] = useState<SavedDockGroup[]>();
   const [previewPanelId, setPreviewPanelId] = useState(MORD_TAB_ID);
   const [workspaceTabFocus, setWorkspaceTabFocus] = useState<{ id?: string; filePath?: string; side?: "other"; nonce: number } | null>(null);
   const [settingsPageFocus, setSettingsPageFocus] = useState<{ id: string; nonce: number } | null>(null);
@@ -774,6 +776,7 @@ export default function App() {
             // Legacy fixed editor/preview columns are merged into one tab group.
             setViewMode("editor");
           }
+          setWorkspaceDockLayout(readDockLayout(parsed.workspaceDockLayout));
           if (parsed.workspacePanelCount === 1 || parsed.workspacePanelCount === 2 || parsed.workspacePanelCount === 3) {
             setWorkspacePanelCount(parsed.workspacePanelCount);
           } else if (typeof parsed.workspacePanelSplit === "boolean") {
@@ -918,9 +921,7 @@ export default function App() {
         openTabPaths,
         activeTabPath: activePath,
         viewMode,
-        workspacePanelSplit: workspacePanelCount >= 2,
-        workspacePanelCount,
-        workspacePaneWidths,
+        workspaceDockLayout,
         previewPanelId,
         previewPanelOrder,
         ribbonGroupWidths,
@@ -949,8 +950,7 @@ export default function App() {
     openTabPathsKey,
     activeTabPathForSave,
     viewMode,
-    workspacePanelCount,
-    workspacePaneWidths,
+    workspaceDockLayout,
     previewPanelId,
     previewPanelOrder,
     ribbonGroupWidths,
@@ -1875,10 +1875,10 @@ export default function App() {
                   <WorkspaceView
                     viewMode={viewMode}
                     onChangeViewMode={setViewMode}
-                    panelCount={workspacePanelCount}
-                    onChangePanelCount={setWorkspacePanelCount}
-                    paneWidths={workspacePaneWidths}
-                    onChangePaneWidths={setWorkspacePaneWidths}
+                    legacyPanelCount={workspacePanelCount}
+                    legacyPaneWidths={workspacePaneWidths}
+                    savedDockLayout={workspaceDockLayout}
+                    onChangeDockLayout={setWorkspaceDockLayout}
                     previewPanelId={previewPanelId}
                     focusWorkspaceTab={workspaceTabFocus}
                     previewPanelOrder={previewPanelOrder}
