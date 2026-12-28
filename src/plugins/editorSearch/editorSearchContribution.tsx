@@ -1,5 +1,5 @@
-import { openSearchPanel, search, searchKeymap, searchPanelOpen, SearchQuery } from "@codemirror/search";
-import { EditorView, keymap } from "@codemirror/view";
+import { search, SearchQuery } from "@codemirror/search";
+import { EditorView } from "@codemirror/view";
 import { AnimatePresence } from "motion/react";
 import { Search } from "lucide-react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
@@ -90,14 +90,6 @@ export function activateEditorSearch(api: CorePluginApi) {
   api.registerEditorExtension([
     search({ top: true }),
     findHighlights,
-    keymap.of(searchKeymap
-      .filter(({ key }) => key === "F3" || key === "Mod-g" || key === "Escape")
-      .map(({ run, shift, ...binding }) => ({
-        ...binding,
-        preventDefault: false,
-        run: (view) => searchPanelOpen(view.state) && Boolean(run?.(view)),
-        shift: shift && ((view) => searchPanelOpen(view.state) && shift(view)),
-      }))),
   ]);
   api.registerCommand({
     id: FIND_TOOL_ID,
@@ -105,16 +97,5 @@ export function activateEditorSearch(api: CorePluginApi) {
     get category() { return t("editor.category"); },
     shortcut: "Ctrl+F",
     run: () => api.requestEditorTool(FIND_TOOL_ID),
-  });
-  api.registerCommand({
-    id: "replace",
-    get label() { return t("editor.search.replaceCmd"); },
-    get category() { return t("editor.category"); },
-    shortcut: "Ctrl+H",
-    run: (view = api.editor.getView() ?? undefined) => {
-      if (!view) return;
-      openSearchPanel(view);
-      api.requestEditorTool(FIND_TOOL_ID, false);
-    },
   });
 }
