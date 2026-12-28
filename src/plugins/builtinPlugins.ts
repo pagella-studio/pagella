@@ -40,11 +40,20 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.MARKDOWN_EDITOR,
     name: "Markdown 编辑器",
-    version: "1.0.0",
+    version: "1.1.0",
     category: "编辑",
     description: "纯文本写作空间。支持分栏、独立窗口、语法高亮与公式补全。",
     capabilities: ["源码编辑", "编辑快捷键", "公式补全", "上下分屏", "独立窗口"],
     changelog: [
+      {
+        version: "1.1.0",
+        date: "2026-12-28",
+        summary: "长文键入性能优化与分屏动效",
+        items: [
+          { tag: "perf", text: "合并状态同步、将公式高亮限定至可视区域并缓存公式/代码定界上下文，显著降低长文键入延迟" },
+          { tag: "ui", text: "为上下分屏补充平滑展开与收起动效" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -98,11 +107,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.EDITOR_SEARCH,
     name: "搜索与替换",
-    version: "1.0.0",
+    version: "1.1.0",
     category: "编辑",
     description: "在当前文档与工作区内检索、定位并替换文字。",
     capabilities: ["文内查找替换", "工作区检索", "自定义快捷键"],
     changelog: [
+      {
+        version: "1.1.0",
+        date: "2026-12-28",
+        summary: "面板展开与收起动效",
+        items: [
+          { tag: "ui", text: "为搜索栏与工作区结果抽屉补充平滑展开和收起过渡动效" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -155,11 +172,20 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.CROSS_REFERENCE,
     name: "交叉引用",
-    version: "1.0.0",
+    version: "1.1.0",
     category: "编辑",
     description: "跨文件检索、补全并校验图、表、公式与文献引用。",
     capabilities: ["题注与文献引用", "跨文件检索", "双向跳转", "引用校验"],
     changelog: [
+      {
+        version: "1.1.0",
+        date: "2026-12-28",
+        summary: "击键性能优化与选择器动效",
+        items: [
+          { tag: "perf", text: "避免击键期间重复重建跳转处理器与重扫跨文件目标" },
+          { tag: "ui", text: "为交叉引用选择器与反向引用列表补充平滑展开和收起动效" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -174,11 +200,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.WRITING_SUGGESTIONS,
     name: "写作建议",
-    version: "1.0.0",
+    version: "1.1.0",
     category: "编辑",
     description: "行内灰色补全建议，支持题注编号、交叉引用、文献引用与公式编号，按 Tab 采纳。",
     capabilities: ["题注编号建议", "交叉引用建议", "文献引用建议", "公式编号建议"],
     changelog: [
+      {
+        version: "1.1.0",
+        date: "2026-12-28",
+        summary: "击键性能优化",
+        items: [
+          { tag: "perf", text: "优先匹配单行触发符并防抖计算建议，避免连续键入时同步全文扫描" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -193,11 +227,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.PDF_VIEW,
     name: "PDFView",
-    version: "1.0.0",
+    version: "1.1.0",
     category: "阅读",
     description: "在独立标签页中分页阅读本地 PDF。",
-    capabilities: ["明暗切换", "无级缩放", "自动排布", "页数统计", "缩略图大纲", "文字选择与复制"],
+    capabilities: ["明暗切换", "无级缩放", "自动排布", "页数统计", "缩略图大纲", "文字选择与复制", "超链接跳转"],
     changelog: [
+      {
+        version: "1.1.0",
+        date: "2026-12-28",
+        summary: "超链接悬停提示与跳转",
+        items: [
+          { tag: "feat", text: "支持超链接悬停浮层 Tooltip（显示目标 URL 或解析后的内部页码）与 Ctrl/Cmd + 左键跳转，默认不干扰划词" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -212,11 +254,20 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.MORD,
     name: "mord",
-    version: "1.0.0",
+    version: "1.1.0",
     category: "排版与导出",
     description: "Markdown 到 Word 的排版、实时分页预览、单篇与合并导出。",
     capabilities: ["实时分页预览", "内嵌排版栏", "程序生成母版", "单篇导出", "合并导出"],
     changelog: [
+      {
+        version: "1.1.0",
+        date: "2026-12-28",
+        summary: "分页缓存与高帧率缩放",
+        items: [
+          { tag: "perf", text: "缓存行内渲染 HTML、块级实测高度与跨页分段高度，按页隔离光标高亮重渲染" },
+          { tag: "perf", text: "侧边栏与分栏缩放改为单层 GPU 合成缩放，显著提升缩放流畅度" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
