@@ -1,6 +1,6 @@
 import type { EditorState } from "@codemirror/state";
 import { extractReferenceTargets, type ReferenceTarget, type ReferenceTargetKind } from "../../utils/crossReferences";
-import { isPositionInCode, isPositionInMath } from "../../utils/mathCompletions";
+import { getDelimiterContext } from "../../utils/mathCompletions";
 import { resolveRecognition, type Recognition } from "../../utils/recognition";
 
 export interface WritingSuggestion {
@@ -87,16 +87,6 @@ function findBestTarget(
   return bestScore > 0 ? best : null;
 }
 
-function isInsideDisplayMathBlock(state: EditorState, pos: number): boolean {
-  const line = state.doc.lineAt(pos);
-  const textBefore = state.doc.sliceString(0, line.from);
-  const trimmed = line.text.trim();
-  const blocksBefore = (textBefore.match(/\$\$/g) ?? []).length;
-  if (blocksBefore % 2 === 1) return true;
-  if (trimmed.startsWith("$$") && (trimmed.match(/\$\$/g) ?? []).length === 1) return true;
-  return isPositionInMath(state, pos) && (trimmed.includes("$$") || blocksBefore % 2 === 1);
-}
-
 const targetsCache = new WeakMap<object, { config: Recognition | undefined; docPath: string; targets: ReferenceTarget[] }>();
 
 function getCachedTargets(state: EditorState, config: Recognition | undefined, docPath: string): ReferenceTarget[] {
@@ -128,8 +118,13 @@ export function computeWritingSuggestion(
   const eqWords = getLabelWords(resolved.equations, ["式"]);
 
   const getTargets = () => getCachedTargets(state, config, docPath);
+  let delimCache: ReturnType<typeof getDelimiterContext> | null = null;
+  const getDelim = () => {
+    if (!delimCache) delimCache = getDelimiterContext(state, pos);
+    return delimCache;
+  };
 
-  // Fast single-line guard: skip full-document math check unless line looks like math or could be in a block.
+  // Fast single-line guard: skip delimiter scan unless line looks like display math.
   const mightBeMathBlock = !/\\tag\*?\{/.test(before) &&
     trimmedBefore.length >= 2 &&
     trimmedBefore !== "$$" &&
@@ -137,17 +132,17 @@ export function computeWritingSuggestion(
     (/[=\\^_{}+\-*/]|^[a-zA-Z0-9\s().,]+$/.test(trimmedBefore));
 
   // 1. Display math equation \tag{n} suggestion
-  if (mightBeMathBlock && isInsideDisplayMathBlock(state, pos)) {
+  if (mightBeMathBlock && getDelim().displayMath) {
     const nextEq = findNextNumber(getTargets(), "equation");
     const prefix = before.endsWith(" ") ? "" : " ";
     return { from: pos, to: pos, text: `${prefix}\\tag{${nextEq}}` };
   }
 
-  if (isPositionInCode(state, pos) || isPositionInMath(state, pos)) return null;
-
-  // 2. Bibliography citation: [^ or [@ prefix
+  // 2. Bibliography citation: [^ prefix (check cheap line regex BEFORE scanning document delimiters)
   const bibMatch = before.match(/\[\^([0-9]*)$/);
   if (bibMatch) {
+    const delim = getDelim();
+    if (delim.code || delim.math) return null;
     const query = bibMatch[1];
     const target = findBestTarget(getTargets(), "bibliography", query);
     if (target) {
@@ -170,6 +165,8 @@ export function computeWritingSuggestion(
   );
   const refMatch = before.match(refPrefixRegex);
   if (refMatch) {
+    const delim = getDelim();
+    if (delim.code || delim.math) return null;
     const label = (refMatch[1] || "").trim().toLowerCase();
     const numQuery = (refMatch[2] || "").trim();
     const atQuery = refMatch[3];
@@ -218,6 +215,8 @@ export function computeWritingSuggestion(
   const figCaptionRe = new RegExp(`^(?:${figWords.map(escapeRegExp).join("|")})(\\s*)$`, "i");
   const figCapMatch = trimmedBefore.match(figCaptionRe);
   if (figCapMatch) {
+    const delim = getDelim();
+    if (delim.code || delim.math) return null;
     const nextNum = findNextNumber(getTargets(), "figure");
     const leadSpace = figCapMatch[1] ? "" : " ";
     return { from: pos, to: pos, text: `${leadSpace}${nextNum} ` };
@@ -226,6 +225,8 @@ export function computeWritingSuggestion(
   const tblCaptionRe = new RegExp(`^(?:${tblWords.map(escapeRegExp).join("|")})(\\s*)$`, "i");
   const tblCapMatch = trimmedBefore.match(tblCaptionRe);
   if (tblCapMatch) {
+    const delim = getDelim();
+    if (delim.code || delim.math) return null;
     const nextNum = findNextNumber(getTargets(), "table");
     const leadSpace = tblCapMatch[1] ? "" : " ";
     return { from: pos, to: pos, text: `${leadSpace}${nextNum} ` };

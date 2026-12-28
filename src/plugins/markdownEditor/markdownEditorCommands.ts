@@ -44,9 +44,9 @@ export const LEGACY_EDITOR_COMMAND_IDS = new Map<string, string>([
 ]);
 
 const completeMath: CompletionSource = (context) => {
-  if (!isPositionInMath(context.state, context.pos)) return null;
   const typed = context.matchBefore(/\\[A-Za-z]*$/);
   if (!typed && !context.explicit) return null;
+  if (!isPositionInMath(context.state, context.pos)) return null;
   return {
     from: typed ? typed.from : context.pos,
     options: MATH_COMPLETIONS,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent } from "react";
+import { useDeferredValue, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent } from "react";
 import { AnimatePresence, motion, useMotionValue } from "motion/react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { extractMarkdownHeadings, getCurrentHeading } from "../../utils/markdownHeadings";
@@ -56,9 +56,10 @@ function OutlineToggle({ active }: EditorPanelContext) {
 
 function DocumentOutline({ document, active, activeSourceLine, width, onResize, onNavigate }: EditorPanelContext) {
   const showOutline = useSyncExternalStore(subscribe, getExpanded);
+  const deferredContent = useDeferredValue(document.content);
   const outlineHeadings = useMemo(
-    () => active && showOutline ? extractMarkdownHeadings(document.content) : [],
-    [active, showOutline, document.content],
+    () => active && showOutline ? extractMarkdownHeadings(deferredContent) : [],
+    [active, showOutline, deferredContent],
   );
   const activeOutlineId = getCurrentHeading(outlineHeadings, activeSourceLine)?.id;
   const outlinePanelWidth = useMotionValue(clampOutlineWidth(width));

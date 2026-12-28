@@ -199,8 +199,30 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
     for (const view of documentViews) view.dispatch({ effects: setReferenceWarnings.of(warnings) });
   }, [documentViews, warnings]);
 
+  const jumpDepsRef = useRef({
+    context,
+    doc,
+    localTargets,
+    notify,
+    readFile,
+    recognition,
+    tabs,
+    workspaceTargets: workspace.targets,
+  });
+  jumpDepsRef.current = {
+    context,
+    doc,
+    localTargets,
+    notify,
+    readFile,
+    recognition,
+    tabs,
+    workspaceTargets: workspace.targets,
+  };
+
   useEffect(() => {
-    const collectUsages = async (target: ReferenceTarget): Promise<ReferenceUsage[]> => {
+    const collectUsages = async (target: ReferenceTarget, sourceView: EditorView): Promise<ReferenceUsage[]> => {
+      const { context: curContext, doc: curDoc, readFile: curReadFile, recognition: curRecognition, tabs: curTabs } = jumpDepsRef.current;
       const targetKey = targetLookupKey(target);
       const targetGroup = figureGroupKey(targetKey);
       const matchesKey = (tokenKey: string | null) => {
@@ -209,7 +231,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
         return norm === targetKey || figureGroupKey(norm) === targetKey || (Boolean(targetGroup) && targetGroup === norm);
       };
       const scanText = (text: string, path: string, label: string, isCurrent: boolean): ReferenceUsage[] => {
-        const syntax = createRecognition(recognition, text);
+        const syntax = createRecognition(curRecognition, text);
         const lines = text.split(/\r?\n/);
         const found: ReferenceUsage[] = [];
         for (let i = 0; i < lines.length; i++) {
@@ -234,11 +256,11 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
       };
 
       const usages: ReferenceUsage[] = [];
-      const currentKey = doc.path.replaceAll("\\", "/").toLowerCase();
-      usages.push(...scanText(doc.content, doc.path, doc.name || "当前文档", true));
+      const currentKey = curDoc.path.replaceAll("\\", "/").toLowerCase();
+      usages.push(...scanText(sourceView.state.doc.toString(), curDoc.path, curDoc.name || "当前文档", true));
       const scanned = new Set<string>([currentKey]);
 
-      for (const tab of tabs) {
+      for (const tab of curTabs) {
         if (tab.loading || tab.isVirtual) continue;
         const k = tab.path.replaceAll("\\", "/").toLowerCase();
         if (scanned.has(k)) continue;
@@ -246,14 +268,14 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
         usages.push(...scanText(tab.content, tab.path, tab.name, false));
       }
 
-      const files = collectWorkspaceMarkdownFiles(context.workspaceTrees);
+      const files = collectWorkspaceMarkdownFiles(curContext.workspaceTrees);
       await Promise.all(
         files.map(async (file) => {
           const k = file.path.replaceAll("\\", "/").toLowerCase();
           if (scanned.has(k)) return;
           scanned.add(k);
           try {
-            const text = await readFile(file.path);
+            const text = await curReadFile(file.path);
             const label = file.relativeDir ? `${file.relativeDir}/${file.name}` : file.name;
             usages.push(...scanText(text, file.path, label, false));
           } catch {
@@ -265,11 +287,12 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
     };
 
     const resolveTargetForKey = (key: string): { path: string; line: number; label: string; title: string } | null => {
+      const { doc: curDoc, localTargets: curLocalTargets, workspaceTargets: curWorkspaceTargets } = jumpDepsRef.current;
       const norm = key.replace(/[—–]/g, "-");
       const group = figureGroupKey(norm);
       const all: Array<{ target: ReferenceTarget; path: string; label: string }> = [
-        ...localTargets.map((target) => ({ target, path: doc.path, label: doc.name })),
-        ...workspace.targets.map((target) => ({ target, path: target.sourcePath, label: target.groupLabel })),
+        ...curLocalTargets.map((target) => ({ target, path: curDoc.path, label: curDoc.name })),
+        ...curWorkspaceTargets.map((target) => ({ target, path: target.sourcePath, label: target.groupLabel })),
       ];
       const exact = all.find(({ target }) => targetLookupKey(target) === norm);
       if (exact) return { path: exact.path, line: exact.target.line, label: exact.label, title: `${exact.target.kindLabel} ${exact.target.number}${exact.target.title ? ` · ${exact.target.title}` : ""}` };
@@ -281,12 +304,13 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
     };
 
     const openUsage = (usage: ReferenceUsage, sourceView: EditorView) => {
+      const { context: curContext, doc: curDoc } = jumpDepsRef.current;
       setUsagesMenu(null);
-      if (usage.isCurrent || sameDocPath(usage.path, doc.path)) {
+      if (usage.isCurrent || sameDocPath(usage.path, curDoc.path)) {
         jumpToLine(sourceView, usage.line, usage.col);
         return;
       }
-      context.openLocation(usage.path, (nextView) => {
+      curContext.openLocation(usage.path, (nextView) => {
         const lineNo = Math.max(1, Math.min(nextView.state.doc.lines, usage.line));
         const line = nextView.state.doc.line(lineNo);
         triggerJumpFlash(nextView, lineNo);
@@ -294,17 +318,21 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
       });
     };
 
-    let cachedSyntax: { doc: EditorView["state"]["doc"]; syntax: ReturnType<typeof createRecognition> } | null = null;
+    let cachedSyntax: { doc: EditorView["state"]["doc"]; recognition: typeof recognition; syntax: ReturnType<typeof createRecognition> } | null = null;
     const getSyntax = (view: EditorView) => {
+      const curRecognition = jumpDepsRef.current.recognition;
       const currentDoc = view.state.doc;
-      if (cachedSyntax && cachedSyntax.doc === currentDoc) return cachedSyntax.syntax;
-      const syntax = createRecognition(recognition, currentDoc.toString());
-      cachedSyntax = { doc: currentDoc, syntax };
+      if (cachedSyntax && cachedSyntax.doc === currentDoc && cachedSyntax.recognition === curRecognition) {
+        return cachedSyntax.syntax;
+      }
+      const syntax = createRecognition(curRecognition, currentDoc.toString());
+      cachedSyntax = { doc: currentDoc, recognition: curRecognition, syntax };
       return syntax;
     };
 
     const handler = {
       findAt(view: EditorView, pos: number): JumpHit | null {
+        const { doc: curDoc, localTargets: curLocalTargets } = jumpDepsRef.current;
         const line = view.state.doc.lineAt(pos);
         const col = pos - line.from;
         // 1. Cross-reference token
@@ -313,7 +341,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
           if (token.key && col >= token.from && col <= token.to) {
             const target = resolveTargetForKey(token.key);
             if (target) {
-              const inCurrent = sameDocPath(target.path, doc.path);
+              const inCurrent = sameDocPath(target.path, curDoc.path);
               return {
                 from: line.from + token.from,
                 to: line.from + token.to,
@@ -333,7 +361,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
           };
         }
         // 3. Target definition line (backward jump)
-        const def = localTargets.find((target) => target.line === line.number);
+        const def = curLocalTargets.find((target) => target.line === line.number);
         if (def && line.text.trim().length > 0) {
           const leading = line.text.length - line.text.trimStart().length;
           return {
@@ -346,6 +374,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
         return null;
       },
       jumpAt(view: EditorView, pos: number, clientX: number, clientY: number): boolean {
+        const { context: curContext, doc: curDoc, localTargets: curLocalTargets, notify: curNotify } = jumpDepsRef.current;
         const line = view.state.doc.lineAt(pos);
         const col = pos - line.from;
 
@@ -355,13 +384,13 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
           if (token.key && col >= token.from && col <= token.to) {
             const target = resolveTargetForKey(token.key);
             if (!target) {
-              notify(`未找到引用目标：${token.raw}`);
+              curNotify(`未找到引用目标：${token.raw}`);
               return true;
             }
-            if (sameDocPath(target.path, doc.path)) {
+            if (sameDocPath(target.path, curDoc.path)) {
               jumpToLine(view, target.line);
             } else {
-              context.openLocation(target.path, (nextView) => {
+              curContext.openLocation(target.path, (nextView) => {
                 const lineNo = Math.max(1, Math.min(nextView.state.doc.lines, target.line));
                 const targetLine = nextView.state.doc.line(lineNo);
                 triggerJumpFlash(nextView, lineNo);
@@ -379,18 +408,18 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
           if (!rawPath && rawAnchor) {
             const headingLine = findHeadingLine(view.state.doc.toString(), decodeURIComponent(rawAnchor));
             if (headingLine) jumpToLine(view, headingLine);
-            else notify(`未找到标题锚点：#${decodeURIComponent(rawAnchor)}`);
+            else curNotify(`未找到标题锚点：#${decodeURIComponent(rawAnchor)}`);
             return true;
           }
-          const targetPath = resolveRelativeDocPath(doc.path, mdLink.href);
+          const targetPath = resolveRelativeDocPath(curDoc.path, mdLink.href);
           if (targetPath) {
             const anchor = rawAnchor ? decodeURIComponent(rawAnchor) : "";
-            if (sameDocPath(targetPath, doc.path)) {
+            if (sameDocPath(targetPath, curDoc.path)) {
               const headingLine = anchor ? findHeadingLine(view.state.doc.toString(), anchor) : 1;
               if (headingLine) jumpToLine(view, headingLine);
-              else notify(`未找到标题锚点：#${anchor}`);
+              else curNotify(`未找到标题锚点：#${anchor}`);
             } else {
-              context.openLocation(targetPath, (nextView) => {
+              curContext.openLocation(targetPath, (nextView) => {
                 const targetLineNo = anchor ? findHeadingLine(nextView.state.doc.toString(), anchor) : 1;
                 const lineNo = Math.max(1, Math.min(nextView.state.doc.lines, targetLineNo ?? 1));
                 const targetLine = nextView.state.doc.line(lineNo);
@@ -403,11 +432,11 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
         }
 
         // 3. Backward jump from target definition line
-        const def = localTargets.find((target) => target.line === line.number);
+        const def = curLocalTargets.find((target) => target.line === line.number);
         if (def) {
-          void collectUsages(def).then((usages) => {
+          void collectUsages(def, view).then((usages) => {
             if (!usages.length) {
-              notify(`暂无引用「${def.kindLabel} ${def.number}」的位置`);
+              jumpDepsRef.current.notify(`暂无引用「${def.kindLabel} ${def.number}」的位置`);
               return;
             }
             if (usages.length === 1) {
@@ -432,7 +461,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
     for (const view of documentViews) {
       view.dispatch({ effects: setReferenceJumpHandler.of(handler) });
     }
-  }, [context, doc.content, doc.name, doc.path, documentViews, localTargets, notify, readFile, recognition, tabs, viewRef, workspace.targets]);
+  }, [documentViews]);
 
   const win = context.ownerDocument.defaultView ?? window;
   const usagesPopover = usagesMenu

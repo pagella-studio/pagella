@@ -1,16 +1,13 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
 import { editorDocumentPath } from "../../documents/editorDocumentPath";
-import { isPositionInCode, isPositionInMath } from "../../utils/mathCompletions";
+import { getDelimiterContext } from "../../utils/mathCompletions";
+import type { ReferenceTarget } from "../../utils/crossReferences";
+import type { Recognition } from "../../utils/recognition";
 import type { CorePluginApi, ReferenceProvider } from "../pluginManager";
 
 export function createReferenceCompletionSource(provider: ReferenceProvider, api: CorePluginApi): CompletionSource {
+  const targetCache = new WeakMap<object, { recognition?: Recognition; docPath: string; targets: ReferenceTarget[] }>();
   return (context) => {
-    if (
-      isPositionInMath(context.state, context.pos) ||
-      isPositionInCode(context.state, context.pos)
-    ) {
-      return null;
-    }
     const recognition = api.getRecognition();
     const line = context.state.doc.lineAt(context.pos);
     const textBeforeCursor = line.text.slice(0, context.pos - line.from);
@@ -19,11 +16,19 @@ export function createReferenceCompletionSource(provider: ReferenceProvider, api
       recognition
     );
     if (!completion) return null;
-    const targets = provider.extractTargets(
-      context.state.doc.toString(),
-      recognition,
-      context.state.facet(editorDocumentPath) || api.getActiveDoc()?.name
-    );
+    const delim = getDelimiterContext(context.state, context.pos);
+    if (delim.math || delim.code) {
+      return null;
+    }
+    const docPath = context.state.facet(editorDocumentPath) || api.getActiveDoc()?.name || "";
+    const cached = targetCache.get(context.state.doc);
+    let targets: ReferenceTarget[];
+    if (cached && cached.recognition === recognition && cached.docPath === docPath) {
+      targets = cached.targets;
+    } else {
+      targets = provider.extractTargets(context.state.doc.toString(), recognition, docPath);
+      targetCache.set(context.state.doc, { recognition, docPath, targets });
+    }
     if (targets.length === 0) return null;
     const fragment = completion.query.trim().toLowerCase();
     const compact = fragment.replace(/\s+/g, "");

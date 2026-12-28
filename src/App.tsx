@@ -882,15 +882,21 @@ export default function App() {
   }, [applyWorkspaceSelection]);
 
   // Keep debounced writes ordered even when file I/O runs off the main thread.
+  // Persist only tab path metadata, never re-triggering on every markdown keystroke.
+  const openTabPathsKey = useMemo(
+    () => tabs.filter((t) => t.path && !t.isVirtual).map((t) => t.path).join("\n"),
+    [tabs]
+  );
+  const activeTabPathForSave =
+    activeEditorTab && activeEditorTab.path && !activeEditorTab.isVirtual
+      ? activeEditorTab.path
+      : "";
   const pendingStateSave = useRef(Promise.resolve());
   useEffect(() => {
     if (!hydrated) return;
     const timer = setTimeout(() => {
-      const openTabPaths = tabs.filter((t) => t.path && !t.isVirtual).map((t) => t.path);
-      const activePath =
-        activeEditorTab && activeEditorTab.path && !activeEditorTab.isVirtual
-          ? activeEditorTab.path
-          : "";
+      const openTabPaths = openTabPathsKey ? openTabPathsKey.split("\n") : [];
+      const activePath = activeTabPathForSave;
       const state: PersistedState = {
         stateVersion: STATE_VERSION,
         mdToWordPresets,
@@ -929,8 +935,8 @@ export default function App() {
     history,
     workspaceSelection,
     workspaceFolders,
-    tabs,
-    activeEditorTab,
+    openTabPathsKey,
+    activeTabPathForSave,
     viewMode,
     workspacePanelCount,
     workspacePaneWidths,

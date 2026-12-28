@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { EditorView } from "@codemirror/view";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronRight, FileUp, Loader2, RotateCcw, Rows2, Save } from "lucide-react";
@@ -41,9 +41,10 @@ export function MarkdownEditorPane({ context, views }: {
   } = useEditorFontSize(editorViewRef, settings.defaultEditorFontSize);
   const cmPluginExtensions = useMemo(() => buildMarkdownExtensions(editor.commands, editor.extensions), [editor.commands, editor.extensions]);
   const pathParts = activeDoc && detached && !activeDoc.isVirtual ? getEditorPathParts(activeDoc, workspaceTrees) : [];
+  const deferredHeadingContent = useDeferredValue(activeDoc?.content ?? "");
   const headings = useMemo(
-    () => focused && detached ? extractMarkdownHeadings(activeDoc?.content ?? "") : [],
-    [activeDoc?.content, detached, focused],
+    () => focused && detached ? extractMarkdownHeadings(deferredHeadingContent) : [],
+    [deferredHeadingContent, detached, focused],
   );
   const currentHeading = getCurrentHeading(headings, activeSourceLine);
   const viewportRef = useRef<HTMLDivElement>(null);

@@ -421,6 +421,9 @@ interface InlineMathRenderOpts {
   font: string;
 }
 
+const inlineHtmlCache = new Map<string, string>();
+const MAX_INLINE_HTML_CACHE = 4000;
+
 /**
  * Render inline Markdown for Word preview:
  * - Converts inline $...$ via KaTeX when rules.math.inline_enabled is active (inheriting exact surrounding font size & color)
@@ -434,6 +437,10 @@ function renderInlineHtml(
   preserveCaptionSpace = false,
   strictTableCell = false
 ): string {
+  const cacheKey = `${monoStack}\0${mathOpts?.inlineEnabled ? 1 : 0}\0${preserveCaptionSpace ? 1 : 0}\0${strictTableCell ? 1 : 0}\0${text}`;
+  const cached = inlineHtmlCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const escAttr = (s: string) => esc(s).replace(/"/g, "&quot;");
@@ -520,7 +527,7 @@ function renderInlineHtml(
       }
     }
   }
-  return parts
+  const result = parts
     .map((part, idx) => {
       if (idx % 2 === 1) {
         if (part.startsWith("`") && part.endsWith("`")) {
@@ -547,6 +554,13 @@ function renderInlineHtml(
       return out;
     })
     .join("");
+
+  if (inlineHtmlCache.size >= MAX_INLINE_HTML_CACHE) {
+    const oldest = inlineHtmlCache.keys().next().value;
+    if (oldest !== undefined) inlineHtmlCache.delete(oldest);
+  }
+  inlineHtmlCache.set(cacheKey, result);
+  return result;
 }
 
 function isDarkHexColor(hex: string): boolean {
@@ -1313,10 +1327,287 @@ function renderSingleBlock(
   );
 }
 
+interface CachedBlockMetrics {
+  mt: number;
+  mb: number;
+  h: number;
+  tableHeaderHeight?: number;
+  tableRowHeights?: number[];
+  figureSectionHeights?: number[];
+  listItemHeights?: number[];
+}
+
+/**
+ * Deterministic content-based key for caching a block's unzoomed measured height.
+ * Deliberately excludes `lineStart`/`lineEnd` so inserting or deleting lines above
+ * does not invalidate cached heights of unchanged blocks below.
+ */
+function getBlockMeasureKey(
+  blk: PreviewBlock,
+  resolvedImages: Record<string, string>,
+  prevIsTableCaption: boolean
+): string {
+  switch (blk.kind) {
+    case "p":
+      return `p|${blk.text}`;
+    case "heading":
+      return `h|${blk.level}|${blk.numPrefix}|${blk.text}`;
+    case "table_caption":
+      return `tc|${blk.text}`;
+    case "math_block":
+      return `m|${blk.expr}`;
+    case "quote":
+      return `q|${blk.text}`;
+    case "hr":
+      return "hr";
+    case "ul":
+      return `ul|${blk.items.join("\u0001")}`;
+    case "ol":
+      return `ol|${blk.startIndex || 1}|${blk.items.join("\u0001")}`;
+    case "table":
+      return `tbl|${prevIsTableCaption ? 1 : 0}|${blk.continued ? 1 : 0}|${blk.colWidths?.join(",") || ""}|${blk.headers.join("\u0001")}\u0002${blk.rows.map((r) => r.join("\u0001")).join("\u0003")}`;
+    case "image":
+      return `img|${blk.rawPath}|${resolvedImages[blk.rawPath] || ""}|${blk.mdWidthSpec || ""}|${blk.alt}|${blk.caption || ""}`;
+    case "figure_group":
+      return `fg|${blk.columns}|${blk.total?.text || ""}|${blk.images.map((im) => `${im.rawPath}=${resolvedImages[im.rawPath] || ""}:${im.mdWidthSpec || ""}:${im.caption || ""}`).join("\u0001")}`;
+  }
+}
+
+function getPageBlockRenderSig(
+  blk: PreviewBlock,
+  resolvedImages: Record<string, string>,
+  prevIsTableCaption: boolean
+): string {
+  const base = getBlockMeasureKey(blk, resolvedImages, prevIsTableCaption);
+  const cont = "continued" in blk && blk.continued ? 1 : 0;
+  const split = blk.kind === "p" && blk.splitNext ? 1 : 0;
+  const more = blk.kind === "table" && blk.hasMore ? 1 : 0;
+  const extraLines =
+    blk.kind === "table"
+      ? `|${blk.headerLine}:${blk.rowLines.join(",")}`
+      : blk.kind === "ul" || blk.kind === "ol"
+      ? `|${blk.itemLines.join(",")}`
+      : blk.kind === "figure_group"
+      ? `|${blk.total?.line ?? ""}:${blk.images.map((im) => `${im.lineStart}-${im.lineEnd}`).join(",")}`
+      : "";
+  return `${blk.lineStart}:${blk.lineEnd}:${cont}:${split}:${more}|${base}${extraLines}`;
+}
+
+function reuseUnchangedPages(
+  prevPages: PreviewBlock[][],
+  nextPages: PreviewBlock[][],
+  resolvedImages: Record<string, string>
+): PreviewBlock[][] {
+  let anyChanged = prevPages.length !== nextPages.length;
+  const merged = nextPages.map((nextPage, pIdx) => {
+    const prevPage = prevPages[pIdx];
+    if (!prevPage || prevPage.length !== nextPage.length) {
+      anyChanged = true;
+      return nextPage;
+    }
+    for (let i = 0; i < nextPage.length; i++) {
+      const prevSig = getPageBlockRenderSig(
+        prevPage[i],
+        resolvedImages,
+        i > 0 && prevPage[i - 1]?.kind === "table_caption"
+      );
+      const nextSig = getPageBlockRenderSig(
+        nextPage[i],
+        resolvedImages,
+        i > 0 && nextPage[i - 1]?.kind === "table_caption"
+      );
+      if (prevSig !== nextSig) {
+        anyChanged = true;
+        return nextPage;
+      }
+    }
+    return prevPage;
+  });
+  return anyChanged ? merged : prevPages;
+}
+
+interface WordPageSheetProps {
+  pIdx: number;
+  pageNum: number;
+  pageBlocks: PreviewBlock[];
+  pageLineStart: number;
+  pageLineEnd: number;
+  pageActiveSourceLine: number | null;
+  rules: MdToWordRules;
+  darkPaper: boolean;
+  hasCustomPaperBg: boolean;
+  paperBgColor: string;
+  resolvedImages: Record<string, string>;
+  onImageLoaded: () => void;
+  pageWidthPx: number;
+  pageHeightPx: number;
+  padTop: number;
+  padBottom: number;
+  padLeft: number;
+  padRight: number;
+  contentWidthPx: number;
+  contentMaxHeightPx: number;
+  headerResolved: string;
+  headerAlignClass: string;
+  pageNumAlignClass: string;
+  pageNumText: string;
+  zoom: number;
+  scaledPageW: number;
+  scaledPageH: number;
+  pageShadow: string;
+}
+
+/**
+ * Memoized single Word page sheet. Only the page(s) whose line range contains
+ * `activeSourceLine` receive a non-null `pageActiveSourceLine`, so moving the
+ * cursor across lines never re-renders unaffected pages.
+ */
+const WordPageSheet = React.memo<WordPageSheetProps>(({
+  pIdx,
+  pageNum,
+  pageBlocks,
+  pageLineStart,
+  pageLineEnd,
+  pageActiveSourceLine,
+  rules,
+  darkPaper,
+  hasCustomPaperBg,
+  paperBgColor,
+  resolvedImages,
+  onImageLoaded,
+  pageWidthPx,
+  pageHeightPx,
+  padTop,
+  padBottom,
+  padLeft,
+  padRight,
+  contentWidthPx,
+  contentMaxHeightPx,
+  headerResolved,
+  headerAlignClass,
+  pageNumAlignClass,
+  pageNumText,
+  zoom,
+  scaledPageW,
+  scaledPageH,
+  pageShadow,
+}) => {
+  const { header_footer } = rules;
+  const hideFirstHF = header_footer.different_first_page && pageNum === 1;
+
+  return (
+    <div
+      data-page-idx={pIdx}
+      data-page-line-start={pageLineStart}
+      data-page-line-end={pageLineEnd}
+      style={{
+        width: `${scaledPageW}px`,
+        height: `${scaledPageH}px`,
+        flex: "none",
+        contentVisibility: "auto",
+        containIntrinsicSize: `${scaledPageW}px ${scaledPageH}px`,
+        boxShadow: pageShadow,
+      }}
+    >
+      <div
+        data-word-page-sheet="true"
+        style={{
+          width: `${pageWidthPx}px`,
+          height: `${pageHeightPx}px`,
+          backgroundColor: hasCustomPaperBg ? paperBgColor.trim() : undefined,
+          transform: `scale(${zoom})`,
+          transformOrigin: "top left",
+          contain: "layout style paint",
+        }}
+        className={`relative overflow-hidden ring-1 ${
+          darkPaper
+            ? "bg-[#1b1b1c] text-zinc-100 ring-[#2c2c2e]"
+            : "bg-white text-zinc-900 ring-zinc-300/80 dark:ring-zinc-700/60"
+        }`}
+      >
+        {/* Subtle Word Corner Margin Crop Marks */}
+        <CropMarks top={padTop} bottom={padBottom} left={padLeft} right={padRight} darkPaper={darkPaper} />
+
+        {/* Header inside top margin area */}
+        {!hideFirstHF && header_footer.show_header && headerResolved && (
+          <div
+            style={{
+              position: "absolute",
+              top: `${Math.max(12, padTop - 28)}px`,
+              left: `${padLeft}px`,
+              width: `${contentWidthPx}px`,
+            }}
+            className={`${headerAlignClass} text-[11px] pb-1 border-b truncate ${
+              darkPaper
+                ? "text-zinc-500 border-zinc-700/70"
+                : "text-zinc-400 border-zinc-200"
+            }`}
+          >
+            {headerResolved}
+          </div>
+        )}
+
+        {/* Main Page Body Content Box — exact pixel-identical width & height as measureRef */}
+        <div
+          data-word-page-body="true"
+          style={{
+            position: "absolute",
+            top: `${padTop}px`,
+            left: `${padLeft - HIGHLIGHT_GUTTER_X}px`,
+            width: `${contentWidthPx + HIGHLIGHT_GUTTER_X * 2}px`,
+            height: `${contentMaxHeightPx}px`,
+            padding: `0 ${HIGHLIGHT_GUTTER_X}px`,
+            boxSizing: "border-box",
+          }}
+          className="overflow-hidden flow-root"
+        >
+          {pageBlocks.map((blk, blkIdx) =>
+            renderSingleBlock(
+              blk,
+              blkIdx,
+              rules,
+              darkPaper,
+              pageActiveSourceLine,
+              true,
+              resolvedImages,
+              onImageLoaded,
+              blkIdx > 0 ? pageBlocks[blkIdx - 1] : undefined
+            )
+          )}
+        </div>
+
+        {/* Footer & Sequential Page Number inside bottom margin area */}
+        {!hideFirstHF && (header_footer.show_footer || header_footer.show_page_number) && (
+          <div
+            style={{
+              position: "absolute",
+              bottom: `${Math.max(10, Math.round(padBottom * 0.36))}px`,
+              left: `${padLeft}px`,
+              right: `${padRight}px`,
+            }}
+            className={`${pageNumAlignClass} text-[11.5px] font-medium select-none ${
+              darkPaper ? "text-zinc-400" : "text-zinc-500"
+            }`}
+          >
+            {header_footer.show_footer && header_footer.footer_text && (
+              <span className="mr-3">{header_footer.footer_text}</span>
+            )}
+            {header_footer.show_page_number && (
+              <span>{pageNumText}</span>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
 /**
  * Memoized paginated document sheets:
  * - Measures unzoomed CSS layout heights (`offsetHeight` + exact collapsed vertical margins)
  *   outside the CSS-zoomed wrapper so zoom level never distorts page breaks.
+ * - Caches measured block heights and paragraph-split prefix heights per layout environment
+ *   so typing in a long document only measures edited blocks instead of re-measuring every page.
  * - Splits long paragraphs across pages at safe word/CJK boundaries just like Microsoft Word,
  *   eliminating large trailing blank gaps at the bottom of pages.
  */
@@ -1429,13 +1720,11 @@ const PaginatedWordSheets = React.memo<{
   const measureRef = useRef<HTMLDivElement>(null);
   const scratchPRef = useRef<HTMLParagraphElement>(null);
   const [pages, setPages] = useState<PreviewBlock[][]>(() => [blocks]);
-  const measureSigRef = useRef(0);
-  const measureSig = useMemo(() => {
-    measureSigRef.current += 1;
-    return measureSigRef.current;
+  const layoutEnvVersionRef = useRef(0);
+  const layoutEnvVersion = useMemo(() => {
+    layoutEnvVersionRef.current += 1;
+    return layoutEnvVersionRef.current;
   }, [
-    blocks,
-    resolvedImages,
     imgLoadTick,
     contentWidthPx,
     contentMaxHeightPx,
@@ -1445,24 +1734,70 @@ const PaginatedWordSheets = React.memo<{
     body.first_line_indent_chars,
     body.align,
     monoStack,
+    fontStack,
   ]);
+  const metricsCacheRef = useRef<{
+    envVersion: number;
+    blocks: Map<string, CachedBlockMetrics>;
+    paraSplits: Map<string, number>;
+  }>({
+    envVersion: -1,
+    blocks: new Map(),
+    paraSplits: new Map(),
+  });
+  const blockKeys = useMemo(
+    () =>
+      blocks.map((blk, i) =>
+        getBlockMeasureKey(blk, resolvedImages, i > 0 && blocks[i - 1]?.kind === "table_caption")
+      ),
+    [blocks, resolvedImages]
+  );
+  const measureSigRef = useRef(0);
+  const measureSig = useMemo(() => {
+    measureSigRef.current += 1;
+    return measureSigRef.current;
+  }, [blocks, blockKeys, layoutEnvVersion]);
   const [measuredSig, setMeasuredSig] = useState(-1);
   const showMeasure = measuredSig !== measureSig;
 
-  // Measure exact unzoomed block heights on demand, then immediately unmount the offscreen DOM
+  // Determine which blocks actually need offscreen DOM measurement in this pass.
+  // When only text changed (layoutEnvVersion unchanged), unchanged blocks hit cache.
+  const unmeasuredIndices = useMemo(() => {
+    if (!showMeasure) return [] as number[];
+    const cache = metricsCacheRef.current;
+    const validBlocks = cache.envVersion === layoutEnvVersion ? cache.blocks : null;
+    const missing: number[] = [];
+    const queuedKeys = new Set<string>();
+    for (let i = 0; i < blocks.length; i++) {
+      const k = blockKeys[i];
+      if (validBlocks?.has(k) || queuedKeys.has(k)) continue;
+      queuedKeys.add(k);
+      missing.push(i);
+    }
+    return missing;
+  }, [showMeasure, blocks, blockKeys, layoutEnvVersion]);
+
+  // Measure only uncached unzoomed block heights on demand, then immediately unmount the offscreen DOM
   useLayoutEffect(() => {
     if (!showMeasure) return;
-    const container = measureRef.current;
-    const scratchP = scratchPRef.current;
-    if (!container) return;
-
-    const children = Array.from(container.children) as HTMLElement[];
-    if (children.length === 0 || blocks.length === 0) {
+    if (blocks.length === 0) {
       setPages([[]]);
       setMeasuredSig(measureSig);
       return;
     }
 
+    let cache = metricsCacheRef.current;
+    if (cache.envVersion !== layoutEnvVersion) {
+      cache = {
+        envVersion: layoutEnvVersion,
+        blocks: new Map(),
+        paraSplits: new Map(),
+      };
+      metricsCacheRef.current = cache;
+    }
+
+    const container = measureRef.current;
+    const scratchP = scratchPRef.current;
     const bodyFontPx = body.font_size_pt * 1.25;
     const lineHeightPx = Math.max(14, bodyFontPx * body.line_spacing);
     const indentCss =
@@ -1471,6 +1806,58 @@ const PaginatedWordSheets = React.memo<{
         : "0";
     // Reserve 16px bottom cushion so descenders/subscripts never clip at any CSS zoom percentage
     const safeMaxHeightPx = Math.max(200, contentMaxHeightPx - 16);
+
+    // Harvest metrics for newly-mounted uncached blocks
+    const measuredThisPass = new Map<string, CachedBlockMetrics>();
+    if (unmeasuredIndices.length > 0 && container) {
+      const children = Array.from(container.children) as HTMLElement[];
+      for (let k = 0; k < unmeasuredIndices.length && k < children.length; k++) {
+        const idx = unmeasuredIndices[k];
+        const child = children[k];
+        const blk = blocks[idx];
+        const blkKey = blockKeys[idx];
+        if (!blk || !child) continue;
+
+        const style = window.getComputedStyle(child);
+        const mt = parseFloat(style.marginTop) || 0;
+        const mb = parseFloat(style.marginBottom) || 0;
+        const h = child.getBoundingClientRect().height;
+        const metrics: CachedBlockMetrics = { mt, mb, h };
+
+        if (blk.kind === "table" && child instanceof HTMLTableElement) {
+          metrics.tableHeaderHeight = child.tHead?.getBoundingClientRect().height || 0;
+          const bodyRowNodes = Array.from(child.tBodies[0]?.rows || []);
+          metrics.tableRowHeights = bodyRowNodes.map(
+            (rowEl) => rowEl.getBoundingClientRect().height || lineHeightPx
+          );
+        } else if (blk.kind === "figure_group" && child instanceof HTMLTableElement) {
+          metrics.figureSectionHeights = Array.from(child.tBodies, (section) =>
+            section.getBoundingClientRect().height
+          );
+        } else if ((blk.kind === "ul" || blk.kind === "ol") && blk.items.length > 2) {
+          const liNodes = Array.from(child.children) as HTMLElement[];
+          metrics.listItemHeights = liNodes.map((li) => li.getBoundingClientRect().height);
+        }
+
+        measuredThisPass.set(blkKey, metrics);
+
+        // Avoid caching unloaded image heights so onImageLoaded triggers an accurate re-measure
+        let cacheable = true;
+        if (blk.kind === "image" || blk.kind === "figure_group") {
+          const imgs = Array.from(child.querySelectorAll("img"));
+          if (imgs.some((img) => !img.complete || img.naturalHeight === 0)) {
+            cacheable = false;
+          }
+        }
+        if (cacheable) {
+          if (cache.blocks.size >= 2000) {
+            const oldest = cache.blocks.keys().next().value;
+            if (oldest !== undefined) cache.blocks.delete(oldest);
+          }
+          cache.blocks.set(blkKey, metrics);
+        }
+      }
+    }
 
     const mathCfgForMeasure = {
       inline_enabled: true,
@@ -1483,13 +1870,22 @@ const PaginatedWordSheets = React.memo<{
     };
 
     const measureParagraphHeight = (text: string, continued: boolean, splitNext = false): number => {
+      const pKey = `${continued ? 1 : 0}:${splitNext ? 1 : 0}:${text}`;
+      const hit = cache.paraSplits.get(pKey);
+      if (hit !== undefined) return hit;
       if (!scratchP) return lineHeightPx;
       scratchP.style.fontFamily = fontStack;
       scratchP.style.textIndent = continued ? "0" : indentCss;
       scratchP.style.marginBottom = "0px";
       scratchP.style.textAlignLast = splitNext && body.align === "justify" ? "justify" : "";
       scratchP.innerHTML = renderInlineHtml(text, monoStack, measureMathOpts);
-      return scratchP.getBoundingClientRect().height;
+      const measured = scratchP.getBoundingClientRect().height;
+      if (cache.paraSplits.size >= 2000) {
+        const oldest = cache.paraSplits.keys().next().value;
+        if (oldest !== undefined) cache.paraSplits.delete(oldest);
+      }
+      cache.paraSplits.set(pKey, measured);
+      return measured;
     };
 
     const resultPages: PreviewBlock[][] = [];
@@ -1612,12 +2008,11 @@ const PaginatedWordSheets = React.memo<{
      */
     const placeTable = (
       blk: Extract<PreviewBlock, { kind: "table" }>,
-      tableEl: HTMLTableElement,
+      headerHeight: number,
+      rowHeights: number[],
       mt: number,
       mb: number
     ) => {
-      const headerHeight = tableEl.tHead?.getBoundingClientRect().height || 0;
-      const bodyRowNodes = Array.from(tableEl.tBodies[0]?.rows || []);
       const totalRows = blk.rows.length;
       if (totalRows === 0) return;
 
@@ -1633,8 +2028,7 @@ const PaginatedWordSheets = React.memo<{
         let accH = headerHeight;
         let take = 0;
         for (let k = start; k < totalRows; k++) {
-          const rowH =
-            bodyRowNodes[k]?.getBoundingClientRect().height || lineHeightPx;
+          const rowH = rowHeights[k] ?? lineHeightPx;
           if (accH + rowH <= remaining) {
             accH += rowH;
             take++;
@@ -1651,9 +2045,7 @@ const PaginatedWordSheets = React.memo<{
           // A single row taller than a page cannot be split further without
           // breaking cell contents; keep one row visible rather than looping.
           take = 1;
-          accH =
-            headerHeight +
-            (bodyRowNodes[start]?.getBoundingClientRect().height || lineHeightPx);
+          accH = headerHeight + (rowHeights[start] ?? lineHeightPx);
         }
 
         const rows = blk.rows.slice(start, start + take);
@@ -1674,15 +2066,14 @@ const PaginatedWordSheets = React.memo<{
       }
     };
 
-    for (let idx = 0; idx < children.length && idx < blocks.length; idx++) {
-      const child = children[idx];
+    for (let idx = 0; idx < blocks.length; idx++) {
       const blk = blocks[idx];
       if (!blk) continue;
+      const blkKey = blockKeys[idx];
+      const metrics = measuredThisPass.get(blkKey) ?? cache.blocks.get(blkKey);
+      if (!metrics) continue;
 
-      const style = window.getComputedStyle(child);
-      const mt = parseFloat(style.marginTop) || 0;
-      const mb = parseFloat(style.marginBottom) || 0;
-      const h = child.getBoundingClientRect().height;
+      const { mt, mb, h } = metrics;
 
       const forceBreak = blk.kind === "heading" && blk.pageBreakBefore;
       if (forceBreak && currentPage.length > 0) {
@@ -1712,13 +2103,13 @@ const PaginatedWordSheets = React.memo<{
         continue;
       }
 
-      if (blk.kind === "table" && blk.rows.length > 0 && child instanceof HTMLTableElement) {
-        placeTable(blk, child, mt, mb);
+      if (blk.kind === "table" && blk.rows.length > 0 && metrics.tableRowHeights) {
+        placeTable(blk, metrics.tableHeaderHeight || 0, metrics.tableRowHeights, mt, mb);
         continue;
       }
 
-      if (blk.kind === "figure_group" && child instanceof HTMLTableElement) {
-        const heights = Array.from(child.tBodies, section => section.getBoundingClientRect().height);
+      if (blk.kind === "figure_group" && metrics.figureSectionHeights) {
+        const heights = metrics.figureSectionHeights;
         let start = 0;
         while (start < heights.length) {
           const fragmentMt = start === 0 ? mt : 0;
@@ -1750,16 +2141,16 @@ const PaginatedWordSheets = React.memo<{
       }
 
       // Split long lists between items if current page still has meaningful space
-      if ((blk.kind === "ul" || blk.kind === "ol") && blk.items.length > 2) {
-        const liNodes = Array.from(child.children) as HTMLElement[];
+      if ((blk.kind === "ul" || blk.kind === "ol") && blk.items.length > 2 && metrics.listItemHeights) {
+        const itemHeights = metrics.listItemHeights;
         let start = 0;
         while (start < blk.items.length) {
           const curGap = currentPage.length === 0 ? mt : Math.max(prevMb, mt);
           const avail = safeMaxHeightPx - usedHeight - curGap;
           let accH = 0;
           let take = 0;
-          for (let k = start; k < liNodes.length; k++) {
-            const lh = liNodes[k].getBoundingClientRect().height + (k > start ? 4 : 0);
+          for (let k = start; k < itemHeights.length; k++) {
+            const lh = itemHeights[k] + (k > start ? 4 : 0);
             if (accH + lh <= avail) {
               accH += lh;
               take++;
@@ -1773,7 +2164,7 @@ const PaginatedWordSheets = React.memo<{
               continue;
             }
             take = 1;
-            accH = liNodes[start]?.getBoundingClientRect().height || lineHeightPx;
+            accH = itemHeights[start] ?? lineHeightPx;
           }
           const sliceItems = blk.items.slice(start, start + take);
           const sliceLines = blk.itemLines.slice(start, start + take);
@@ -1798,9 +2189,10 @@ const PaginatedWordSheets = React.memo<{
     }
 
     flushPage();
-    setPages(resultPages.length > 0 ? resultPages : [[]]);
+    const nextPages = resultPages.length > 0 ? resultPages : [[]];
+    setPages((prevPages) => reuseUnchangedPages(prevPages, nextPages, resolvedImages));
     setMeasuredSig(measureSig);
-  }, [showMeasure, measureSig, blocks, contentWidthPx, contentMaxHeightPx, rules, body.font_size_pt, body.line_spacing, body.first_line_indent_chars, body.align, monoStack]);
+  }, [showMeasure, measureSig, blocks, blockKeys, unmeasuredIndices, layoutEnvVersion, contentMaxHeightPx, rules, body.font_size_pt, body.line_spacing, body.first_line_indent_chars, body.align, monoStack, fontStack, resolvedImages]);
 
   const headerResolved = (header_footer.header_text || "")
     .replace("{title}", fileName)
@@ -1873,174 +2265,91 @@ const PaginatedWordSheets = React.memo<{
       ? "text-right"
       : "text-center";
 
-  // Mount offscreen measurement nodes ONLY during the single synchronous measurement frame (0 duplicate DOM nodes at rest!)
+  // Mount offscreen measurement nodes ONLY for uncached blocks during the single synchronous measurement frame
   const measureNodes = useMemo(
     () =>
-      showMeasure
-        ? blocks.map((blk, i) =>
+      showMeasure && unmeasuredIndices.length > 0
+        ? unmeasuredIndices.map((idx) =>
             renderSingleBlock(
-              blk,
-              i,
+              blocks[idx],
+              idx,
               rules,
               false,
               null,
               false,
               resolvedImages,
               handleImageLoaded,
-              i > 0 ? blocks[i - 1] : undefined
+              idx > 0 ? blocks[idx - 1] : undefined
             )
           )
         : null,
-    [showMeasure, blocks, rules, resolvedImages, handleImageLoaded]
+    [showMeasure, unmeasuredIndices, blocks, rules, resolvedImages, handleImageLoaded]
+  );
+
+  // Precompute page line bounds once per pagination pass so cursor movement only re-renders the active page(s).
+  const pageRanges = useMemo(
+    () =>
+      pages.map((pageBlocks) => {
+        if (pageBlocks.length === 0) return { start: 0, end: 0 };
+        let start = pageBlocks[0].lineStart;
+        let end = pageBlocks[0].lineEnd;
+        for (let bi = 1; bi < pageBlocks.length; bi++) {
+          if (pageBlocks[bi].lineStart < start) start = pageBlocks[bi].lineStart;
+          if (pageBlocks[bi].lineEnd > end) end = pageBlocks[bi].lineEnd;
+        }
+        return { start, end };
+      }),
+    [pages]
   );
 
   // Each sheet is laid out at 100% and visually scaled inside a fixed-size viewport.
   // Using transform (instead of CSS zoom) keeps line wrapping identical at every zoom
   // level to the unzoomed height measurement, so a zoomed page can never grow a clipped tail line.
-  const renderedPageCards = useMemo(
-    () =>
-      pages.map((pageBlocks, pIdx) => {
-        const pageNum = pIdx + 1;
-        const hideFirstHF = header_footer.different_first_page && pageNum === 1;
-        const pageLineStart = pageBlocks.length > 0 ? pageBlocks[0].lineStart : 0;
-        const pageLineEnd = pageBlocks.length > 0 ? pageBlocks[pageBlocks.length - 1].lineEnd : pageLineStart;
+  const renderedPageCards = pages.map((pageBlocks, pIdx) => {
+    const pageNum = pIdx + 1;
+    const range = pageRanges[pIdx] || { start: 0, end: 0 };
+    const pageActiveSourceLine =
+      activeSourceLine !== null &&
+      pageBlocks.length > 0 &&
+      activeSourceLine >= range.start &&
+      activeSourceLine <= range.end
+        ? activeSourceLine
+        : null;
 
-        return (
-          <div
-            key={pIdx}
-            data-page-idx={pIdx}
-            data-page-line-start={pageLineStart}
-            data-page-line-end={pageLineEnd}
-            style={{
-              width: `${scaledPageW}px`,
-              height: `${scaledPageH}px`,
-              flex: "none",
-              contentVisibility: "auto",
-              containIntrinsicSize: `${scaledPageW}px ${scaledPageH}px`,
-              boxShadow: pageShadow,
-            }}
-          >
-            <div
-              data-word-page-sheet="true"
-              style={{
-                width: `${pageWidthPx}px`,
-                height: `${pageHeightPx}px`,
-                backgroundColor: hasCustomPaperBg ? paperBgColor.trim() : undefined,
-                transform: `scale(${zoom})`,
-                transformOrigin: "top left",
-                contain: "layout style paint",
-              }}
-              className={`relative overflow-hidden ring-1 ${
-                darkPaper
-                  ? "bg-[#1b1b1c] text-zinc-100 ring-[#2c2c2e]"
-                  : "bg-white text-zinc-900 ring-zinc-300/80 dark:ring-zinc-700/60"
-              }`}
-            >
-            {/* Subtle Word Corner Margin Crop Marks */}
-            <CropMarks top={padTop} bottom={padBottom} left={padLeft} right={padRight} darkPaper={darkPaper} />
-
-            {/* Header inside top margin area */}
-            {!hideFirstHF && header_footer.show_header && headerResolved && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: `${Math.max(12, padTop - 28)}px`,
-                  left: `${padLeft}px`,
-                  width: `${contentWidthPx}px`,
-                }}
-                className={`${headerAlignClass} text-[11px] pb-1 border-b truncate ${
-                  darkPaper
-                    ? "text-zinc-500 border-zinc-700/70"
-                    : "text-zinc-400 border-zinc-200"
-                }`}
-              >
-                {headerResolved}
-              </div>
-            )}
-
-            {/* Main Page Body Content Box — exact pixel-identical width & height as measureRef */}
-            <div
-              data-word-page-body="true"
-              style={{
-                position: "absolute",
-                top: `${padTop}px`,
-                left: `${padLeft - HIGHLIGHT_GUTTER_X}px`,
-                width: `${contentWidthPx + HIGHLIGHT_GUTTER_X * 2}px`,
-                height: `${contentMaxHeightPx}px`,
-                padding: `0 ${HIGHLIGHT_GUTTER_X}px`,
-                boxSizing: "border-box",
-              }}
-              className="overflow-hidden flow-root"
-            >
-              {pageBlocks.map((blk, blkIdx) =>
-                renderSingleBlock(
-                  blk,
-                  blkIdx,
-                  rules,
-                  darkPaper,
-                  activeSourceLine,
-                  true,
-                  resolvedImages,
-                  handleImageLoaded,
-                  blkIdx > 0 ? pageBlocks[blkIdx - 1] : undefined
-                )
-              )}
-            </div>
-
-            {/* Footer & Sequential Page Number inside bottom margin area */}
-            {!hideFirstHF && (header_footer.show_footer || header_footer.show_page_number) && (
-              <div
-                style={{
-                  position: "absolute",
-                  bottom: `${Math.max(10, Math.round(padBottom * 0.36))}px`,
-                  left: `${padLeft}px`,
-                  right: `${padRight}px`,
-                }}
-                className={`${pageNumAlignClass} text-[11.5px] font-medium select-none ${
-                  darkPaper ? "text-zinc-400" : "text-zinc-500"
-                }`}
-              >
-                {header_footer.show_footer && header_footer.footer_text && (
-                  <span className="mr-3">{header_footer.footer_text}</span>
-                )}
-                {header_footer.show_page_number && (
-                  <span>{formatPageNum(pageNum, totalPages)}</span>
-                )}
-              </div>
-            )}
-            </div>
-          </div>
-        );
-      }),
-    [
-      pages,
-      rules,
-      darkPaper,
-      hasCustomPaperBg,
-      paperBgColor,
-      activeSourceLine,
-      resolvedImages,
-      handleImageLoaded,
-      pageWidthPx,
-      pageHeightPx,
-      padTop,
-      padBottom,
-      padLeft,
-      padRight,
-      contentWidthPx,
-      contentMaxHeightPx,
-      headerResolved,
-      headerAlignClass,
-      pageNumAlignClass,
-      header_footer,
-      totalPages,
-      zoom,
-      scaledPageW,
-      scaledPageH,
-      gridCols,
-      pageShadow,
-    ]
-  );
+    return (
+      <WordPageSheet
+        key={pIdx}
+        pIdx={pIdx}
+        pageNum={pageNum}
+        pageBlocks={pageBlocks}
+        pageLineStart={range.start}
+        pageLineEnd={range.end}
+        pageActiveSourceLine={pageActiveSourceLine}
+        rules={rules}
+        darkPaper={darkPaper}
+        hasCustomPaperBg={hasCustomPaperBg}
+        paperBgColor={paperBgColor}
+        resolvedImages={resolvedImages}
+        onImageLoaded={handleImageLoaded}
+        pageWidthPx={pageWidthPx}
+        pageHeightPx={pageHeightPx}
+        padTop={padTop}
+        padBottom={padBottom}
+        padLeft={padLeft}
+        padRight={padRight}
+        contentWidthPx={contentWidthPx}
+        contentMaxHeightPx={contentMaxHeightPx}
+        headerResolved={headerResolved}
+        headerAlignClass={headerAlignClass}
+        pageNumAlignClass={pageNumAlignClass}
+        pageNumText={formatPageNum(pageNum, totalPages)}
+        zoom={zoom}
+        scaledPageW={scaledPageW}
+        scaledPageH={scaledPageH}
+        pageShadow={pageShadow}
+      />
+    );
+  });
 
   return (
     <div

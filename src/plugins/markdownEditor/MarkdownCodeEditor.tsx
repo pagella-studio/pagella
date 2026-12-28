@@ -189,11 +189,15 @@ interface MathSpan {
 }
 
 /**
- * Scan the entire document from line 1 to find exact $$...$$ display math and $...$ inline math spans
- * (skipping inline code). Tracking parity from document start guarantees that
- * scrolling, resizing, or switching theme can NEVER invert $$ open/close pairs.
+ * Find exact $$...$$ display math and $...$ inline math spans intersecting
+ * [visFrom, visTo] (skipping inline code).
+ *
+ * Lines strictly above visFrom only check `$$` block fence parity (no regex),
+ * and scanning stops as soon as `offset > visTo` outside an open `$$` block.
+ * This preserves exact document-start `$$` parity while keeping keystroke cost
+ * proportional to the visible viewport instead of the entire document.
  */
-function findDocumentMathSpans(doc: Text): MathSpan[] {
+function findVisibleMathSpans(doc: Text, visFrom: number, visTo: number): MathSpan[] {
   const spans: MathSpan[] = [];
   let inMathBlock = false;
   let mathBlockStart = 0;
@@ -203,7 +207,37 @@ function findDocumentMathSpans(doc: Text): MathSpan[] {
   let offset = 0;
   for (const text of doc.iterLines()) {
     const from = offset;
-    offset += text.length + 1;
+    const to = from + text.length;
+    offset = to + 1;
+
+    if (from > visTo && !inMathBlock) break;
+
+    if (to < visFrom) {
+      // Strictly above viewport: only track $$ block open/close parity.
+      if (!text.includes("$$")) continue;
+      const trimmed = text.trim();
+      if (trimmed === "$$") {
+        if (!inMathBlock) {
+          inMathBlock = true;
+          mathBlockStart = from + text.indexOf("$$");
+        } else {
+          inMathBlock = false;
+        }
+        continue;
+      }
+      if (inMathBlock) {
+        if (trimmed.endsWith("$$") && trimmed.length > 2) {
+          inMathBlock = false;
+        }
+        continue;
+      }
+      if (trimmed.startsWith("$$") && trimmed.length > 2 && !trimmed.endsWith("$$")) {
+        inMathBlock = true;
+        mathBlockStart = from + text.indexOf("$$");
+      }
+      continue;
+    }
+
     if (!text.includes("$")) continue;
     const trimmed = text.trim();
 
@@ -258,8 +292,6 @@ function findDocumentMathSpans(doc: Text): MathSpan[] {
 const mathHighlighter = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
-    private mathDocument: Text | null = null;
-    private spans: MathSpan[] = [];
     constructor(view: EditorView) {
       this.decorations = this.build(view);
     }
@@ -275,13 +307,10 @@ const mathHighlighter = ViewPlugin.fromClass(
       const visFrom = visibleRanges[0].from;
       const visTo = visibleRanges[visibleRanges.length - 1].to;
 
-      if (this.mathDocument !== view.state.doc) {
-        this.mathDocument = view.state.doc;
-        this.spans = findDocumentMathSpans(this.mathDocument);
-      }
+      const spans = findVisibleMathSpans(view.state.doc, visFrom, visTo);
       const tokenRe = /(\\[A-Za-z]+(?:_(?:\{[^{}]*\}|[A-Za-z0-9]))?|\\.|[{}[\]()]|\d+(?:\.\d+)?|[+\-=/*|<>]|[^\\{}[\]()\d+\-=/*|<>\s]+|\s+)/g;
 
-      for (const span of this.spans) {
+      for (const span of spans) {
         if (span.from > visTo) break;
         if (span.to < visFrom) continue;
         const full = view.state.doc.sliceString(span.from, span.to);
@@ -442,7 +471,10 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   docPath,
 }) => {
   // Compare and patch using the same line endings as CodeMirror's document.
-  const value = useMemo(() => sourceText.replace(/\r\n?/g, "\n"), [sourceText]);
+  const value = useMemo(
+    () => (sourceText.includes("\r") ? sourceText.replace(/\r\n?/g, "\n") : sourceText),
+    [sourceText]
+  );
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const activeTabKeyRef = useRef(tabKey);
@@ -457,11 +489,47 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  const lastLocalEdit = useRef<{ doc: Text; value: string } | null>(null);
+  const lastLocalEdit = useRef<{ tabKey: string | undefined; doc: Text; value: string } | null>(null);
+  const pendingChangeRef = useRef<{
+    tabKey: string | undefined;
+    doc: Text;
+    emit: (next: string) => void;
+  } | null>(null);
+  const pendingChangeTimerRef = useRef<number | null>(null);
+  const lastReportedLineRef = useRef<number | null>(null);
   const onCursorLineRef = useRef(onCursorLineChange);
   onCursorLineRef.current = onCursorLineChange;
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
+
+  const flushPendingChange = () => {
+    if (pendingChangeTimerRef.current !== null) {
+      window.clearTimeout(pendingChangeTimerRef.current);
+      pendingChangeTimerRef.current = null;
+    }
+    const pending = pendingChangeRef.current;
+    if (!pending) return;
+    pendingChangeRef.current = null;
+    const text = pending.doc.toString();
+    lastLocalEdit.current = { tabKey: pending.tabKey, doc: pending.doc, value: text };
+    pending.emit(text);
+  };
+
+  const scheduleLocalChange = (doc: Text) => {
+    const targetTabKey = activeTabKeyRef.current;
+    const emit = onChangeRef.current;
+    pendingChangeRef.current = { tabKey: targetTabKey, doc, emit };
+    if (pendingChangeTimerRef.current !== null) {
+      window.clearTimeout(pendingChangeTimerRef.current);
+    }
+    // Coalesce rapid keystrokes so doc.toString() and root React state updates
+    // do not run synchronously on every single character.
+    const delayMs = doc.length > 12000 ? 110 : 75;
+    pendingChangeTimerRef.current = window.setTimeout(() => {
+      pendingChangeTimerRef.current = null;
+      flushPendingChange();
+    }, delayMs);
+  };
   const completionExtension = () => completionSources?.length ? autocompletion({
     override: completionSources,
     activateOnTyping: true,
@@ -542,6 +610,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
       {
         key: "Mod-s",
         run: () => {
+          flushPendingChange();
           onSaveRef.current?.();
           return true;
         },
@@ -579,12 +648,15 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
         reviewComp.current.of([]),
         ...editorReviewExtension,
         inlineDiffExtension,
+        EditorView.domEventHandlers({
+          blur() {
+            flushPendingChange();
+            return false;
+          },
+        }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && !externalSyncRef.current) {
-            const doc = update.state.doc;
-            const value = doc.toString();
-            lastLocalEdit.current = { doc, value };
-            onChangeRef.current(value);
+            scheduleLocalChange(update.state.doc);
           }
           const pointerSelection = update.transactions.some((transaction) =>
             transaction.isUserEvent("select.pointer")
@@ -616,7 +688,10 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
           if (update.selectionSet || update.docChanged) {
             const head = update.state.selection.main.head;
             const lineIdx = update.state.doc.lineAt(head).number - 1;
-            onCursorLineRef.current?.(lineIdx);
+            if (lastReportedLineRef.current !== lineIdx) {
+              lastReportedLineRef.current = lineIdx;
+              onCursorLineRef.current?.(lineIdx);
+            }
           }
         }),
       ],
@@ -634,6 +709,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     activeTabKeyRef.current = tabKey;
 
     return () => {
+      flushPendingChange();
       cancelEditorReview(view);
       unregisterEditorReviewCompartment(view);
       if (centerRafRef.current !== null) {
@@ -724,6 +800,8 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     const view = viewRef.current;
     if (!view || tabKey === activeTabKeyRef.current) return;
 
+    flushPendingChange();
+    lastReportedLineRef.current = null;
     const prevKey = activeTabKeyRef.current;
     // An inline review belongs to the visible document; switching tabs rejects it
     // before snapshotting the per-tab state so no locked editor state is stored.
@@ -828,7 +906,19 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     const view = viewRef.current;
     if (!view) return;
     const local = lastLocalEdit.current;
-    if (local?.doc === view.state.doc && local.value === value) return;
+    if (local && local.tabKey === activeTabKeyRef.current && local.value === value) {
+      if (local.doc === view.state.doc) return;
+      // This prop update is an async React echo of an earlier local edit while
+      // newer keystrokes are already queued in pendingChangeRef; do not revert.
+      if (pendingChangeRef.current?.tabKey === activeTabKeyRef.current) return;
+    }
+    if (pendingChangeRef.current?.tabKey === activeTabKeyRef.current) {
+      if (pendingChangeTimerRef.current !== null) {
+        window.clearTimeout(pendingChangeTimerRef.current);
+        pendingChangeTimerRef.current = null;
+      }
+      pendingChangeRef.current = null;
+    }
     lastLocalEdit.current = null;
     const current = view.state.doc.toString();
     if (value !== current) {

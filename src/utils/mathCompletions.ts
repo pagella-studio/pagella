@@ -1,5 +1,5 @@
 import { snippetCompletion, type Completion } from "@codemirror/autocomplete";
-import type { EditorState } from "@codemirror/state";
+import type { EditorState, Text } from "@codemirror/state";
 
 function plain(label: string, detail: string): Completion {
   return { label, detail, apply: label };
@@ -174,33 +174,50 @@ export const MATH_COMPLETIONS: readonly Completion[] = [
   plain("\\det", "行列式"),
 ];
 
-/**
- * Lightweight, error-tolerant check for whether the caret sits inside `$...$`
- * or `$$...$$`. Unlike the syntax highlighter it also recognizes an opening
- * delimiter that has not been closed yet, which is exactly when the user needs
- * command candidates while typing. Fenced and inline code stay excluded.
- */
-function delimiterContext(
-  state: EditorState,
-  pos: number
-): { math: boolean; code: boolean } {
-  const safePos = Math.min(Math.max(pos, 0), state.doc.length);
-  const targetLine = state.doc.lineAt(safePos);
-  let inFence = false;
-  let fenceChar = "";
-  let fenceLen = 0;
-  let inDisplay = false;
-  let inInline = false;
-  let inCode = false;
-  let codeTicks = 0;
+export interface DelimiterContext {
+  math: boolean;
+  code: boolean;
+  displayMath: boolean;
+}
 
-  for (let lineNo = 1; lineNo <= targetLine.number; lineNo++) {
-    const line = state.doc.line(lineNo);
-    const full = line.text;
+interface LineBoundaryState {
+  inFence: boolean;
+  fenceChar: string;
+  fenceLen: number;
+  inDisplay: boolean;
+}
+
+interface DocDelimiterCache {
+  /** Entry i stores the block-level delimiter state AFTER line i (1-indexed; index 0 is initial state). */
+  lineStates: LineBoundaryState[];
+  posCache: Map<number, DelimiterContext>;
+}
+
+const docDelimiterCaches = new WeakMap<Text, DocDelimiterCache>();
+
+function getDocDelimiterCache(doc: Text): DocDelimiterCache {
+  let cache = docDelimiterCaches.get(doc);
+  if (!cache) {
+    cache = {
+      lineStates: [{ inFence: false, fenceChar: "", fenceLen: 0, inDisplay: false }],
+      posCache: new Map(),
+    };
+    docDelimiterCaches.set(doc, cache);
+  }
+  return cache;
+}
+
+function advanceLineBlockState(prev: LineBoundaryState, full: string): LineBoundaryState {
+  let { inFence, fenceChar, fenceLen, inDisplay } = prev;
+
+  // Fast skip for plain prose lines that cannot start/end a fence or display math block.
+  if (!inFence && !full.includes("$") && !full.includes("`") && !full.includes("~")) {
+    return prev;
+  }
+
+  if (!inDisplay) {
     const trimmed = full.trimStart();
-    const isTarget = lineNo === targetLine.number;
-
-    if (!inDisplay && !inInline && !inCode) {
+    if (trimmed.startsWith("`") || trimmed.startsWith("~")) {
       const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/);
       if (inFence) {
         if (
@@ -208,96 +225,220 @@ function delimiterContext(
           fenceMatch[1][0] === fenceChar &&
           fenceMatch[1].length >= fenceLen
         ) {
-          inFence = false;
+          return { inFence: false, fenceChar: "", fenceLen: 0, inDisplay: false };
         }
-        if (isTarget) return { math: false, code: true };
-        continue;
+        return prev;
       }
       if (fenceMatch) {
-        inFence = true;
-        fenceChar = fenceMatch[1][0];
-        fenceLen = fenceMatch[1].length;
-        if (isTarget) return { math: false, code: true };
-        continue;
+        return {
+          inFence: true,
+          fenceChar: fenceMatch[1][0],
+          fenceLen: fenceMatch[1].length,
+          inDisplay: false,
+        };
       }
     }
-    if (inFence) {
-      if (isTarget) return { math: false, code: true };
+  }
+  if (inFence) return prev;
+  if (!full.includes("$")) return prev;
+
+  let inInline = false;
+  let inCode = false;
+  let codeTicks = 0;
+  let i = 0;
+  const limit = full.length;
+  while (i < limit) {
+    const ch = full[i];
+    if (ch === "\\") {
+      i += 2;
       continue;
     }
-
-    const limit = isTarget ? safePos - line.from : full.length;
-    let i = 0;
-    while (i < limit) {
-      const ch = full[i];
-      if (ch === "\\") {
+    if (inDisplay) {
+      if (ch === "$" && full[i + 1] === "$" && i + 1 < limit) {
+        inDisplay = false;
         i += 2;
-        continue;
+      } else {
+        i++;
       }
-      if (inDisplay) {
-        if (ch === "$" && full[i + 1] === "$" && i + 1 < limit) {
-          inDisplay = false;
-          i += 2;
-        } else {
-          i++;
-        }
-        continue;
-      }
-      if (inCode) {
-        if (ch === "`") {
-          let run = 0;
-          while (full[i + run] === "`") run++;
-          if (run >= codeTicks) inCode = false;
-          i += run;
-        } else {
-          i++;
-        }
-        continue;
-      }
-      if (inInline) {
-        if (ch === "$") {
-          inInline = false;
-          i++;
-        } else {
-          i++;
-        }
-        continue;
-      }
+      continue;
+    }
+    if (inCode) {
       if (ch === "`") {
         let run = 0;
         while (full[i + run] === "`") run++;
-        inCode = true;
-        codeTicks = run;
+        if (run >= codeTicks) inCode = false;
         i += run;
-        continue;
+      } else {
+        i++;
       }
+      continue;
+    }
+    if (inInline) {
       if (ch === "$") {
-        if (full[i + 1] === "$" && i + 1 < limit) {
-          inDisplay = true;
-          i += 2;
-        } else {
-          inInline = true;
-          i++;
-        }
-        continue;
+        inInline = false;
+        i++;
+      } else {
+        i++;
       }
-      i++;
+      continue;
     }
-
-    if (!isTarget) {
-      // Inline code/math delimiters do not normally continue onto the next line.
-      inInline = false;
-      inCode = false;
+    if (ch === "`") {
+      let run = 0;
+      while (full[i + run] === "`") run++;
+      inCode = true;
+      codeTicks = run;
+      i += run;
+      continue;
     }
+    if (ch === "$") {
+      if (full[i + 1] === "$" && i + 1 < limit) {
+        inDisplay = true;
+        i += 2;
+      } else {
+        inInline = true;
+        i++;
+      }
+      continue;
+    }
+    i++;
   }
 
-  return { math: inDisplay || inInline, code: inCode || inFence };
+  if (inDisplay === prev.inDisplay) return prev;
+  return { inFence: false, fenceChar: "", fenceLen: 0, inDisplay };
+}
+
+/**
+ * Lightweight, error-tolerant check for whether the caret sits inside `$...$`
+ * or `$$...$$`. Unlike the syntax highlighter it also recognizes an opening
+ * delimiter that has not been closed yet, which is exactly when the user needs
+ * command candidates while typing. Fenced and inline code stay excluded.
+ *
+ * Block-level delimiter states (code fences and `$$` display math) are cached
+ * per `Text` snapshot across line boundaries so repeated queries at the same
+ * or nearby positions avoid redundant full-document scans.
+ */
+export function getDelimiterContext(
+  state: EditorState,
+  pos: number
+): DelimiterContext {
+  const safePos = Math.min(Math.max(pos, 0), state.doc.length);
+  const cache = getDocDelimiterCache(state.doc);
+  const cached = cache.posCache.get(safePos);
+  if (cached) return cached;
+
+  const targetLine = state.doc.lineAt(safePos);
+  const neededPrevLine = targetLine.number - 1;
+  while (cache.lineStates.length <= neededPrevLine) {
+    const lineNo = cache.lineStates.length;
+    const prev = cache.lineStates[lineNo - 1];
+    cache.lineStates.push(advanceLineBlockState(prev, state.doc.line(lineNo).text));
+  }
+
+  let { inFence, fenceChar, fenceLen, inDisplay } = cache.lineStates[neededPrevLine];
+  let inInline = false;
+  let inCode = false;
+  let codeTicks = 0;
+  const full = targetLine.text;
+
+  if (!inDisplay) {
+    const trimmed = full.trimStart();
+    if (trimmed.startsWith("`") || trimmed.startsWith("~")) {
+      const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/);
+      if (inFence) {
+        if (
+          fenceMatch &&
+          fenceMatch[1][0] === fenceChar &&
+          fenceMatch[1].length >= fenceLen
+        ) {
+          const result: DelimiterContext = { math: false, code: true, displayMath: false };
+          cache.posCache.set(safePos, result);
+          return result;
+        }
+      } else if (fenceMatch) {
+        const result: DelimiterContext = { math: false, code: true, displayMath: false };
+        cache.posCache.set(safePos, result);
+        return result;
+      }
+    }
+  }
+  if (inFence) {
+    const result: DelimiterContext = { math: false, code: true, displayMath: false };
+    cache.posCache.set(safePos, result);
+    return result;
+  }
+
+  const limit = safePos - targetLine.from;
+  let i = 0;
+  while (i < limit) {
+    const ch = full[i];
+    if (ch === "\\") {
+      i += 2;
+      continue;
+    }
+    if (inDisplay) {
+      if (ch === "$" && full[i + 1] === "$" && i + 1 < limit) {
+        inDisplay = false;
+        i += 2;
+      } else {
+        i++;
+      }
+      continue;
+    }
+    if (inCode) {
+      if (ch === "`") {
+        let run = 0;
+        while (full[i + run] === "`") run++;
+        if (run >= codeTicks) inCode = false;
+        i += run;
+      } else {
+        i++;
+      }
+      continue;
+    }
+    if (inInline) {
+      if (ch === "$") {
+        inInline = false;
+        i++;
+      } else {
+        i++;
+      }
+      continue;
+    }
+    if (ch === "`") {
+      let run = 0;
+      while (full[i + run] === "`") run++;
+      inCode = true;
+      codeTicks = run;
+      i += run;
+      continue;
+    }
+    if (ch === "$") {
+      if (full[i + 1] === "$" && i + 1 < limit) {
+        inDisplay = true;
+        i += 2;
+      } else {
+        inInline = true;
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+
+  const result: DelimiterContext = {
+    math: inDisplay || inInline,
+    code: inCode || inFence,
+    displayMath: inDisplay,
+  };
+  if (cache.posCache.size > 64) cache.posCache.clear();
+  cache.posCache.set(safePos, result);
+  return result;
 }
 
 export function isPositionInMath(state: EditorState, pos: number): boolean {
-  return delimiterContext(state, pos).math;
+  return getDelimiterContext(state, pos).math;
 }
 
 export function isPositionInCode(state: EditorState, pos: number): boolean {
-  return delimiterContext(state, pos).code;
+  return getDelimiterContext(state, pos).code;
 }

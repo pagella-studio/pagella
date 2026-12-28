@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReferenceProvider } from "../pluginManager";
 import type { EditorTab, WorkspaceNode } from "../../types";
 import type { ReferenceTarget } from "../../utils/crossReferences";
@@ -86,18 +86,32 @@ export function useWorkspaceReferenceTargets(
     return () => { cancelled = true; };
   }, [files, index, key]);
 
+  const currentKey = folderKey(currentDocPath);
+  // Keep reference stability when only the active document's content changes,
+  // because workspace targets explicitly exclude the current document.
+  const otherOpenTabsRef = useRef<EditorTab[]>([]);
+  const nextOtherOpenTabs = tabs.filter(
+    (tab) => !tab.loading && !tab.isVirtual && folderKey(tab.path) !== currentKey,
+  );
+  if (
+    nextOtherOpenTabs.length !== otherOpenTabsRef.current.length ||
+    nextOtherOpenTabs.some((tab, idx) => tab !== otherOpenTabsRef.current[idx])
+  ) {
+    otherOpenTabsRef.current = nextOtherOpenTabs;
+  }
+  const otherOpenTabs = otherOpenTabsRef.current;
+
   return useMemo(() => {
-    const current = folderKey(currentDocPath);
     const ready = disk?.key === key;
-    const open = new Map(tabs.filter(tab => !tab.loading && !tab.isVirtual).map(tab => [folderKey(tab.path), tab]));
+    const open = new Map(otherOpenTabs.map((tab) => [folderKey(tab.path), tab]));
     const targets: WorkspaceReferenceTarget[] = [];
     const seen = new Set<string>();
     for (const file of files) {
-      const key = folderKey(file.path);
-      if (key === current || seen.has(key)) continue;
-      seen.add(key);
-      const tab = open.get(key);
-      let found = ready ? disk.byPath.get(key) : undefined;
+      const fileKey = folderKey(file.path);
+      if (fileKey === currentKey || seen.has(fileKey)) continue;
+      seen.add(fileKey);
+      const tab = open.get(fileKey);
+      let found = ready ? disk.byPath.get(fileKey) : undefined;
       if (tab) {
         found = cache.get(tab);
         if (!found) {
@@ -109,5 +123,5 @@ export function useWorkspaceReferenceTargets(
       for (const target of found || []) targets.push({ ...target, sourcePath: file.path, groupLabel });
     }
     return { targets, indexing: files.length > 0 && !ready };
-  }, [cache, currentDocPath, disk, files, key, provider, recognition, tabs]);
+  }, [cache, currentKey, disk, files, key, otherOpenTabs, provider, recognition]);
 }

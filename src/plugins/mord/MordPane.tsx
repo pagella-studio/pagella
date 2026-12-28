@@ -289,12 +289,16 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
       setPreviewDocument(activeDoc);
       return;
     }
+    const contentLen = activeDoc?.content.length ?? 0;
+    const delayMs = contentLen > 15000 ? 450 : contentLen > 5000 ? 300 : 180;
     const timer = window.setTimeout(() => {
       startTransition(() => setPreviewDocument(activeDoc));
-    }, 160);
+    }, delayMs);
     return () => window.clearTimeout(timer);
   }, [activeDoc, previewDocument, showWordPanel]);
-  const previewMarkdown = (activeDoc?.id === previewDocument?.id ? previewDocument : activeDoc)?.content ?? "";
+  const previewMarkdown = showWordPanel
+    ? (activeDoc?.id === previewDocument?.id ? previewDocument : activeDoc)?.content ?? ""
+    : "";
   const lastPreviewLine = useRef<{ documentId: string; line: number | null } | null>(null);
   const hasCurrentPreview = activeDoc === previewDocument;
   useLayoutEffect(() => {

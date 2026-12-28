@@ -153,6 +153,14 @@ export function useDocumentStore(onChanged: DocumentChanged) {
   const changeMarkdown = useCallback((content: string, tabId?: string) => {
     const current = tabId ? tabsRef.current.find(({ id }) => id === tabId) : activeRef.current;
     if (!current) return;
+    if (current.content === content) return;
+    const nextTabs = tabsRef.current.map((tab) => tab.id === current.id
+      ? { ...tab, content, dirty: Boolean(tab.isVirtual) || content !== tab.savedContent }
+      : tab);
+    tabsRef.current = nextTabs;
+    if (activeRef.current?.id === current.id) {
+      activeRef.current = nextTabs.find((tab) => tab.id === current.id) ?? activeRef.current;
+    }
     setTabs((previous) => previous.map((tab) => tab.id === current.id
       ? { ...tab, content, dirty: Boolean(tab.isVirtual) || content !== tab.savedContent }
       : tab));

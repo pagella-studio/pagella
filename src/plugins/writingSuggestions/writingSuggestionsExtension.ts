@@ -1,12 +1,14 @@
 import { completionStatus } from "@codemirror/autocomplete";
 import { Prec, StateEffect, StateField, type EditorState } from "@codemirror/state";
-import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { editorDocumentPath } from "../../documents/editorDocumentPath";
 import type { Recognition } from "../../utils/recognition";
 import { computeWritingSuggestion, type WritingSuggestion } from "./suggestionEngine";
 
 const dismissSuggestion = StateEffect.define<void>();
 const refreshSuggestion = StateEffect.define<WritingSuggestion | null>();
+
+const TYPING_SUGGESTION_DEBOUNCE_MS = 70;
 
 class GhostTextWidget extends WidgetType {
   constructor(private readonly text: string) {
@@ -43,7 +45,12 @@ export function createWritingSuggestionsExtension(getRecognition: () => Recognit
         if (effect.is(dismissSuggestion)) return null;
         if (effect.is(refreshSuggestion)) return effect.value;
       }
-      if (tr.docChanged || tr.selection) {
+      if (tr.docChanged) {
+        // Clear stale ghost text immediately; the ViewPlugin recomputes shortly
+        // after typing pauses so rapid keystrokes never run full-document target scans.
+        return null;
+      }
+      if (tr.selection) {
         const pos = tr.state.selection.main.head;
         const docPath = tr.state.facet(editorDocumentPath) || "";
         return computeWritingSuggestion(tr.state, pos, getRecognition(), docPath);
@@ -109,5 +116,54 @@ export function createWritingSuggestionsExtension(getRecognition: () => Recognit
     },
   });
 
-  return [suggestionField, suggestionKeymap, focusListener];
+  const debouncedSuggestionPlugin = ViewPlugin.fromClass(
+    class {
+      private timer: number | null = null;
+      private timerWin: Window | null = null;
+
+      update(update: ViewUpdate) {
+        if (update.docChanged) {
+          this.cancel();
+          const view = update.view;
+          if (!view.hasFocus) return;
+          const win = view.dom.ownerDocument.defaultView ?? window;
+          this.timerWin = win;
+          this.timer = win.setTimeout(() => {
+            this.timer = null;
+            this.timerWin = null;
+            if (!view.hasFocus) return;
+            const state = view.state;
+            const pos = state.selection.main.head;
+            const docPath = state.facet(editorDocumentPath) || "";
+            const next = computeWritingSuggestion(state, pos, getRecognition(), docPath);
+            const cur = state.field(suggestionField, false);
+            if (
+              cur?.from === next?.from &&
+              cur?.to === next?.to &&
+              cur?.text === next?.text
+            ) {
+              return;
+            }
+            view.dispatch({ effects: refreshSuggestion.of(next) });
+          }, TYPING_SUGGESTION_DEBOUNCE_MS);
+        } else if (update.selectionSet) {
+          this.cancel();
+        }
+      }
+
+      destroy() {
+        this.cancel();
+      }
+
+      private cancel() {
+        if (this.timer !== null) {
+          (this.timerWin ?? window).clearTimeout(this.timer);
+          this.timer = null;
+          this.timerWin = null;
+        }
+      }
+    },
+  );
+
+  return [suggestionField, debouncedSuggestionPlugin, suggestionKeymap, focusListener];
 }
