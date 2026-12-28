@@ -7,6 +7,8 @@ export const zhEditor = {
   "editor.splitBottomAria": "下方 Markdown 编辑视图",
   "editor.filePathAria": "文件路径",
   "editor.unsavedOnDisk": "未保存到磁盘",
+  "editor.undoShortcut": "撤销 (Ctrl+Z)",
+  "editor.redoShortcut": "重做 (Ctrl+Y)",
   "editor.decreaseFont": "减小字号",
   "editor.increaseFont": "增大字号",
   "editor.resetFont": "重置字号 ({size}px)",

@@ -1,7 +1,8 @@
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { redo, undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronRight, FileUp, Loader2, RotateCcw, Rows2, Save } from "lucide-react";
+import { Check, ChevronRight, FileUp, Loader2, Redo2, RotateCcw, Rows2, Save, Undo2 } from "lucide-react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import type { EditorTab, WorkspaceNode } from "../../types";
 import { extractMarkdownHeadings, getCurrentHeading } from "../../utils/markdownHeadings";
@@ -51,6 +52,7 @@ export function MarkdownEditorPane({ context, views }: {
   const currentHeading = getCurrentHeading(headings, activeSourceLine);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [savedNotice, setSavedNotice] = useState(0);
+  const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const showsSavedNotice = !sourceDirty && savedNotice > 0;
 
   useEffect(() => {
@@ -86,6 +88,20 @@ export function MarkdownEditorPane({ context, views }: {
 
   async function handleSaveSource(tab: EditorTab) {
     if (await save(tab.id)) handleSourceSaved();
+  }
+
+  function handleUndo() {
+    const view = editorViewRef.current;
+    if (!view) return;
+    undo(view);
+    view.focus();
+  }
+
+  function handleRedo() {
+    const view = editorViewRef.current;
+    if (!view) return;
+    redo(view);
+    view.focus();
   }
 
   function activate() {
@@ -126,6 +142,7 @@ export function MarkdownEditorPane({ context, views }: {
           centerCaretOnInput={settings.centerCaretOnInput !== false}
           caretAnchorPercent={settings.caretAnchorPercent}
           onCursorLineChange={current ? editor.reportSourceLine : undefined}
+          onHistoryChange={current ? setHistoryState : undefined}
           completionSources={editor.completionSources}
           docPath={activeDoc.path}
         />
@@ -180,6 +197,31 @@ export function MarkdownEditorPane({ context, views }: {
 
         {activeDoc && surface && focused && (
           <div className="flex items-center gap-1.5 shrink-0">
+            <div
+              className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 text-[11px]"
+            >
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!historyState.canUndo}
+                title={t("editor.undoShortcut")}
+                aria-label={t("editor.undoShortcut")}
+                className="w-5.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+              >
+                <Undo2 aria-hidden="true" className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={!historyState.canRedo}
+                title={t("editor.redoShortcut")}
+                aria-label={t("editor.redoShortcut")}
+                className="w-5.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+              >
+                <Redo2 aria-hidden="true" className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             <div
               className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 text-[11px]"
             >

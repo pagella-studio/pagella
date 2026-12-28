@@ -12,7 +12,7 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, redoDepth, undoDepth } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import {
@@ -53,6 +53,7 @@ interface MarkdownCodeEditorProps {
   extraExtensions?: Extension[];
   onChange: (next: string) => void;
   onCursorLineChange?: (lineIdx: number) => void;
+  onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
   onSave?: () => void;
   completionSources?: CompletionSource[];
   docPath?: string;
@@ -467,6 +468,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   extraExtensions,
   onChange,
   onCursorLineChange,
+  onHistoryChange,
   onSave,
   completionSources,
   docPath,
@@ -502,6 +504,19 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   const lastReportedLineRef = useRef<number | null>(null);
   const onCursorLineRef = useRef(onCursorLineChange);
   onCursorLineRef.current = onCursorLineChange;
+  const lastHistoryStateRef = useRef<{ canUndo: boolean; canRedo: boolean } | null>(null);
+  const onHistoryChangeRef = useRef(onHistoryChange);
+  onHistoryChangeRef.current = onHistoryChange;
+  const reportHistoryState = (view: EditorView) => {
+    const canUndo = undoDepth(view.state) > 0;
+    const canRedo = redoDepth(view.state) > 0;
+    const prev = lastHistoryStateRef.current;
+    if (!prev || prev.canUndo !== canUndo || prev.canRedo !== canRedo) {
+      const next = { canUndo, canRedo };
+      lastHistoryStateRef.current = next;
+      onHistoryChangeRef.current?.(next);
+    }
+  };
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
 
@@ -696,6 +711,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
               onCursorLineRef.current?.(lineIdx);
             }
           }
+          reportHistoryState(update.view);
         }),
       ],
     });
@@ -747,6 +763,15 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    if (onHistoryChange) {
+      lastHistoryStateRef.current = null;
+      reportHistoryState(view);
+    }
+  }, [onHistoryChange]);
 
   useLayoutEffect(() => {
     const view = viewRef.current;
@@ -896,6 +921,8 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     const head = view.state.selection.main.head;
     const lineIdx = view.state.doc.lineAt(head).number - 1;
     onCursorLineRef.current?.(lineIdx);
+    lastHistoryStateRef.current = null;
+    reportHistoryState(view);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabKey]);
 

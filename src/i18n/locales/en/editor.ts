@@ -9,6 +9,8 @@ export const enEditor: Record<keyof typeof zhEditor, string> = {
   "editor.splitBottomAria": "Bottom Markdown editor view",
   "editor.filePathAria": "File path",
   "editor.unsavedOnDisk": "Not saved to disk",
+  "editor.undoShortcut": "Undo (Ctrl+Z)",
+  "editor.redoShortcut": "Redo (Ctrl+Y)",
   "editor.decreaseFont": "Decrease font size",
   "editor.increaseFont": "Increase font size",
   "editor.resetFont": "Reset font size ({size}px)",
