@@ -38,12 +38,6 @@ function DiffButton({ document, expanded, toggle }: EditorToolContext) {
       className={`${TOOL_BUTTON_CLASS} ${expanded ? TOOL_BUTTON_ACTIVE : TOOL_BUTTON_IDLE}`}
     >
       <FileDiff className="h-3.5 w-3.5" aria-hidden="true" />
-      {hasChanges && !expanded && (
-        <span
-          aria-hidden="true"
-          className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-zinc-900"
-        />
-      )}
     </button>
   );
 }
