@@ -39,23 +39,23 @@ interface ActivityRailProps {
 type RailViewKey = "workspace" | `plugin:${string}`;
 
 const ACTIVITY_BAR_WIDTH = 48;
-const DEFAULT_SIDEBAR_WIDTH = 240;
+const DEFAULT_SIDEBAR_WIDTH = 204;
 const MIN_SIDEBAR_WIDTH = 176;
 const MAX_SIDEBAR_WIDTH = 380;
 const COLLAPSE_THRESHOLD = 72;
 const EXPAND_THRESHOLD = 136;
 
 const activityButtonClass = (active: boolean) =>
-  `group relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-500 dark:focus-visible:ring-zinc-400 ${
+  `pagella-rail-button group relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-500 dark:focus-visible:ring-zinc-400 ${
     active
-      ? "text-zinc-950 dark:text-[#f4f4f5]"
+      ? "pagella-rail-active"
       : "text-zinc-500 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-[#8b8b8f] dark:hover:bg-white/[0.06] dark:hover:text-[#f4f4f5]"
   }`;
 
 const ActiveIndicator = () => (
   <span
     aria-hidden="true"
-    className="absolute bottom-2 left-0 top-2 w-[2px] rounded-r-full bg-zinc-900 dark:bg-[#e4e4e7]"
+    className="pagella-rail-indicator absolute inset-1 rounded-[11px] pointer-events-none -z-10"
   />
 );
 
@@ -377,7 +377,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
         <nav
           data-activity-rail="true"
           aria-label={t("rail.nav")}
-          className="flex h-full w-12 shrink-0 flex-col items-center justify-between border-r border-zinc-200/90 bg-[#f3f3f4] dark:border-[#29292c] dark:bg-[#18181a]"
+          className="pagella-activity-rail flex h-full w-12 shrink-0 flex-col items-center justify-between"
         >
           <div className="flex flex-col items-center pt-1">
             <button
@@ -495,7 +495,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
             aria-label={t("rail.sidebar.aria", { label: activeViewLabel })}
             aria-hidden={paneSuppressed || !drawerOpen}
             inert={paneSuppressed || !drawerOpen}
-            className={`${paneSuppressed ? "hidden" : "flex"} h-full flex-col border-r border-zinc-200/90 bg-[#f8f8f9] dark:border-[#2c2c2e] dark:bg-[#1e1e20]`}
+            className={`${paneSuppressed ? "hidden" : "flex"} pagella-sidebar h-full flex-col`}
           >
             <header className="flex h-10 shrink-0 items-center px-3.5">
               <span

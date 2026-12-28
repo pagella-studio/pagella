@@ -243,7 +243,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
         <div
           aria-label={t("dock.panelTabs", { side: sideLabel })}
           role="tablist"
-          className="flex flex-1 min-w-0 items-end gap-1 h-full overflow-x-auto no-scrollbar px-2.5"
+          className="flex flex-1 min-w-0 items-center gap-1 h-full overflow-x-auto no-scrollbar px-2.5"
           onWheel={(event) => { if (event.deltaY) event.currentTarget.scrollLeft += event.deltaY; }}
           onKeyDown={(event) => {
             const current = tabs.findIndex(({ key }) => key === active);

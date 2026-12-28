@@ -1800,7 +1800,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
             selectDockItem(items[next], side);
             event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
           }}
-          className="flex-1 flex items-end gap-1 overflow-x-auto no-scrollbar min-w-0 h-full px-2.5"
+          className="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 h-full px-2.5"
         >
           <SortableContext items={items.map((item) => item.key)} strategy={horizontalListSortingStrategy}>
             {items.map((item, index) => item.editor ? (
@@ -2023,7 +2023,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         onDragEnd={() => setDraggedTab(null)}
       >
       <div className="relative flex-1 min-h-0 min-w-0 overflow-hidden">
-      <div ref={splitContainerRef} className="absolute inset-0 flex overflow-x-auto overflow-y-hidden">
+      <div ref={splitContainerRef} className="pagella-workspace-panels absolute inset-0 flex overflow-x-auto overflow-y-hidden">
         <div
           ref={setInactiveDockHost}
           aria-hidden="true"
@@ -2037,7 +2037,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
               <div
                 data-workspace-group={group.id}
                 style={{ flexGrow: group.weight, flexBasis: 0, minWidth: MIN_GROUP_WIDTH, contain: "layout style" }}
-                className="relative flex flex-col min-h-0 h-full overflow-hidden bg-white dark:bg-[#151517]"
+                className="pagella-workspace-panel relative flex flex-col min-h-0 h-full overflow-hidden"
                 onPointerDownCapture={() => setFocusedGroup(group.id)}
                 onFocusCapture={() => setFocusedGroup(group.id)}
               >
@@ -2066,7 +2066,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                     ));
                   }}
                   title={t("common.resizeWidth")}
-                  className="relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-zinc-200 dark:bg-[#2a2a2d] hover:bg-zinc-500 focus-visible:bg-zinc-500 after:absolute after:inset-y-0 after:-inset-x-[5px] after:content-[''] focus-visible:outline-none"
+                  className="pagella-panel-divider relative z-10 shrink-0 cursor-col-resize touch-none focus-visible:outline-none"
                 />
               )}
             </React.Fragment>
@@ -2145,7 +2145,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
 
       {/* Plugin Status Bar Strip (only rendered when plugins contribute status bar items) */}
       {pluginStatusBarItems.length > 0 && (
-        <div className="shrink-0 h-6.5 px-3 border-t border-zinc-200/80 dark:border-[#2c2c2e] bg-[#f6f6f7] dark:bg-[#1b1b1c] flex items-center justify-between gap-3 text-[11px] text-zinc-500 dark:text-zinc-400 select-none">
+        <div className="pagella-statusbar shrink-0 h-6.5 px-3 flex items-center justify-between gap-3 text-[11px] select-none">
           <div className="flex items-center gap-2 min-w-0">
             {pluginStatusBarItems
               .filter((i) => i.align !== "right")
