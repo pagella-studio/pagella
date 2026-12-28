@@ -1905,27 +1905,32 @@ fn resolve_workspace_image_path(
             if !IMAGE_EXTS.contains(&ext_low.as_str()) {
                 continue;
             }
-            let canon = std::fs::canonicalize(ep).unwrap_or_else(|_| ep.to_path_buf());
-            let fkey = norm_path_key_rust(&canon);
-            if !seen_files.insert(fkey) {
-                continue;
-            }
             let fname_low = ep
                 .file_name()
                 .and_then(|n| n.to_str())
                 .map(|s| s.to_lowercase())
                 .unwrap_or_default();
-            if fname_low == wanted_name {
-                exact_candidates.push((rank, canon));
-            } else if !wanted_has_ext {
+            let exact_match = fname_low == wanted_name;
+            let stem_match = !exact_match && !wanted_has_ext && {
                 let fstem_low = ep
                     .file_stem()
                     .and_then(|n| n.to_str())
                     .map(|s| s.to_lowercase())
                     .unwrap_or_default();
-                if fstem_low == wanted_stem {
-                    stem_candidates.push((rank, canon));
-                }
+                fstem_low == wanted_stem
+            };
+            if !exact_match && !stem_match {
+                continue;
+            }
+            let canon = std::fs::canonicalize(ep).unwrap_or_else(|_| ep.to_path_buf());
+            let fkey = norm_path_key_rust(&canon);
+            if !seen_files.insert(fkey) {
+                continue;
+            }
+            if exact_match {
+                exact_candidates.push((rank, canon));
+            } else {
+                stem_candidates.push((rank, canon));
             }
         }
     }

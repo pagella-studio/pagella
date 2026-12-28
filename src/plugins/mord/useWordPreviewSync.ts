@@ -96,6 +96,8 @@ export function useWordPreviewSync({
   const previewScrollCacheRef = useRef<PreviewScrollCache | null>(null);
   const leftScrollSyncRafRef = useRef<number | null>(null);
   const pendingLeftScrollElRef = useRef<HTMLElement | null>(null);
+  const rightScrollSyncRafRef = useRef<number | null>(null);
+  const pendingRightScrollElRef = useRef<HTMLDivElement | null>(null);
   const syncScrollRef = useRef(syncScroll);
   syncScrollRef.current = syncScroll && wordPanelVisible;
   const invalidatePreviewScrollCache = useCallback(() => { previewScrollCacheRef.current = null; }, []);
@@ -318,76 +320,89 @@ export function useWordPreviewSync({
     (e: UIEvent<HTMLDivElement>) => {
       if (!syncScroll || !wordPanelVisible) return;
       if (syncSourceRef.current === "left") return;
-      const left = editorViewRef.current?.scrollDOM;
-      if (!left) return;
-      const right = e.currentTarget;
-      const rightMax = right.scrollHeight - right.clientHeight;
-      const leftMax = left.scrollHeight - left.clientHeight;
-      if (rightMax <= 0 || leftMax <= 0) return;
+      pendingRightScrollElRef.current = e.currentTarget;
+      if (rightScrollSyncRafRef.current !== null) return;
+      rightScrollSyncRafRef.current = requestAnimationFrame(() => {
+        rightScrollSyncRafRef.current = null;
+        const right = pendingRightScrollElRef.current;
+        pendingRightScrollElRef.current = null;
+        if (!right || !syncScrollRef.current || syncSourceRef.current === "left") return;
+        const left = editorViewRef.current?.scrollDOM;
+        if (!left) return;
+        const rightMax = right.scrollHeight - right.clientHeight;
+        const leftMax = left.scrollHeight - left.clientHeight;
+        if (rightMax <= 0 || leftMax <= 0) return;
 
-      if (right.scrollTop <= 2) {
-        syncSourceRef.current = "right";
-        left.scrollTop = 0;
-        scheduleSyncUnlock();
-        return;
-      }
-      if (right.scrollTop >= rightMax - 2) {
-        syncSourceRef.current = "right";
-        left.scrollTop = leftMax;
-        scheduleSyncUnlock();
-        return;
-      }
+        if (right.scrollTop <= 2) {
+          syncSourceRef.current = "right";
+          left.scrollTop = 0;
+          scheduleSyncUnlock();
+          return;
+        }
+        if (right.scrollTop >= rightMax - 2) {
+          syncSourceRef.current = "right";
+          left.scrollTop = leftMax;
+          scheduleSyncUnlock();
+          return;
+        }
 
-      const view = editorViewRef.current;
-      if (view) {
-        try {
-          const rightRect = right.getBoundingClientRect();
-          const probeY = rightRect.top + Math.min(120, Math.round(right.clientHeight * 0.2));
-          const visiblePages = Array.from(right.querySelectorAll<HTMLElement>("[data-page-line-start]")).filter((pg) => {
-            const r = pg.getBoundingClientRect();
-            return r.bottom >= rightRect.top - 40 && r.top <= rightRect.bottom + 40;
-          });
-          let bestLine: number | null = null;
-          let bestDist = Infinity;
-          for (const pg of visiblePages) {
-            const blocks = pg.querySelectorAll<HTMLElement>("[data-line-start]");
-            for (const blk of blocks) {
-              const r = blk.getBoundingClientRect();
-              if (r.height === 0) continue;
-              const ls = Number(blk.dataset.lineStart ?? -1);
-              const le = Number(blk.dataset.lineEnd ?? ls);
-              if (ls < 0) continue;
-              if (r.top <= probeY && r.bottom >= probeY) {
-                const frac = r.height > 0 ? Math.min(1, Math.max(0, (probeY - r.top) / r.height)) : 0;
-                bestLine = Math.round(ls + frac * (le - ls));
-                bestDist = 0;
+        const view = editorViewRef.current;
+        if (view) {
+          try {
+            const rightRect = right.getBoundingClientRect();
+            const probeY = rightRect.top + Math.min(120, Math.round(right.clientHeight * 0.2));
+            const allPages = right.querySelectorAll<HTMLElement>("[data-page-line-start]");
+            const visiblePages: HTMLElement[] = [];
+            for (const pg of allPages) {
+              const r = pg.getBoundingClientRect();
+              if (r.bottom >= rightRect.top - 40 && r.top <= rightRect.bottom + 40) {
+                visiblePages.push(pg);
+              } else if (visiblePages.length > 0 && r.top > rightRect.bottom + 40) {
                 break;
               }
-              const dist = Math.abs(r.top - probeY);
-              if (dist < bestDist) {
-                bestDist = dist;
-                bestLine = ls;
-              }
             }
-            if (bestDist === 0) break;
-          }
-          if (bestLine !== null && view.state.doc.lines > 0) {
-            const clampedLine = Math.max(1, Math.min(view.state.doc.lines, bestLine + 1));
-            const linePos = view.state.doc.line(clampedLine).from;
-            const lb = view.lineBlockAt(linePos);
-            const anchorOffset = Math.min(120, Math.round(left.clientHeight * 0.2));
-            syncSourceRef.current = "right";
-            left.scrollTop = Math.max(0, Math.min(leftMax, lb.top - anchorOffset));
-            scheduleSyncUnlock();
-            return;
-          }
-        } catch {}
-      }
+            let bestLine: number | null = null;
+            let bestDist = Infinity;
+            for (const pg of visiblePages) {
+              const blocks = pg.querySelectorAll<HTMLElement>("[data-line-start]");
+              for (const blk of blocks) {
+                const r = blk.getBoundingClientRect();
+                if (r.height === 0) continue;
+                const ls = Number(blk.dataset.lineStart ?? -1);
+                const le = Number(blk.dataset.lineEnd ?? ls);
+                if (ls < 0) continue;
+                if (r.top <= probeY && r.bottom >= probeY) {
+                  const frac = r.height > 0 ? Math.min(1, Math.max(0, (probeY - r.top) / r.height)) : 0;
+                  bestLine = Math.round(ls + frac * (le - ls));
+                  bestDist = 0;
+                  break;
+                }
+                const dist = Math.abs(r.top - probeY);
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  bestLine = ls;
+                }
+              }
+              if (bestDist === 0) break;
+            }
+            if (bestLine !== null && view.state.doc.lines > 0) {
+              const clampedLine = Math.max(1, Math.min(view.state.doc.lines, bestLine + 1));
+              const linePos = view.state.doc.line(clampedLine).from;
+              const lb = view.lineBlockAt(linePos);
+              const anchorOffset = Math.min(120, Math.round(left.clientHeight * 0.2));
+              syncSourceRef.current = "right";
+              left.scrollTop = Math.max(0, Math.min(leftMax, lb.top - anchorOffset));
+              scheduleSyncUnlock();
+              return;
+            }
+          } catch {}
+        }
 
-      syncSourceRef.current = "right";
-      const ratio = Math.min(1, Math.max(0, right.scrollTop / rightMax));
-      left.scrollTop = ratio * leftMax;
-      scheduleSyncUnlock();
+        syncSourceRef.current = "right";
+        const ratio = Math.min(1, Math.max(0, right.scrollTop / rightMax));
+        left.scrollTop = ratio * leftMax;
+        scheduleSyncUnlock();
+      });
     },
     [syncScroll, wordPanelVisible, scheduleSyncUnlock, editorViewRef]
   );

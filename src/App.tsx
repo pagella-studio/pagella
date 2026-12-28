@@ -935,7 +935,7 @@ export default function App() {
         pluginSettings,
         settings,
       };
-      const stateJson = JSON.stringify(state, null, 2);
+      const stateJson = JSON.stringify(state);
       pendingStateSave.current = pendingStateSave.current
         .then(() => invoke<void>("save_app_state", { stateJson }))
         .catch(() => {});
@@ -1032,22 +1032,45 @@ export default function App() {
   useEffect(() => {
     if (!hydrated) return;
     let cancelled = false;
+    const seenFingerprints = new Map<string, string>();
 
     const syncExternalChanges = async () => {
-      if (externalSyncInFlightRef.current) return;
+      if (externalSyncInFlightRef.current || document.hidden) return;
       const startedAt = Date.now();
       const candidates = tabsRef.current.filter(
         (t) => Boolean(t.path) && !t.isVirtual && !t.loading
       );
       if (candidates.length === 0) {
         externalConflictRef.current = {};
+        seenFingerprints.clear();
         return;
       }
 
       externalSyncInFlightRef.current = true;
       try {
         for (const snapshot of candidates) {
-          if (cancelled) break;
+          if (cancelled || document.hidden) break;
+          const snapPathKey = normPathKey(snapshot.path!);
+          const snapWriteAt = localWriteAtRef.current.get(snapPathKey) || 0;
+          if (pendingTextWrites.current.has(snapPathKey) ||
+              (snapWriteAt > 0 && Date.now() - snapWriteAt < 2000)) {
+            continue;
+          }
+
+          let fingerprint: string | null = null;
+          let fingerprintChecked = false;
+          try {
+            fingerprint = await invoke<string | null>("image_file_fingerprint", { path: snapshot.path });
+            fingerprintChecked = true;
+          } catch {
+            // Fall back to full read if metadata probe fails.
+          }
+          if (cancelled || document.hidden) break;
+          if (fingerprintChecked) {
+            if (!fingerprint) continue;
+            if (seenFingerprints.get(snapPathKey) === fingerprint) continue;
+          }
+
           let diskText: string;
           try {
             diskText = await invoke<string>("read_text_file", { path: snapshot.path });
@@ -1055,6 +1078,7 @@ export default function App() {
             continue;
           }
           if (cancelled) break;
+          if (fingerprint) seenFingerprints.set(snapPathKey, fingerprint);
 
           const latest = tabsRef.current.find((t) => t.id === snapshot.id);
           if (!latest || !latest.path || latest.isVirtual || latest.loading) continue;
