@@ -224,6 +224,141 @@ function SelectableText({ pdf, number, width }: { pdf: PDFDocumentProxy; number:
   return <div ref={ref} className="pdf-text-layer" />;
 }
 
+type PdfLinkItem = {
+  key: string;
+  left: string;
+  top: string;
+  width: string;
+  height: string;
+  url?: string;
+  dest?: string | unknown[];
+};
+
+function sanitizePdfUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "mailto:") {
+      return parsed.href;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function LinkLayer({
+  pdf,
+  number,
+  onJump,
+}: {
+  pdf: PDFDocumentProxy;
+  number: number;
+  onJump: (page: number) => void;
+}) {
+  const [links, setLinks] = useState<PdfLinkItem[]>([]);
+
+  useEffect(() => {
+    let disposed = false;
+    async function load() {
+      const page = await pdf.getPage(number);
+      if (disposed) return;
+      const viewport = page.getViewport({ scale: 1 });
+      const annotations = await page.getAnnotations({ intent: "display" });
+      if (disposed) return;
+
+      const items: PdfLinkItem[] = [];
+      annotations.forEach((ann, index) => {
+        if (!ann || ann.subtype !== "Link" || !Array.isArray(ann.rect) || ann.rect.length !== 4) {
+          return;
+        }
+        const url = sanitizePdfUrl(ann.url ?? ann.unsafeUrl);
+        const dest =
+          typeof ann.dest === "string" || Array.isArray(ann.dest) ? ann.dest : undefined;
+        if (!url && !dest) return;
+
+        const [rx1, ry1, rx2, ry2] = ann.rect as [number, number, number, number];
+        const [vx1, vy1] = viewport.convertToViewportPoint(rx1, ry1);
+        const [vx2, vy2] = viewport.convertToViewportPoint(rx2, ry2);
+        const xMin = Math.min(vx1, vx2);
+        const xMax = Math.max(vx1, vx2);
+        const yMin = Math.min(vy1, vy2);
+        const yMax = Math.max(vy1, vy2);
+        if (xMax <= xMin || yMax <= yMin) return;
+
+        items.push({
+          key: String(ann.id ?? `${number}-${index}`),
+          left: `${(xMin / viewport.width) * 100}%`,
+          top: `${(yMin / viewport.height) * 100}%`,
+          width: `${((xMax - xMin) / viewport.width) * 100}%`,
+          height: `${((yMax - yMin) / viewport.height) * 100}%`,
+          url,
+          dest,
+        });
+      });
+
+      setLinks(items);
+    }
+
+    load().catch((error) => {
+      if (!disposed) console.warn(`PDF 第 ${number} 页链接层加载失败`, error);
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [pdf, number]);
+
+  const handleClick = async (event: React.MouseEvent<HTMLAnchorElement>, link: PdfLinkItem) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return;
+
+    if (link.url) {
+      void invoke("open_path_in_system", {
+        path: link.url,
+        revealInFolder: false,
+      });
+      return;
+    }
+
+    if (link.dest) {
+      try {
+        const resolved =
+          typeof link.dest === "string" ? await pdf.getDestination(link.dest) : link.dest;
+        const ref = Array.isArray(resolved) ? resolved[0] : null;
+        if (ref && typeof ref === "object") {
+          const pageIndex = await pdf.getPageIndex(ref as Parameters<PDFDocumentProxy["getPageIndex"]>[0]);
+          onJump(pageIndex + 1);
+        } else if (typeof ref === "number") {
+          onJump(ref + 1);
+        }
+      } catch (error) {
+        console.warn("无法解析 PDF 内部链接目标", error);
+      }
+    }
+  };
+
+  if (links.length === 0) return null;
+  return (
+    <div className="pdf-link-layer">
+      {links.map((link) => (
+        <a
+          key={link.key}
+          href={link.url || "#"}
+          style={{
+            left: link.left,
+            top: link.top,
+            width: link.width,
+            height: link.height,
+          }}
+          title={link.url ? `Ctrl + 单击打开：${link.url}` : "Ctrl + 单击跳转至文档内位置"}
+          onClick={(event) => void handleClick(event, link)}
+        />
+      ))}
+    </div>
+  );
+}
+
 function ViewerToolbarSlot({ item, path, visible }: { item: PluginFileViewerToolbarItem; path: string; visible: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -253,6 +388,22 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
   const [current, setCurrent] = useState(1);
   const [outline, setOutline] = useState(true);
   const [outlineWidth, setOutlineWidth] = useState(168);
+  const [ctrlHeld, setCtrlHeld] = useState(false);
+
+  useEffect(() => {
+    const updateModifier = (event: KeyboardEvent) => {
+      setCtrlHeld(event.ctrlKey || event.metaKey);
+    };
+    const clearModifier = () => setCtrlHeld(false);
+    window.addEventListener("keydown", updateModifier);
+    window.addEventListener("keyup", updateModifier);
+    window.addEventListener("blur", clearModifier);
+    return () => {
+      window.removeEventListener("keydown", updateModifier);
+      window.removeEventListener("keyup", updateModifier);
+      window.removeEventListener("blur", clearModifier);
+    };
+  }, []);
   const { scroll, grid, near } = usePageVisibility(visible, book.pdf.numPages);
   const position = useRef({ top: 0, left: 0 });
   const jumpTop = useRef<number | null>(null);
@@ -361,7 +512,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
     setCurrent(prev => Math.floor((prev - 1) / columns) === low ? prev : low * columns + 1);
   }
 
-  return <section className="pdf-view flex min-h-0 min-w-0 flex-1 flex-col" data-paper={paperTheme}>
+  return <section className="pdf-view flex min-h-0 min-w-0 flex-1 flex-col" data-paper={paperTheme} data-ctrl={ctrlHeld ? "true" : undefined}>
     <div className="pdf-controls flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-[#18181a] dark:text-zinc-200">
       <div className="pdf-control-group shrink-0">
         <button title={outline ? "收起大纲" : "展开大纲"} aria-expanded={outline} aria-pressed={outline}
@@ -407,6 +558,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
               {visible && available > 0 && near.has(index + 1) && <>
                 <Sheet pdf={book.pdf} number={index + 1} width={width} />
                 <SelectableText pdf={book.pdf} number={index + 1} width={width} />
+                <LinkLayer pdf={book.pdf} number={index + 1} onJump={jump} />
               </>}
             </div>)}
         </div>

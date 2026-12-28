@@ -32,6 +32,26 @@
 }
 .pdf-text-layer ::selection { background: rgb(64 145 255 / 35%); color: transparent; }
 .pdf-text-layer br::selection { background: transparent; }
+.pdf-link-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pdf-link-layer a {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  border-radius: 2px;
+  transition: background-color 120ms ease, outline-color 120ms ease;
+}
+.pdf-view[data-ctrl="true"] .pdf-link-layer a {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.pdf-view[data-ctrl="true"] .pdf-link-layer a:hover {
+  background: rgb(64 145 255 / 16%);
+  outline: 1px solid rgb(64 145 255 / 55%);
+}
 .pdf-view[data-paper="dark"] :is([data-page], .pdf-thumbnail) { background: #1b1b1c; }
 .pdf-view[data-paper="dark"] :is([data-page], .pdf-thumbnail) canvas {
   filter: invert(.9) hue-rotate(180deg) brightness(1.06);

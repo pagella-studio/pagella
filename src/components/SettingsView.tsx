@@ -293,6 +293,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [localUpdateError, setLocalUpdateError] = useState<string | null>(null);
   const [updatingPluginIds, setUpdatingPluginIds] = useState<Record<string, boolean>>({});
   const [checkingPluginIds, setCheckingPluginIds] = useState<Record<string, boolean>>({});
+  const [pluginCardNotices, setPluginCardNotices] = useState<
+    Record<string, { text: string; tone?: "muted" | "ok" | "error" }>
+  >({});
   const [customRepoDraft, setCustomRepoDraft] = useState("");
   const [installingCustomRepo, setInstallingCustomRepo] = useState(false);
   const [installingAppUpdate, setInstallingAppUpdate] = useState(false);
@@ -358,21 +361,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleCheckOnePlugin = async (plugin: DiscoveredPlugin) => {
     const source = resolvePluginUpdateSource(plugin.id, plugin.manifest);
     if (!source) {
-      setPluginNotice(`${plugin.manifest.name || plugin.id} 未声明 repository 或 updateUrl，无法检查远程更新`);
+      setPluginCardNotices((prev) => ({
+        ...prev,
+        [plugin.id]: { text: "未配置更新源，无法检查更新", tone: "muted" },
+      }));
       return;
     }
     setCheckingPluginIds((prev) => ({ ...prev, [plugin.id]: true }));
-    setPluginNotice("");
+    setPluginCardNotices((prev) => {
+      const next = { ...prev };
+      delete next[plugin.id];
+      return next;
+    });
     try {
       const remote = await onCheckSinglePluginUpdate(plugin.id, source);
       const localVersion = plugin.manifest.version || "0.0.0";
       if (compareSemver(remote.version, localVersion) > 0) {
-        setPluginNotice(`${remote.name || plugin.id} 发现新版本 v${remote.version}`);
+        setPluginCardNotices((prev) => ({
+          ...prev,
+          [plugin.id]: { text: `发现新版本 v${remote.version}`, tone: "ok" },
+        }));
       } else {
-        setPluginNotice(`${remote.name || plugin.id} 已是最新版本（v${localVersion}）`);
+        setPluginCardNotices((prev) => ({
+          ...prev,
+          [plugin.id]: { text: `已是最新版本 (v${localVersion})`, tone: "muted" },
+        }));
       }
     } catch (err) {
-      setPluginNotice(`检查 ${plugin.manifest.name || plugin.id} 更新失败：${err instanceof Error ? err.message : String(err)}`);
+      setPluginCardNotices((prev) => ({
+        ...prev,
+        [plugin.id]: {
+          text: `检查失败：${err instanceof Error ? err.message : String(err)}`,
+          tone: "error",
+        },
+      }));
     } finally {
       setCheckingPluginIds((prev) => ({ ...prev, [plugin.id]: false }));
     }
@@ -383,7 +405,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setLocalUpdateError(null);
     onClearUpdateError();
     setUpdateStatusNotice(null);
-    setPluginNotice("");
+    if (autoEnable) {
+      setPluginNotice("");
+    } else {
+      setPluginCardNotices((prev) => {
+        const next = { ...prev };
+        delete next[entry.id];
+        return next;
+      });
+    }
     try {
       await invoke("install_remote_plugin", {
         pluginId: entry.id,
@@ -397,13 +427,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }
       const msg = autoEnable
         ? `已安装并启用 ${entry.name} v${entry.version}`
-        : `已更新 ${entry.name} 至 v${entry.version}`;
-      setUpdateStatusNotice(msg);
-      setPluginNotice(msg);
+        : `已更新至 v${entry.version}`;
+      setUpdateStatusNotice(autoEnable ? msg : `已更新 ${entry.name} 至 v${entry.version}`);
+      if (autoEnable) {
+        setPluginNotice(msg);
+      } else {
+        setPluginCardNotices((prev) => ({
+          ...prev,
+          [entry.id]: { text: msg, tone: "ok" },
+        }));
+      }
     } catch (err) {
-      const msg = `${autoEnable ? "安装" : "更新"} ${entry.name} 失败：${err instanceof Error ? err.message : String(err)}`;
+      const errText = err instanceof Error ? err.message : String(err);
+      const msg = `${autoEnable ? "安装" : "更新"} ${entry.name} 失败：${errText}`;
       setLocalUpdateError(msg);
-      setPluginNotice(msg);
+      if (autoEnable) {
+        setPluginNotice(msg);
+      } else {
+        setPluginCardNotices((prev) => ({
+          ...prev,
+          [entry.id]: { text: `更新失败：${errText}`, tone: "error" },
+        }));
+      }
     } finally {
       setUpdatingPluginIds((prev) => ({ ...prev, [entry.id]: false }));
     }
@@ -1718,13 +1763,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <motion.div
                               key="core-plugin-detail"
                               data-plugin-details={cp.id}
-                              initial={{ height: 0, opacity: 0, y: -5 }}
-                              animate={{ height: "auto", opacity: 1, y: 0 }}
-                              exit={{ height: 0, opacity: 0, y: -5 }}
-                              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                               className="overflow-hidden"
                             >
-                              <div className="mt-3 space-y-2.5 rounded-lg border border-zinc-200/80 bg-white/75 p-3 text-[11.5px] dark:border-[#343538] dark:bg-[#222224]/75">
+                              <div className="pt-3">
+                                <div className="space-y-2.5 rounded-lg border border-zinc-200/80 bg-white/75 p-3 text-[11.5px] dark:border-[#343538] dark:bg-[#222224]/75">
                                 <div className="grid gap-1.5 sm:grid-cols-2">
                                   <div className="min-w-0">
                                     <span className="text-zinc-400 dark:text-zinc-500">插件 ID：</span>
@@ -1803,6 +1849,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   entries={cp.changelog || []}
                                   currentVersion={cp.version}
                                 />
+                                </div>
                               </div>
                             </motion.div>
                           )}
@@ -1840,9 +1887,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         const updateSource = resolvePluginUpdateSource(plugin.id, plugin.manifest);
                         const isBusy = Boolean(updatingPluginIds[plugin.id]);
                         const isCheckingOne = Boolean(checkingPluginIds[plugin.id]);
+                        const cardNotice = pluginCardNotices[plugin.id];
 
                         return (
-                          <div key={plugin.id} className="px-4 py-3.5 space-y-3">
+                          <div key={plugin.id} className="px-4 py-3.5">
                             <div className="flex items-start justify-between gap-4">
                               <div className="min-w-0 space-y-1">
                                 <div className="flex items-center gap-2 flex-wrap">
@@ -1880,7 +1928,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 )}
                               </div>
 
-                              <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                              <div className="flex items-center gap-2.5 shrink-0 pt-0.5 max-w-[55%]">
+                                {cardNotice && (
+                                  <span
+                                    title={cardNotice.text}
+                                    className={`min-w-0 truncate text-[11.5px] max-w-[260px] ${
+                                      cardNotice.tone === "error"
+                                        ? "text-rose-600 dark:text-rose-400"
+                                        : cardNotice.tone === "ok"
+                                        ? "text-emerald-600 dark:text-emerald-400"
+                                        : "text-zinc-500 dark:text-zinc-400"
+                                    }`}
+                                  >
+                                    {cardNotice.text}
+                                  </span>
+                                )}
+                                <div className="flex items-center gap-1.5 shrink-0">
                                 {hasRemoteUpdate && remotePlugin ? (
                                   <button
                                     type="button"
@@ -1957,11 +2020,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     }`}
                                   />
                                 </button>
+                                </div>
                               </div>
                             </div>
 
                             {err && (
-                              <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-[11.5px] text-rose-600 dark:text-rose-400 flex items-start gap-2">
+                              <div className="mt-3 rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-[11.5px] text-rose-600 dark:text-rose-400 flex items-start gap-2">
                                 <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                                 <span className="font-mono break-all">{err}</span>
                               </div>
@@ -1972,13 +2036,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 <motion.div
                                   key="external-plugin-detail"
                                   data-plugin-details={plugin.id}
-                                  initial={{ height: 0, opacity: 0, y: -5 }}
-                                  animate={{ height: "auto", opacity: 1, y: 0 }}
-                                  exit={{ height: 0, opacity: 0, y: -5 }}
-                                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                                  initial={{ height: 0, opacity: 0 }}
+                                  animate={{ height: "auto", opacity: 1 }}
+                                  exit={{ height: 0, opacity: 0 }}
+                                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                                   className="overflow-hidden"
                                 >
-                                  <div className="mt-3 space-y-3 rounded-lg border border-zinc-200/80 bg-white/75 p-3 text-[11.5px] dark:border-[#343538] dark:bg-[#222224]/75">
+                                  <div className="pt-3">
+                                    <div className="space-y-3 rounded-lg border border-zinc-200/80 bg-white/75 p-3 text-[11.5px] dark:border-[#343538] dark:bg-[#222224]/75">
                                     <div className="grid gap-1.5 sm:grid-cols-2">
                                       <div className="min-w-0">
                                         <span className="text-zinc-400 dark:text-zinc-500">插件 ID：</span>
@@ -2155,10 +2220,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   entries={pluginChangelog}
                                   currentVersion={localVersion}
                                 />
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
+                                    </div>
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
                       </div>
                     );
                   })}
