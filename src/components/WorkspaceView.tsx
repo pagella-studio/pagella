@@ -605,6 +605,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     }
 
     const removedGroup = prevIds.some((id) => !nextIds.includes(id));
+    const addedGroup = prevIds.length > 0 && nextIds.some((id) => !prevIds.includes(id));
     const reduceMotion =
       typeof window !== "undefined" &&
       (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
@@ -613,18 +614,48 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     prevGroupIdsRef.current = nextIds;
 
     if (
-      removedGroup &&
+      (removedGroup || addedGroup) &&
       !reduceMotion &&
       !draggingDividerRef.current &&
       prevRects.size > 0 &&
       panes.length > 0
     ) {
       const animations: Animation[] = [];
-      for (const pane of panes) {
+      for (let i = 0; i < panes.length; i++) {
+        const pane = panes[i];
         const id = pane.dataset.workspaceGroup;
         const prev = id ? prevRects.get(id) : undefined;
         const next = id ? nextRects.get(id) : undefined;
-        if (!prev || !next) continue;
+        if (!next) continue;
+        if (!prev) {
+          // Newly docked split group: unfold smoothly out of its adjacent seam
+          // using GPU-composited properties only (zero layout reflow).
+          const fromLeft = i > 0;
+          pane.getAnimations().forEach((anim) => anim.cancel());
+          const anim = pane.animate(
+            [
+              {
+                opacity: 0.45,
+                transform: `translate3d(${fromLeft ? -16 : 16}px, 0, 0)`,
+                clipPath: fromLeft
+                  ? `inset(0px ${next.width}px 0px 0px)`
+                  : `inset(0px 0px 0px ${next.width}px)`,
+              },
+              {
+                opacity: 1,
+                transform: "translate3d(0, 0, 0)",
+                clipPath: "inset(0px 0px 0px 0px)",
+              },
+            ],
+            {
+              duration: 240,
+              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            },
+          );
+          animations.push(anim);
+          continue;
+        }
+        if (!removedGroup) continue;
         const pL = prev.left;
         const pR = prev.left + prev.width;
         const nL = next.left;
