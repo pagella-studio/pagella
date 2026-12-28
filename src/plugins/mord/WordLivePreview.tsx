@@ -271,9 +271,13 @@ function parseMarkdownForPreview(
     if (mdImgMatch) {
       const group = caption?.groupNumber ? syntax.figureGroup?.(lines, i) : null;
       if (group) {
-        const images = group.panels.map(index => previewImage(
-          standaloneMarkdownImage.exec(lines[index].trim())!, index, syntax.caption(lines[index])?.text
-        ));
+        const images = group.panels.map(index => {
+          const panelCaption = syntax.caption(lines[index]);
+          const panelText = panelCaption?.panel
+            ? `${panelCaption.panel} ${panelCaption.title}`.trim()
+            : panelCaption?.text;
+          return previewImage(standaloneMarkdownImage.exec(lines[index].trim())!, index, panelText);
+        });
         if (rules.image?.show_caption ?? true) {
           const endLine = fmOffset + group.end;
           blocks.push({
@@ -285,7 +289,10 @@ function parseMarkdownForPreview(
         }
         i = group.end + 1;
       } else {
-        blocks.push(previewImage(mdImgMatch, i, caption?.text));
+        const imgCaptionText = caption?.panel
+          ? `${caption.panel} ${caption.title}`.trim()
+          : caption?.text;
+        blocks.push(previewImage(mdImgMatch, i, imgCaptionText));
         i++;
       }
       continue;

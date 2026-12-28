@@ -178,8 +178,10 @@ class EngineTemplateTests(unittest.TestCase):
                     self.assertEqual(total._tc.grid_span, len(table.columns))
                     self.assertIn(title, total.text)
                     self.assertEqual(total.paragraphs[0].alignment, WD_ALIGN_PARAGRAPH.CENTER)
-                self.assertIn("图2-1(a)轴向网格", "".join(layouts[0].cell(1, 0).text.split()))
-                self.assertIn("图2-3(e)", "".join(layouts[1].cell(5, 0).text.split()))
+                self.assertEqual("".join(layouts[0].cell(1, 0).text.split()), "(a)轴向网格")
+                self.assertNotIn("图2-1", layouts[0].cell(1, 0).text)
+                self.assertIn("(e)", "".join(layouts[1].cell(5, 0).text.split()))
+                self.assertNotIn("图2-3", layouts[1].cell(5, 0).text)
                 odd = layouts[1]
                 for row in (4, 5):
                     cell = odd.cell(row, 0)

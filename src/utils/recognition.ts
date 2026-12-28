@@ -153,6 +153,7 @@ export function recognition(config?: Recognition, source="") {
           key: key(kind, m[2]) + panel,
           label: m[1],
           number: m[2] + panel,
+          panel,
           groupNumber: panel ? m[2] : undefined,
           title: m[4],
           text: m[1] + m[2] + (panel ? " " + panel : "") + " " + m[4],

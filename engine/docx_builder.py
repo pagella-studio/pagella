@@ -958,7 +958,8 @@ def _rewrite_caption_with_seq_bookmark(
     space_between = "" if (is_zh_label and strip_export_spaces) else (orig_space_between if orig_space_between else " ")
     raw_num = match.group(3)
     raw_panel = "" if is_table_caption else (match["panel"] or "")
-    panel = (" " + figure_panels(raw_panel)[0]) if raw_panel else ""
+    panel_label = figure_panels(raw_panel)[0] if raw_panel else ""
+    panel = (" " + panel_label) if panel_label else ""
     tail_start = match.end("panel") if raw_panel else match.end(3)
     tail_text = match.string[tail_start:]
     if tail_text:
@@ -1023,11 +1024,24 @@ def _rewrite_caption_with_seq_bookmark(
             return
         p._p.append(_build_plain_run_el(txt))
 
-    # Start bookmark wrapping ONLY "Label Number" (e.g. "表 2-1") so REF resolves to Label+Number
+    # Start bookmark wrapping ONLY the visible label ("表 2-1" / "图 2-1" / "(a)")
     bm_start = OxmlElement("w:bookmarkStart")
     bm_start.set(qn("w:id"), str(bookmark_id))
     bm_start.set(qn("w:name"), bookmark_name)
     p._p.append(bm_start)
+
+    if panel_label:
+        # Subfigure captions omit the "图 x-x" prefix and display only "(a) ..."
+        _add_plain(panel_label)
+        bm_end = OxmlElement("w:bookmarkEnd")
+        bm_end.set(qn("w:id"), str(bookmark_id))
+        p._p.append(bm_end)
+        if has_math_in_caption:
+            for tn in tail_nodes:
+                p._p.append(tn)
+        elif tail_text:
+            _add_plain(tail_text)
+        return panel_label
 
     if group_bookmark:
         group_start = OxmlElement("w:bookmarkStart")
@@ -1124,7 +1138,7 @@ def _resolve_marked_references(doc, captions, equations, sections, auto_number):
                 registry = equations
             else:
                 registry = captions
-                key = ("图" if kind == "fig" else "表", key + (panels[0] if panels and not use_composite else ""))
+                key = ("图" if kind == "fig" else "表", key)
             hit = registry.get(key)
             if m.start() > cursor:
                 elements.append(_build_plain_run_el(text[cursor:m.start()]))
@@ -1152,13 +1166,11 @@ def _resolve_marked_references(doc, captions, equations, sections, auto_number):
                     f"REF {name}{switch} \\h \\* CHARFORMAT", shown))
             if suffix:
                 elements.append(_build_plain_run_el(suffix))
-            for panel in panels[1:] if not use_composite else []:
+            for panel in panels if not use_composite else []:
                 target = captions.get(("图", group_number + panel))
                 if target:
-                    link = OxmlElement("w:hyperlink")
-                    link.set(qn("w:anchor"), target[0])
-                    link.append(_build_plain_run_el(panel))
-                    elements.append(link)
+                    elements.extend(_build_plain_complex_field_els(
+                        f"REF {target[0]} \\h \\* CHARFORMAT", panel))
                 else:
                     elements.append(_build_plain_run_el(panel))
         if not cursor:
@@ -3010,17 +3022,11 @@ def postprocess_docx(
             bm_id_counter += 1
             group_bookmark = None
             existing_number = None
-            if not is_tbl_cap:
+            if not is_tbl_cap and not panel:
                 existing_number = figure_numbers.get(norm_num)
                 if existing_number is None:
-                    if panel:
-                        group_name = _deterministic_bookmark_name(kind, norm_num, used_bookmarks)
-                        group_bookmark = (bm_id_counter, group_name)
-                        bm_id_counter += 1
-                        figure_numbers[norm_num] = group_name
-                    else:
-                        figure_numbers[norm_num] = bm_name
-                elif not panel and norm_num in standalone_figures:
+                    figure_numbers[norm_num] = bm_name
+                elif norm_num in standalone_figures:
                     existing_number = None
             display_label_num = _rewrite_caption_with_seq_bookmark(
                 doc=doc,

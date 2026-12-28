@@ -144,6 +144,7 @@ export interface PluginReferenceSyntax {
     key: string;
     label: string;
     number: string;
+    panel?: string;
     groupNumber?: string;
     title: string;
     text: string;
