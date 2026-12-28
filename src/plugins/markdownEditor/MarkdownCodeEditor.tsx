@@ -296,7 +296,7 @@ const mathHighlighter = ViewPlugin.fromClass(
       this.decorations = this.build(view);
     }
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged || update.geometryChanged) {
+      if (update.docChanged || update.viewportChanged) {
         this.decorations = this.build(update.view);
       }
     }
@@ -752,8 +752,11 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    let lastHeight = -1;
     const applyPadding = () => {
       const viewportHeight = view.scrollDOM.clientHeight;
+      if (viewportHeight === lastHeight) return;
+      lastHeight = viewportHeight;
       const lineHeight = Math.round(fontSize * 1.75);
       if (centerCaretOnInput !== false) {
         if (viewportHeight > 0) {

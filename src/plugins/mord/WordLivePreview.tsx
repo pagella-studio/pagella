@@ -1426,6 +1426,64 @@ function reuseUnchangedPages(
   return anyChanged ? merged : prevPages;
 }
 
+interface WordPageBodyProps {
+  pageBlocks: PreviewBlock[];
+  rules: MdToWordRules;
+  darkPaper: boolean;
+  pageActiveSourceLine: number | null;
+  resolvedImages: Record<string, string>;
+  onImageLoaded: () => void;
+  padTop: number;
+  padLeft: number;
+  contentWidthPx: number;
+  contentMaxHeightPx: number;
+}
+
+/**
+ * Memoized page body content decoupled from `zoom` so committing a final zoom
+ * value after live resize (or manual zoom) never re-renders any page blocks.
+ */
+const WordPageBody = React.memo<WordPageBodyProps>(({
+  pageBlocks,
+  rules,
+  darkPaper,
+  pageActiveSourceLine,
+  resolvedImages,
+  onImageLoaded,
+  padTop,
+  padLeft,
+  contentWidthPx,
+  contentMaxHeightPx,
+}) => (
+  <div
+    data-word-page-body="true"
+    style={{
+      position: "absolute",
+      top: `${padTop}px`,
+      left: `${padLeft - HIGHLIGHT_GUTTER_X}px`,
+      width: `${contentWidthPx + HIGHLIGHT_GUTTER_X * 2}px`,
+      height: `${contentMaxHeightPx}px`,
+      padding: `0 ${HIGHLIGHT_GUTTER_X}px`,
+      boxSizing: "border-box",
+    }}
+    className="overflow-hidden flow-root"
+  >
+    {pageBlocks.map((blk, blkIdx) =>
+      renderSingleBlock(
+        blk,
+        blkIdx,
+        rules,
+        darkPaper,
+        pageActiveSourceLine,
+        true,
+        resolvedImages,
+        onImageLoaded,
+        blkIdx > 0 ? pageBlocks[blkIdx - 1] : undefined
+      )
+    )}
+  </div>
+));
+
 interface WordPageSheetProps {
   pIdx: number;
   pageNum: number;
@@ -1548,33 +1606,18 @@ const WordPageSheet = React.memo<WordPageSheetProps>(({
         )}
 
         {/* Main Page Body Content Box — exact pixel-identical width & height as measureRef */}
-        <div
-          data-word-page-body="true"
-          style={{
-            position: "absolute",
-            top: `${padTop}px`,
-            left: `${padLeft - HIGHLIGHT_GUTTER_X}px`,
-            width: `${contentWidthPx + HIGHLIGHT_GUTTER_X * 2}px`,
-            height: `${contentMaxHeightPx}px`,
-            padding: `0 ${HIGHLIGHT_GUTTER_X}px`,
-            boxSizing: "border-box",
-          }}
-          className="overflow-hidden flow-root"
-        >
-          {pageBlocks.map((blk, blkIdx) =>
-            renderSingleBlock(
-              blk,
-              blkIdx,
-              rules,
-              darkPaper,
-              pageActiveSourceLine,
-              true,
-              resolvedImages,
-              onImageLoaded,
-              blkIdx > 0 ? pageBlocks[blkIdx - 1] : undefined
-            )
-          )}
-        </div>
+        <WordPageBody
+          pageBlocks={pageBlocks}
+          rules={rules}
+          darkPaper={darkPaper}
+          pageActiveSourceLine={pageActiveSourceLine}
+          resolvedImages={resolvedImages}
+          onImageLoaded={onImageLoaded}
+          padTop={padTop}
+          padLeft={padLeft}
+          contentWidthPx={contentWidthPx}
+          contentMaxHeightPx={contentMaxHeightPx}
+        />
 
         {/* Footer & Sequential Page Number inside bottom margin area */}
         {!hideFirstHF && (header_footer.show_footer || header_footer.show_page_number) && (
@@ -2388,13 +2431,15 @@ const PaginatedWordSheets = React.memo<{
         </div>
       )}
 
-      {/* CSS Grid lays out scaled sheet viewports; transform scaling never changes text wrapping. */}
+      {/* Single GPU-compositable layer scaled during live sidebar/pane resize */}
       <div
+        data-word-zoom-layer="true"
         style={{
           display: "grid",
           gridTemplateColumns: `repeat(${gridCols}, ${scaledPageW}px)`,
           gap: `${scaledGapW}px`,
           justifyContent: "center",
+          transformOrigin: "top center",
         }}
       >
         {renderedPageCards}
@@ -2437,7 +2482,7 @@ export const WordLivePreview: React.FC<WordLivePreviewProps> = React.memo(
     onStatsChange,
   }) => {
     return (
-      <div className="inline-flex flex-col items-center min-w-full py-3">
+      <div data-word-zoom-stage="true" className="inline-flex flex-col items-center min-w-full py-3">
         <PaginatedWordSheets
           rules={rules}
           sourceMarkdown={sourceMarkdown}

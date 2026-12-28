@@ -29,6 +29,7 @@ import { WordLivePreview } from "./WordLivePreview";
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.0;
 const clampZoom = (value: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
+const clampFitZoom = (value: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 10000) / 10000));
 
 interface MordPaneProps {
   context: WorkspaceTabContext;
@@ -70,7 +71,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
   const multiPagePreview = settings.multiPagePreview !== false;
   const highlightPreviewActiveLine = settings.highlightPreviewActiveLine !== false;
   const showWordPanel = context.visible;
-  const { activeEditor, activeSourceLine, editorViewRef, isResizing, navigateToEditorLine, openContextMenu } = views;
+  const { activeEditor, activeSourceLine, editorViewRef, navigateToEditorLine, openContextMenu } = views;
   const formatPanelId = `mord-format-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [formatBarOpen, setFormatBarOpen] = useState(false);
@@ -78,6 +79,11 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
   const [syncScroll, setSyncScroll] = useState(true);
   const [autoFitZoom, setAutoFitZoom] = useState(true);
   const [zoom, setZoom] = useState(0.9);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const liveZoomRef = useRef(zoom);
+  const pendingSettledScrollTopRef = useRef<number | null>(null);
+  const zoomLabelRef = useRef<HTMLButtonElement>(null);
   const zoomRequest = useRef<{ value: number; anchor: PreviewZoomAnchor | null }>({ value: zoom, anchor: null });
   const [rightViewportWidth, setRightViewportWidth] = useState(800);
   const {
@@ -164,28 +170,61 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
       const { size, orientation } = activeMdPreset.page;
       const [width, height] = size === "Letter" ? [21.59, 27.94] : size === "B5" ? [17.6, 25.0] : [21.0, 29.7];
       const paperWidth = Math.round((orientation === "landscape" ? height : width) * 34.3);
-      return clampZoom(Math.max(240, containerWidth - 48) / paperWidth);
+      return clampFitZoom(Math.max(240, containerWidth - 48) / paperWidth);
     },
     [activeMdPreset.page]
   );
 
+  const clearLiveZoomTransform = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    node.style.overflowX = "";
+    const stage = node.querySelector<HTMLElement>("[data-word-zoom-stage]");
+    if (stage) {
+      stage.style.width = "";
+      stage.style.minWidth = "";
+      stage.style.overflow = "";
+    }
+    const layer = node.querySelector<HTMLElement>("[data-word-zoom-layer]");
+    if (layer) {
+      layer.style.transform = "";
+      layer.style.willChange = "";
+    }
+  }, []);
+
   const changeZoom = useCallback(
     (value: number, focus?: { x: number; y: number }) => {
-      if (value === zoomRequest.current.value) return;
       const node = rightScrollRef.current;
+      liveZoomRef.current = value;
+      pendingSettledScrollTopRef.current = null;
+      clearLiveZoomTransform(node);
+      if (value === zoomRequest.current.value && value === zoomRef.current) return;
       zoomRequest.current = { value, anchor: node ? capturePreviewZoomAnchor(node, focus) : null };
       setZoom(value);
     },
-    [rightScrollRef]
+    [clearLiveZoomTransform, rightScrollRef]
   );
 
   useLayoutEffect(() => {
     const node = rightScrollRef.current;
+    liveZoomRef.current = zoom;
+    clearLiveZoomTransform(node);
+    if (zoomLabelRef.current) {
+      zoomLabelRef.current.textContent = `${Math.round(zoom * 100)}%`;
+    }
+    if (pendingSettledScrollTopRef.current !== null && node) {
+      const targetTop = pendingSettledScrollTopRef.current;
+      pendingSettledScrollTopRef.current = null;
+      scrollPreviewForZoom(() => {
+        node.scrollTop = targetTop;
+      });
+      zoomRequest.current.anchor = null;
+      return;
+    }
     const { value, anchor } = zoomRequest.current;
     if (value !== zoom || !anchor || !node) return;
     zoomRequest.current.anchor = null;
     scrollPreviewForZoom(() => restorePreviewZoomAnchor(node, anchor));
-  }, [rightScrollRef, scrollPreviewForZoom, zoom]);
+  }, [clearLiveZoomTransform, rightScrollRef, scrollPreviewForZoom, zoom]);
 
   function handleFitWidth(focus?: { x: number; y: number }) {
     setAutoFitZoom(true);
@@ -196,7 +235,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
   const zoomBy = useCallback(
     (step: number, focus?: { x: number; y: number }) => {
       setAutoFitZoom(false);
-      changeZoom(step === 0 ? 1 : clampZoom(zoomRequest.current.value + step), focus);
+      changeZoom(step === 0 ? 1 : clampZoom(liveZoomRef.current + step), focus);
     },
     [changeZoom]
   );
@@ -205,48 +244,132 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
     const node = rightScrollRef.current;
     const owner = node?.ownerDocument.defaultView;
     if (!node || !owner || !showWordPanel) return;
-    let frame: number | undefined;
-    let timer: number | undefined;
+    let settleTimer: number | undefined;
+    let lastObservedWidth = 0;
+    let liveSession: {
+      baseZoom: number;
+      startScrollTop: number;
+      startClientHeight: number;
+      stage: HTMLElement | null;
+      layer: HTMLElement | null;
+    } | null = null;
 
-    const measure = () => {
-      if (frame !== undefined) owner.cancelAnimationFrame(frame);
-      frame = owner.requestAnimationFrame(() => {
-        frame = undefined;
-        const width = node.clientWidth;
-        if (width < 120) return;
-        setRightViewportWidth((previous) => (Math.abs(previous - width) >= 6 ? width : previous));
-        if (autoFitZoom) {
-          const next = computeFitZoom(width);
-          changeZoom(next);
+    const commitSettledResize = () => {
+      const width = node.clientWidth;
+      const session = liveSession;
+      liveSession = null;
+      if (width < 120) {
+        clearLiveZoomTransform(node);
+        return;
+      }
+      setRightViewportWidth((previous) => (Math.abs(previous - width) >= 6 ? width : previous));
+      if (autoFitZoom) {
+        const settledZoom = computeFitZoom(width);
+        liveZoomRef.current = settledZoom;
+        if (Math.abs(settledZoom - zoomRef.current) > 0.0005) {
+          if (session && session.baseZoom > 0 && session.startScrollTop > 1) {
+            const topPad = 32;
+            const ratio = settledZoom / session.baseZoom;
+            const localY = session.startScrollTop + session.startClientHeight * 0.35 - topPad;
+            pendingSettledScrollTopRef.current = Math.max(
+              0,
+              Math.round(localY * ratio + topPad - session.startClientHeight * 0.35)
+            );
+          } else {
+            pendingSettledScrollTopRef.current = null;
+          }
+          zoomRequest.current = { value: settledZoom, anchor: null };
+          setZoom(settledZoom);
+        } else {
+          pendingSettledScrollTopRef.current = null;
+          clearLiveZoomTransform(node);
+          if (zoomLabelRef.current) {
+            zoomLabelRef.current.textContent = `${Math.round(settledZoom * 100)}%`;
+          }
         }
-      });
-    };
-
-    const scheduleMeasure = () => {
-      if (timer !== undefined) owner.clearTimeout(timer);
-      if (isResizing.current) {
-        measure();
       } else {
-        timer = owner.setTimeout(measure, 150);
+        clearLiveZoomTransform(node);
       }
     };
+
+    // Scale the entire preview grid as a single GPU-composited layer during
+    // sidebar/pane transitions (zero inherited CSS var recalc, zero page layout
+    // reflow, zero KaTeX re-rasterization), then commit crisp vector zoom once
+    // resizing settles.
+    const handleResize = () => {
+      const width = node.clientWidth;
+      if (width < 120 || width === lastObservedWidth) return;
+      lastObservedWidth = width;
+
+      if (autoFitZoom) {
+        const nextZoom = computeFitZoom(width);
+        if (!liveSession) {
+          const stage = node.querySelector<HTMLElement>("[data-word-zoom-stage]");
+          const layer = node.querySelector<HTMLElement>("[data-word-zoom-layer]");
+          liveSession = {
+            baseZoom: zoomRef.current,
+            startScrollTop: node.scrollTop,
+            startClientHeight: node.clientHeight,
+            stage,
+            layer,
+          };
+          node.style.overflowX = "hidden";
+          if (stage) {
+            stage.style.width = "100%";
+            stage.style.minWidth = "0";
+            stage.style.overflow = "hidden";
+          }
+          if (layer) {
+            layer.style.willChange = "transform";
+          }
+        }
+        const { baseZoom, startScrollTop, startClientHeight, layer } = liveSession;
+        if (layer && baseZoom > 0 && Math.abs(nextZoom - liveZoomRef.current) > 0.0005) {
+          liveZoomRef.current = nextZoom;
+          const ratio = nextZoom / baseZoom;
+          let dy = 0;
+          if (startScrollTop > 1) {
+            const topPad = 32;
+            const localY = startScrollTop + startClientHeight * 0.35 - topPad;
+            const targetScroll = Math.max(0, localY * ratio + topPad - startClientHeight * 0.35);
+            dy = startScrollTop - targetScroll;
+          }
+          layer.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0) scale(${ratio.toFixed(5)})`;
+          if (zoomLabelRef.current) {
+            zoomLabelRef.current.textContent = `${Math.round(nextZoom * 100)}%`;
+          }
+        }
+      }
+
+      if (settleTimer !== undefined) owner.clearTimeout(settleTimer);
+      settleTimer = owner.setTimeout(() => {
+        settleTimer = undefined;
+        commitSettledResize();
+      }, 90);
+    };
+
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey || event.deltaY === 0) return;
       event.preventDefault();
       zoomBy(event.deltaY < 0 ? 0.1 : -0.1, { x: event.clientX, y: event.clientY });
     };
 
-    measure();
-    const observer = new ResizeObserver(scheduleMeasure);
+    // Initial measurement on mount / showWordPanel toggle / page size change
+    const initialWidth = node.clientWidth;
+    if (initialWidth >= 120) {
+      lastObservedWidth = initialWidth;
+      commitSettledResize();
+    }
+    const observer = new ResizeObserver(handleResize);
     observer.observe(node);
     node.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       observer.disconnect();
       node.removeEventListener("wheel", onWheel);
-      if (timer !== undefined) owner.clearTimeout(timer);
-      if (frame !== undefined) owner.cancelAnimationFrame(frame);
+      if (settleTimer !== undefined) owner.clearTimeout(settleTimer);
+      clearLiveZoomTransform(node);
     };
-  }, [autoFitZoom, changeZoom, computeFitZoom, context.ownerDocument, isResizing, rightScrollRef, showWordPanel, zoomBy]);
+  }, [autoFitZoom, clearLiveZoomTransform, computeFitZoom, context.ownerDocument, rightScrollRef, showWordPanel, zoomBy]);
 
   function onContextMenu(event: MouseEvent<HTMLDivElement>) {
     const focus = { x: event.clientX, y: event.clientY };
@@ -465,6 +588,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
                 <ZoomOut aria-hidden="true" className="w-3 h-3" />
               </button>
               <button
+                ref={zoomLabelRef}
                 type="button"
                 aria-label={`当前缩放 ${Math.round(zoom * 100)}%，点击重置为 100%`}
                 onClick={() => zoomBy(0)}
