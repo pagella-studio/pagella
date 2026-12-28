@@ -513,7 +513,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
               aria-pressed={syncScroll}
               title={syncScroll ? t("mord.toolbar.syncScrollOn") : t("mord.toolbar.syncScrollOff")}
               onClick={() => setSyncScroll((v) => !v)}
-              className={`min-w-6 min-h-6 w-7 h-6.5 rounded-md border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+              className={`pagella-toolbar-button min-w-6 min-h-6 w-7 h-6.5 rounded-md border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                 syncScroll
                   ? "border-zinc-400 dark:border-[#52545a] bg-zinc-200/80 dark:bg-[#2d2d2e] text-zinc-900 dark:text-[#f9fafb]"
                   : "border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
@@ -543,7 +543,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
                   setFormatBarOpen((v) => !v);
                 }
               }}
-              className={`min-w-6 min-h-6 h-6.5 px-2 rounded-md border text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+              className={`pagella-toolbar-button min-w-6 min-h-6 h-6.5 px-2 rounded-md border text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                 formatExpanded
                   ? "border-zinc-400 dark:border-[#52545a] bg-zinc-200/80 dark:bg-[#2d2d2e] text-zinc-900 dark:text-[#f9fafb]"
                   : "border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e]"
@@ -590,7 +590,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
                   aria-label={t("mord.toolbar.openOutputAria")}
                   onClick={() => handleOpenSystem(lastOutputPath, false)}
                   title={t("mord.toolbar.openFile")}
-                  className="min-w-6 min-h-6 w-6.5 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
+                  className="pagella-toolbar-button min-w-6 min-h-6 w-6.5 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
                 >
                   <ExternalLink aria-hidden="true" className="w-3.5 h-3.5" />
                 </button>
@@ -599,7 +599,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
                   aria-label={t("mord.toolbar.revealOutputAria")}
                   onClick={() => handleOpenSystem(lastOutputPath, true)}
                   title={t("mord.toolbar.locateFile")}
-                  className="min-w-6 min-h-6 w-6.5 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
+                  className="pagella-toolbar-button min-w-6 min-h-6 w-6.5 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
                 >
                   <FolderOpen aria-hidden="true" className="w-3.5 h-3.5" />
                 </button>
@@ -671,7 +671,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
                 aria-disabled={isConverting || !activeDoc}
                 title={t("mord.toolbar.exportWord")}
                 aria-label={t("mord.toolbar.exportWord")}
-                className={`min-h-6 h-6.5 px-2.5 rounded-md text-[12px] font-semibold pagella-primary inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                className={`min-h-6 h-6.5 px-2.5 rounded-md text-[12px] font-semibold pagella-primary pagella-toolbar-button inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                   isConverting || !activeDoc ? "opacity-40 cursor-not-allowed" : ""
                 }`}
               >
@@ -738,10 +738,10 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
           />
         </ErrorBoundary>
       </div>
-      <div className="pagella-preview-footer shrink-0 flex items-center justify-between gap-2 px-3 pb-2 overflow-x-auto no-scrollbar">
-        <div className="shrink-0 flex items-center">
+      <div className="pagella-preview-footer shrink-0 flex items-center justify-between gap-2 px-3 pb-2">
+        <div className="pagella-preview-stats min-w-0 flex flex-1 items-center">
           {pluginPreviewToolbarItems.filter((item) => item.pluginId === "core.content-stats").map((item) => (
-            <PluginDomHost key={item.id} render={item.render} className="min-w-0 max-w-full" />
+            <PluginDomHost key={item.id} render={item.render} className="min-w-0 max-w-full flex" />
           ))}
         </div>
       <div
@@ -757,7 +757,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
             if (zoom > MIN_ZOOM) zoomBy(-0.1);
           }}
           title={t("mord.ctx.zoomOut")}
-          className={`w-6 h-5.5 rounded flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+          className={`pagella-toolbar-button pagella-zoom-icon w-6 h-5.5 rounded flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
             zoom <= MIN_ZOOM ? "opacity-35 cursor-default" : ""
           }`}
         >
@@ -769,7 +769,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
           aria-label={t("mord.toolbar.zoomCurrentAria", { pct: Math.round(zoom * 100) })}
           onClick={() => zoomBy(0)}
           title={t("mord.toolbar.zoomResetShort")}
-          className="px-1.5 h-5.5 rounded font-mono font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer min-w-[42px] text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
+          className="pagella-toolbar-button pagella-zoom-value px-1.5 h-5.5 rounded font-mono font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer min-w-[42px] text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
         >
           {Math.round(zoom * 100)}%
         </button>
@@ -781,20 +781,20 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
             if (zoom < MAX_ZOOM) zoomBy(0.1);
           }}
           title={t("mord.ctx.zoomIn")}
-          className={`w-6 h-5.5 rounded flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+          className={`pagella-toolbar-button pagella-zoom-icon w-6 h-5.5 rounded flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
             zoom >= MAX_ZOOM ? "opacity-35 cursor-default" : ""
           }`}
         >
           <ZoomIn aria-hidden="true" className="w-3 h-3" />
         </button>
-        <div className="w-px h-3.5 bg-zinc-200 dark:bg-zinc-700 mx-0.5" />
+        <div className="pagella-zoom-divider w-px h-3.5 bg-zinc-200 dark:bg-zinc-700 mx-0.5" />
         <button
           type="button"
           aria-label={t("mord.toolbar.autoFitWidth")}
           aria-pressed={autoFitZoom}
           onClick={() => handleFitWidth()}
           title={autoFitZoom ? t("mord.toolbar.autoFitOn") : t("mord.ctx.fitWidth")}
-          className={`w-6 h-5.5 rounded flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+          className={`pagella-toolbar-button pagella-zoom-icon w-6 h-5.5 rounded flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
             autoFitZoom
               ? "bg-zinc-200 dark:bg-[#353638] text-zinc-900 dark:text-[#f9fafb]"
               : "text-zinc-500 hover:text-zinc-900 dark:hover:text-[#f9fafb] hover:bg-zinc-100 dark:hover:bg-[#2d2d2e]"

@@ -110,3 +110,26 @@
 .pagella-preview-footer .mdx-label-short {
   display: inline;
 }
+
+
+/* Keep the entire summary in the existing tooltip/accessible group name.
+   On narrow panes, display only the most useful metrics rather than clipping them. */
+@container pagella-preview (max-width: 450px) {
+  .pagella-preview-footer .mdx-stat:not([data-metric="pages"]):not([data-metric="words"]) {
+    display: none;
+  }
+}
+@container pagella-preview (max-width: 285px) {
+  .pagella-preview-footer .mdx-stat:not([data-metric="pages"]) {
+    display: none;
+  }
+  .pagella-preview-footer .mdx-stat-value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pagella-preview-footer .mdx-stat {
+    min-width: 0;
+    padding-inline: 2px;
+  }
+}

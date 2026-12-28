@@ -177,7 +177,7 @@ export function MarkdownEditorPane({ context, views }: {
                   type="button"
                   title={currentHeading.text}
                   onClick={() => navigateToEditorLine(currentHeading.lineNumber)}
-                  className="flex min-w-0 items-center gap-0.5 rounded pr-1 cursor-pointer hover:bg-zinc-200/60 dark:hover:bg-zinc-800"
+                  className="pagella-toolbar-button flex min-w-0 items-center gap-0.5 rounded pr-1 cursor-pointer hover:bg-zinc-200/60 dark:hover:bg-zinc-800"
                 >
                   <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-zinc-400 dark:text-zinc-500" />
                   <span className="truncate">{currentHeading.text}</span>
@@ -206,7 +206,7 @@ export function MarkdownEditorPane({ context, views }: {
                 disabled={!historyState.canUndo}
                 title={t("editor.undoShortcut")}
                 aria-label={t("editor.undoShortcut")}
-                className="w-5.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+                className="pagella-toolbar-button w-5.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
               >
                 <Undo2 aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
@@ -216,7 +216,7 @@ export function MarkdownEditorPane({ context, views }: {
                 disabled={!historyState.canRedo}
                 title={t("editor.redoShortcut")}
                 aria-label={t("editor.redoShortcut")}
-                className="w-5.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+                className="pagella-toolbar-button w-5.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
               >
                 <Redo2 aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
@@ -229,7 +229,7 @@ export function MarkdownEditorPane({ context, views }: {
                 type="button"
                 onClick={() => adjustEditorFontSize(-1)}
                 title={t("editor.decreaseFont")}
-                className="px-1.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
+                className="pagella-toolbar-button px-1.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
               >
                 A-
               </button>
@@ -237,7 +237,7 @@ export function MarkdownEditorPane({ context, views }: {
                 type="button"
                 onClick={resetEditorFontSize}
                 title={t("editor.resetFont", { size: configuredEditorDefault })}
-                className="px-1 h-5.5 rounded font-mono text-[11px] text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 min-w-[26px] text-center cursor-pointer"
+                className="pagella-toolbar-button px-1 h-5.5 rounded font-mono text-[11px] text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 min-w-[26px] text-center cursor-pointer"
               >
                 {editorFontSize}
               </button>
@@ -245,7 +245,7 @@ export function MarkdownEditorPane({ context, views }: {
                 type="button"
                 onClick={() => adjustEditorFontSize(1)}
                 title={t("editor.increaseFont")}
-                className="px-1.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
+                className="pagella-toolbar-button px-1.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
               >
                 A+
               </button>
@@ -254,7 +254,7 @@ export function MarkdownEditorPane({ context, views }: {
                 onClick={resetEditorFontSize}
                 disabled={editorFontSize === configuredEditorDefault}
                 title={t("editor.resetFont", { size: configuredEditorDefault })}
-                className="w-5.5 h-5.5 rounded text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+                className="pagella-toolbar-button w-5.5 h-5.5 rounded text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
               >
                 <RotateCcw className="w-3 h-3" />
               </button>
@@ -271,7 +271,7 @@ export function MarkdownEditorPane({ context, views }: {
               aria-label={t("editor.openSplit")}
               aria-pressed={surface.split}
               onClick={surface.toggleSplit}
-              className={`w-7 h-6.5 rounded-md border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+              className={`pagella-toolbar-button w-7 h-6.5 rounded-md border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                 surface.split
                   ? "border-zinc-400 dark:border-[#52545a] bg-zinc-200/80 dark:bg-[#2d2d2e] text-zinc-900 dark:text-[#f9fafb]"
                   : "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -284,7 +284,7 @@ export function MarkdownEditorPane({ context, views }: {
               onClick={() => void handleSaveSource(activeDoc)}
               disabled={!sourceDirty && !activeDoc.isVirtual}
               title={showsSavedNotice ? t("editor.saved") : t("editor.saveShortcut")}
-              className="w-7 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+              className="pagella-toolbar-button w-7 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 flex items-center justify-center cursor-pointer"
             >
               {showsSavedNotice ? (
                 <Check className="w-3.5 h-3.5 text-emerald-500" />
