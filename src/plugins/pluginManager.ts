@@ -846,8 +846,12 @@ const createPluginApi = (
           if (!options?.file || !options.file.trim()) throw new Error(t("pluginMgr.execNoCommand"));
           const channel = new Channel<PluginProcessEvent>();
           let processId = "";
+          let exited = false;
           channel.onmessage = (event) => {
-            if (event.type === "exit" && processId) pluginProcessIds.delete(processId);
+            if (event.type === "exit") {
+              exited = true;
+              if (processId) pluginProcessIds.delete(processId);
+            }
             try {
               options.onEvent?.(event);
             } catch (error) {
@@ -864,23 +868,18 @@ const createPluginApi = (
             },
             onEvent: channel,
           });
-          pluginProcessIds.add(processId);
+          if (!exited) pluginProcessIds.add(processId);
           const id = processId;
-          let cleaned = false;
-          const kill = async () => {
-            if (cleaned) return;
-            cleaned = true;
-            pluginProcessIds.delete(id);
-            try {
-              await invoke("plugin_process_kill", { processId: id });
-            } catch {}
+          let termination: Promise<void> | undefined;
+          const kill = () => {
+            termination ??= invoke<void>("plugin_process_kill", { processId: id }).catch((error) => {
+              termination = undefined;
+              throw error;
+            });
+            return termination;
           };
           activeCleanups.push(() => {
-            if (!cleaned) {
-              cleaned = true;
-              pluginProcessIds.delete(id);
-              void invoke("plugin_process_kill", { processId: id }).catch(() => {});
-            }
+            if (pluginProcessIds.has(id)) void kill().catch(() => {});
           });
           return {
             id,

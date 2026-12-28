@@ -77,31 +77,33 @@ fn build_plugin_process_command(file: &str, args: &[String]) -> Result<Command, 
     Ok(command)
 }
 
-async fn kill_plugin_process_tree(pid: Option<u32>) {
-    let Some(pid) = pid else { return; };
+async fn kill_plugin_process_tree(pid: u32) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    {
-        let _ = tokio::task::spawn_blocking(move || {
-            use std::os::windows::process::CommandExt;
-            let mut command = std::process::Command::new("taskkill");
-            command
-                .args(["/PID", &pid.to_string(), "/T", "/F"])
-                .creation_flags(CREATE_NO_WINDOW)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-        })
-        .await;
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = tokio::process::Command::new("kill")
-            .args(["-TERM", &pid.to_string()])
+    let status = tokio::task::spawn_blocking(move || {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("taskkill");
+        command
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .await;
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    #[cfg(not(target_os = "windows"))]
+    let status = tokio::process::Command::new("kill")
+        .args(["-TERM", &pid.to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .await;
+
+    let status = status.map_err(|error| format!("无法终止子进程：{error}"))?;
+    if !status.success() {
+        return Err(format!("终止子进程失败：{status}"));
     }
+    Ok(())
 }
 
 #[tauri::command]
@@ -239,10 +241,19 @@ async fn plugin_process_kill(
     state: tauri::State<'_, PluginProcessState>,
     process_id: String,
 ) -> Result<(), String> {
-    let entry = state.processes.lock().await.remove(&process_id);
-    if let Some(entry) = entry {
-        drop(entry.stdin);
-        kill_plugin_process_tree(entry.pid).await;
+    let pid = {
+        let mut processes = state.processes.lock().await;
+        processes.get_mut(&process_id).and_then(|entry| {
+            entry.stdin.take();
+            entry.pid
+        })
+    };
+    if let Some(pid) = pid {
+        if let Err(error) = kill_plugin_process_tree(pid).await {
+            if state.processes.lock().await.contains_key(&process_id) {
+                return Err(error);
+            }
+        }
     }
     Ok(())
 }
@@ -341,6 +352,25 @@ fn normalize_plugin_executable_path(path: &std::path::Path) -> String {
     text
 }
 
+#[cfg(windows)]
+fn codex_desktop_executable(bin: &Path) -> Option<PathBuf> {
+    let direct = bin.join("codex.exe");
+    if direct.is_file() {
+        return Some(direct);
+    }
+    std::fs::read_dir(bin)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| {
+            let executable = entry.path().join("codex.exe");
+            let metadata = executable.metadata().ok()?;
+            metadata.is_file().then(|| (metadata.modified().ok(), executable))
+        })
+        .max()
+        .map(|(_, executable)| executable)
+}
+
 /// Resolve an executable from candidate names/paths using PATH, PATHEXT and
 /// `%VAR%` / `$VAR` expansion. GUI apps often lack the shell PATH of version
 /// managers, so plugins can pass their own candidates and fall back to a
@@ -377,6 +407,15 @@ fn plugin_resolve_executable(candidates: Vec<String>) -> Option<String> {
             if let Some(found) = plugin_executable_in_dir(&cwd, &expanded) {
                 return Some(normalize_plugin_executable_path(&found));
             }
+        }
+    }
+    #[cfg(windows)]
+    if candidates.iter().any(|c| c.trim().eq_ignore_ascii_case("codex")) {
+        if let Some(found) = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .and_then(|path| codex_desktop_executable(&path.join("OpenAI/Codex/bin")))
+        {
+            return Some(normalize_plugin_executable_path(&found));
         }
     }
     #[cfg(windows)]
