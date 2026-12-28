@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import re
+from copy import deepcopy
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -1173,7 +1174,14 @@ def _resolve_marked_references(doc, captions, equations, sections, auto_number):
         run.remove(node)
         if len(tail):
             elements.append(tail)
+        properties = run.find(qn("w:rPr"))
+        bold = [] if properties is None else [
+            prop for prop in properties if prop.tag in (qn("w:b"), qn("w:bCs"))
+        ]
         for idx, el in enumerate(elements):
+            if bold:
+                for replacement_run in el.iter(qn("w:r")):
+                    replacement_run.get_or_add_rPr().extend(deepcopy(prop) for prop in bold)
             parent.insert(pos + 1 + idx, el)
 
 
@@ -2023,7 +2031,7 @@ def _format_table(table, rules: Dict[str, Any], content_width_twips: int) -> Non
                     p.style = table_content_st
                 _clear_paragraph_direct_formatting(p)
                 for r in p.runs:
-                    _clear_run_direct_formatting(r)
+                    _clear_run_direct_formatting(r, keep_bold=True)
                     if header_color_is_custom:
                         r.font.color.rgb = header_text_rgb
 
@@ -2969,7 +2977,7 @@ def postprocess_docx(
             _set_p_shading(p, bq_bg)
             _set_p_borders(p, left=("single", 18, bq_border), space=8)
             for r in p.runs:
-                _clear_run_direct_formatting(r)
+                _clear_run_direct_formatting(r, keep_bold=True)
                 if bq_text is not None:
                     r.font.color.rgb = bq_text
                 if bq_italic:
@@ -3079,7 +3087,7 @@ def postprocess_docx(
         for r in p.runs:
             r_style = r.style.name if r.style else ""
             if "Verbatim" in r_style or "Code" in r_style:
-                _clear_run_direct_formatting(r)
+                _clear_run_direct_formatting(r, keep_bold=True)
                 _set_rfonts(r._r.get_or_add_rPr(), cn_font, mono_font)
                 r.font.size = Pt(max(8.0, body_size - 1.0))
                 shd = parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="F1F5F9"/>')

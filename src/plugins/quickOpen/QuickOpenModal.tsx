@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { FileText, Search, X } from "lucide-react";
 import type { EditorTab, WorkspaceNode } from "../../types";
+import { t, useI18n } from "../../i18n";
 import { documentPathKey, useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import type { CorePluginApi, CorePluginDialogProps } from "../pluginManager";
 
@@ -54,6 +55,7 @@ function QuickOpenModal({
   workspaceTrees,
   onClose,
 }: CorePluginDialogProps) {
+  const { t: tr, locale } = useI18n();
   const { tabs, open: openDocument } = useWorkspaceDocuments();
   const [query, setQuery] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -80,21 +82,21 @@ function QuickOpenModal({
       collectFiles(root, root.name, root.path, items, openMap, seen);
     }
     // Include standalone open tabs outside workspace folders
-    for (const t of tabs) {
-      if (t.path && !seen.has(documentPathKey(t.path))) {
-        seen.add(documentPathKey(t.path));
+    for (const tab of tabs) {
+      if (tab.path && !seen.has(documentPathKey(tab.path))) {
+        seen.add(documentPathKey(tab.path));
         items.unshift({
-          path: t.path,
-          name: t.name,
-          relPath: t.path,
-          rootName: "已打开",
+          path: tab.path,
+          name: tab.name,
+          relPath: tab.path,
+          rootName: tr("editor.quickOpen.openedBadge"),
           isOpen: true,
-          dirty: t.dirty,
+          dirty: tab.dirty,
         });
       }
     }
     return items;
-  }, [workspaceTrees, tabs]);
+  }, [workspaceTrees, tabs, locale, tr]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -167,7 +169,7 @@ function QuickOpenModal({
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="快速跳转"
+            aria-label={tr("editor.quickOpen.dialogAria")}
             initial={{ opacity: 0, scale: 0.97, y: -8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -6 }}
@@ -179,16 +181,16 @@ function QuickOpenModal({
               <Search className="w-4 h-4 text-zinc-400 shrink-0" />
               <input
                 ref={inputRef}
-                aria-label="搜索 Markdown 文件"
+                aria-label={tr("editor.quickOpen.searchAria")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="输入文件名快速跳转..."
+                placeholder={tr("editor.quickOpen.placeholder")}
                 className="flex-1 bg-transparent text-[13px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
               />
               {query && (
                 <button
                   type="button"
-                  aria-label="清空搜索"
+                  aria-label={tr("editor.quickOpen.clearAria")}
                   onClick={() => setQuery("")}
                   className="p-0.5 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
                 >
@@ -203,7 +205,7 @@ function QuickOpenModal({
             <div className="max-h-[340px] overflow-y-auto scroll-py-1.5 py-1.5">
               {filtered.length === 0 ? (
                 <div className="px-4 py-8 text-center text-[12.5px] text-zinc-400 dark:text-zinc-500">
-                  {allItems.length === 0 ? "当前工作区暂无 Markdown 文件" : "无匹配文件"}
+                  {allItems.length === 0 ? tr("editor.quickOpen.emptyWorkspace") : tr("editor.quickOpen.noMatch")}
                 </div>
               ) : (
                 filtered.map((item, idx) => {
@@ -234,7 +236,7 @@ function QuickOpenModal({
                         )}
                         {item.isOpen && (
                           <span className="text-[10px] px-1.5 py-0.2 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 shrink-0">
-                            已打开
+                            {tr("editor.quickOpen.openedBadge")}
                           </span>
                         )}
                       </div>
@@ -260,8 +262,8 @@ export function activateQuickOpen(api: CorePluginApi) {
   });
   api.registerCommand({
     id: "open",
-    label: "工作区快速跳转",
-    category: "工作区",
+    get label() { return t("editor.quickOpen.cmdLabel"); },
+    get category() { return t("editor.quickOpen.cmdCategory"); },
     shortcut: "Ctrl+P",
     run: () => api.toggleDialog("files"),
   });

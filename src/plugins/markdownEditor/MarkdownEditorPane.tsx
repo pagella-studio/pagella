@@ -10,6 +10,7 @@ import { buildMarkdownExtensions, markdownContextMenu } from "./editorBindings";
 import { useEditorFontSize } from "./editorFontSize";
 import { MarkdownDocumentEditor } from "./MarkdownDocumentEditor";
 import { WorkspaceSplit } from "../../components/WorkspaceSplit";
+import { useI18n } from "../../i18n";
 
 function getEditorPathParts(tab: EditorTab, roots: WorkspaceNode[]) {
   const path = tab.path.replaceAll("\\", "/");
@@ -25,6 +26,7 @@ export function MarkdownEditorPane({ context, views }: {
   context: WorkspaceTabContext;
   views: WorkspaceTabViews;
 }) {
+  const { t } = useI18n();
   const { document: activeDoc, ownerDocument: documentRoot, detached } = context;
   const { editor, editorViewRef, activeSourceLine, navigateToEditorLine } = views;
   const { settings, workspaceTrees, panels, tools } = editor;
@@ -72,8 +74,8 @@ export function MarkdownEditorPane({ context, views }: {
   async function handlePickFile() {
     const picked = await openDialog({
       multiple: false,
-      title: "打开 Markdown 文件",
-      filters: [{ name: "Markdown 文档", extensions: ["md", "markdown"] }],
+      title: t("editor.openMdDialogTitle"),
+      filters: [{ name: t("editor.openMdFilter"), extensions: ["md", "markdown"] }],
     });
     if (picked && !Array.isArray(picked)) await open(picked);
   }
@@ -106,7 +108,7 @@ export function MarkdownEditorPane({ context, views }: {
     return (
       <div
         role={hasSplit ? "group" : undefined}
-        aria-label={hasSplit ? (section === "bottom" ? "下方 Markdown 编辑视图" : "上方 Markdown 编辑视图") : undefined}
+        aria-label={hasSplit ? (section === "bottom" ? t("editor.splitBottomAria") : t("editor.splitTopAria")) : undefined}
         className="flex flex-1 min-h-0 min-w-0"
         onFocusCapture={activateView}
         onPointerDownCapture={activateView}
@@ -140,9 +142,9 @@ export function MarkdownEditorPane({ context, views }: {
           ))}
 
           {activeDoc && detached && (
-            <div aria-label="文件路径" className="flex min-w-0 items-center gap-1 text-[11.5px] text-zinc-600 dark:text-zinc-400">
+            <div aria-label={t("editor.filePathAria")} className="flex min-w-0 items-center gap-1 text-[11.5px] text-zinc-600 dark:text-zinc-400">
               {activeDoc.isVirtual ? (
-                <span className="truncate text-zinc-500 dark:text-zinc-400">未保存到磁盘</span>
+                <span className="truncate text-zinc-500 dark:text-zinc-400">{t("editor.unsavedOnDisk")}</span>
               ) : (
                 <ol title={activeDoc.path} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
                   {pathParts.map((part, index) => (
@@ -171,7 +173,7 @@ export function MarkdownEditorPane({ context, views }: {
               title={activeDoc.path || activeDoc.name}
               className="text-[11.5px] text-zinc-400 dark:text-zinc-500 truncate"
             >
-              {activeDoc.isVirtual ? "未保存到磁盘" : activeDoc.path}
+              {activeDoc.isVirtual ? t("editor.unsavedOnDisk") : activeDoc.path}
             </span>
           )}
         </div>
@@ -184,7 +186,7 @@ export function MarkdownEditorPane({ context, views }: {
               <button
                 type="button"
                 onClick={() => adjustEditorFontSize(-1)}
-                title="减小字号"
+                title={t("editor.decreaseFont")}
                 className="px-1.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
               >
                 A-
@@ -192,7 +194,7 @@ export function MarkdownEditorPane({ context, views }: {
               <button
                 type="button"
                 onClick={resetEditorFontSize}
-                title={`重置字号 (${configuredEditorDefault}px)`}
+                title={t("editor.resetFont", { size: configuredEditorDefault })}
                 className="px-1 h-5.5 rounded font-mono text-[11px] text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 min-w-[26px] text-center cursor-pointer"
               >
                 {editorFontSize}
@@ -200,7 +202,7 @@ export function MarkdownEditorPane({ context, views }: {
               <button
                 type="button"
                 onClick={() => adjustEditorFontSize(1)}
-                title="增大字号"
+                title={t("editor.increaseFont")}
                 className="px-1.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
               >
                 A+
@@ -209,7 +211,7 @@ export function MarkdownEditorPane({ context, views }: {
                 type="button"
                 onClick={resetEditorFontSize}
                 disabled={editorFontSize === configuredEditorDefault}
-                title={`重置字号 (${configuredEditorDefault}px)`}
+                title={t("editor.resetFont", { size: configuredEditorDefault })}
                 className="w-5.5 h-5.5 rounded text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
               >
                 <RotateCcw className="w-3 h-3" />
@@ -223,8 +225,8 @@ export function MarkdownEditorPane({ context, views }: {
             <button
               type="button"
               data-editor-split-toggle
-              title={surface.split ? "关闭分屏" : "上下分屏"}
-              aria-label="上下分屏"
+              title={surface.split ? t("editor.closeSplit") : t("editor.openSplit")}
+              aria-label={t("editor.openSplit")}
               aria-pressed={surface.split}
               onClick={surface.toggleSplit}
               className={`w-7 h-6.5 rounded-md border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
@@ -239,7 +241,7 @@ export function MarkdownEditorPane({ context, views }: {
             <button
               onClick={() => void handleSaveSource(activeDoc)}
               disabled={!sourceDirty && !activeDoc.isVirtual}
-              title={showsSavedNotice ? "已保存" : "保存 (Ctrl+S)"}
+              title={showsSavedNotice ? t("editor.saved") : t("editor.saveShortcut")}
               className="w-7 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 flex items-center justify-center cursor-pointer"
             >
               {showsSavedNotice ? (
@@ -262,8 +264,8 @@ export function MarkdownEditorPane({ context, views }: {
             <button
               type="button"
               onClick={() => void handlePickFile()}
-              title="打开文档"
-              aria-label="打开或拖入 Markdown 文档"
+              title={t("editor.openDocument")}
+              aria-label={t("editor.openOrDropMd")}
               className="w-full max-w-sm h-52 rounded-2xl border border-dashed border-zinc-300 dark:border-[#353638] bg-zinc-50/60 dark:bg-[#1b1b1c]/60 hover:border-zinc-500 dark:hover:border-[#52545a] hover:bg-zinc-100/70 dark:hover:bg-[#222224] flex items-center justify-center transition-all cursor-pointer group"
             >
               <div className="w-14 h-14 rounded-2xl bg-white dark:bg-[#2c2c2e] border border-zinc-200 dark:border-[#3a3b3f] group-hover:border-zinc-400 dark:group-hover:border-[#52545a] flex items-center justify-center shadow-xs transition-colors">

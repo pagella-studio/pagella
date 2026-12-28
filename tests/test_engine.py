@@ -838,7 +838,7 @@ class EngineTemplateTests(unittest.TestCase):
                     ]
                     self.assertIn("2", start_values)
 
-    def test_non_heading_bold_is_stripped_but_captions_and_headings_survive(self) -> None:
+    def test_inline_bold_exports_as_native_word_formatting(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             src = root / "2.1_方法.md"
@@ -846,10 +846,13 @@ class EngineTemplateTests(unittest.TestCase):
             src.write_text(
                 "## 2.1 方法\n\n"
                 "**（1）流动特征**\n\n"
-                "普通 **重点** 和这是__强调__部分。\n\n"
+                "普通 **重点** 和 __强调__。\n\n"
+                "> 普通 **引文**。\n\n"
+                "- 普通 ***bold italic***。\n\n"
+                "内联 `**代码**`，转义 \\*\\*字面\\*\\*。\n\n"
                 "![图 2-1 示意图](pic.png)\n\n"
                 "![表 2-1 参数]\n\n"
-                "| 名称 | 值 |\n| --- | --- |\n| **甲** | 1 |\n",
+                "| 名称 | 值 |\n| --- | --- |\n| before **bold** after | 1 |\n",
                 encoding="utf-8",
             )
             rules = default_md_to_word_rules()
@@ -859,17 +862,16 @@ class EngineTemplateTests(unittest.TestCase):
             doc = Document(out)
             paragraphs = [(p, "".join(p.text.split())) for p in doc.paragraphs]
             all_text = "\n".join(p.text for p, _ in paragraphs)
-            self.assertNotIn("**", all_text)
+            self.assertIn("**代码**", all_text)
+            self.assertIn("**字面**", all_text)
             self.assertNotIn("__", all_text)
 
-            for key in ("（1）流动特征", "普通重点和这是强调部分"):
-                matched = [p for p, compact in paragraphs if key in compact]
-                self.assertTrue(matched, f"Missing paragraph: {key}")
-                for p in matched:
-                    self.assertFalse(
-                        any(bool(r.bold) for r in p.runs),
-                        [(r.text, r.bold) for r in p.runs],
-                    )
+            bold_runs = [r for p, _ in paragraphs for r in p.runs if r.bold]
+            self.assertEqual(
+                [r.text for r in bold_runs],
+                ["（1）流动特征", "重点", "强调", "引文", "bold italic"],
+            )
+            self.assertTrue(bold_runs[-1].italic)
 
             heading = [
                 p
@@ -882,14 +884,13 @@ class EngineTemplateTests(unittest.TestCase):
             compact_all = "\n".join(compact for _, compact in paragraphs)
             self.assertIn("图2-1示意图", compact_all)
             self.assertIn("表2-1参数", compact_all)
-            for table in doc.tables:
-                for row in table.rows:
-                    for cell in row.cells:
-                        for p in cell.paragraphs:
-                            self.assertFalse(
-                                any(bool(r.bold) for r in p.runs),
-                                [(r.text, r.bold) for r in p.runs],
-                            )
+            table_text = next(
+                p for table in doc.tables for row in table.rows
+                for cell in row.cells for p in cell.paragraphs
+                if "before" in p.text
+            )
+            self.assertEqual(table_text.text, "before bold after")
+            self.assertEqual([r.text for r in table_text.runs if r.bold], ["bold"])
 
     def test_strikeout_and_task_lists_are_not_rendered(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

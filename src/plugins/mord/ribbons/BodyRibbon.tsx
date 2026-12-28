@@ -3,14 +3,16 @@ import { NumberStepper, WordFontSizePicker } from "../../../components/NumberSte
 import { RgbColorPicker } from "../../../components/RgbColorPicker";
 import { RibbonGroup, SpacingField } from "../../../components/RibbonControls";
 import { SelectMenu } from "../../../components/SelectMenu";
+import { useI18n } from "../../../i18n";
 import type { RibbonTabContext } from "../../../types";
 
 export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPreset, resizeGroupWidth }: RibbonTabContext) {
+  const { t } = useI18n();
   return (
     <>
       <RibbonGroup
         groupKey="md_font_family"
-        label="字体"
+        label={t("mord.ribbon.font")}
         minWidth={196}
         maxWidth={340}
         grow
@@ -19,8 +21,8 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
       >
         <div className="flex w-full items-center gap-2">
           {([
-            ["cn_font", "中文"],
-            ["en_font", "西文"],
+            ["cn_font", t("mord.ribbon.cn")],
+            ["en_font", t("mord.ribbon.en")],
           ] as const).map(([field, label]) => (
             <div key={field} className="flex flex-1 min-w-0 flex-col gap-1">
               <span className="text-[11px] leading-none text-zinc-400">{label}</span>
@@ -38,7 +40,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
                     fonts: { ...activeMdPreset.fonts, [field]: next },
                   })
                 }
-                ariaLabel={`${label}字体`}
+                ariaLabel={t("mord.ribbon.fontAria", { lang: label })}
                 className="h-8 w-full min-w-0 rounded-md border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
               />
             </div>
@@ -48,14 +50,14 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
 
       <RibbonGroup
         groupKey="md_font_size"
-        label="正文字号"
+        label={t("mord.ribbon.bodyFontSize")}
         minWidth={172}
         maxWidth={220}
         customWidth={groupWidths["md_font_size"]}
         onResizeWidth={resizeGroupWidth}
       >
         <div className="flex w-full flex-col gap-1">
-          <span className="text-[11px] leading-none text-zinc-400">字号</span>
+          <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.fontSize")}</span>
           <WordFontSizePicker
             value={activeMdPreset.body.font_size_pt}
             onChange={(pt) =>
@@ -70,7 +72,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
 
       <RibbonGroup
         groupKey="md_spacing"
-        label="行距与缩进"
+        label={t("mord.ribbon.spacingIndent")}
         minWidth={276}
         maxWidth={420}
         grow
@@ -79,7 +81,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
       >
         <div className="flex w-full items-center gap-1.5">
           <div className="flex flex-1 min-w-[54px] flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">行距</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.lineSpacing")}</span>
             <NumberStepper
               value={activeMdPreset.body.line_spacing}
               min={1.0}
@@ -95,7 +97,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
             />
           </div>
           <SpacingField
-            label="段前"
+            label={t("mord.ribbon.spaceBefore")}
             ptValue={activeMdPreset.body.space_before_pt ?? 0}
             unit={activeMdPreset.body.space_before_unit || "lines"}
             linesValue={activeMdPreset.body.space_before_lines ?? 0}
@@ -120,7 +122,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
             }
           />
           <SpacingField
-            label="段后"
+            label={t("mord.ribbon.spaceAfter")}
             ptValue={activeMdPreset.body.space_after_pt}
             unit={activeMdPreset.body.space_after_unit || "lines"}
             linesValue={activeMdPreset.body.space_after_lines ?? 0}
@@ -145,7 +147,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
             }
           />
           <div className="flex flex-1 min-w-[52px] flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">缩进</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.indent")}</span>
             <NumberStepper
               value={activeMdPreset.body.first_line_indent_chars}
               min={0}
@@ -165,16 +167,16 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
 
       <RibbonGroup
         groupKey="md_align"
-        label="颜色与对齐"
+        label={t("mord.ribbon.colorAlign")}
         minWidth={168}
         customWidth={groupWidths["md_align"]}
         onResizeWidth={resizeGroupWidth}
       >
         <div className="flex w-full items-center gap-2">
           <div className="flex flex-col items-center gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">字色</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.textColor")}</span>
             <RgbColorPicker
-              title="正文字色"
+              title={t("mord.ribbon.bodyColorTitle")}
               value={activeMdPreset.body.color}
               onChange={(hex) =>
                 onUpdateMdPreset({
@@ -185,13 +187,13 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
             />
           </div>
           <div className="flex flex-1 flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">对齐</span>
-            <div role="group" aria-label="正文对齐" className="flex w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center">
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.align")}</span>
+            <div role="group" aria-label={t("mord.ribbon.bodyAlignAria")} className="flex w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center">
               {([
-                ["left", "左对齐", AlignLeft],
-                ["center", "居中对齐", AlignCenter],
-                ["right", "右对齐", AlignRight],
-                ["justify", "两端对齐", AlignJustify],
+                ["left", t("mord.ribbon.alignLeft"), AlignLeft],
+                ["center", t("mord.ribbon.alignCenter"), AlignCenter],
+                ["right", t("mord.ribbon.alignRight"), AlignRight],
+                ["justify", t("mord.ribbon.alignJustify"), AlignJustify],
               ] as const).map(([val, title, Icon]) => {
                 const pressed = activeMdPreset.body.align === val;
                 return (

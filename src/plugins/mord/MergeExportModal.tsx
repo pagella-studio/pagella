@@ -43,6 +43,7 @@ import {
   X,
 } from "lucide-react";
 import { SelectMenu } from "../../components/SelectMenu";
+import { useI18n } from "../../i18n";
 import type { EditorTab, MergeExportItem, MergeExportOptions, WorkspaceNode } from "../../types";
 import { folderKey } from "../../utils/workspaceSelection";
 
@@ -119,6 +120,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
     onInsertChapter,
     onUpdateChapter,
   }) => {
+    const { t } = useI18n();
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
       id: item.id,
       transition: {
@@ -176,8 +178,8 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                   value={String(item.level)}
                   options={[1, 2, 3, 4, 5, 6].map((level) => ({ value: String(level), label: `H${level}` }))}
                   onChange={(next) => onUpdateChapter(item.id, { level: Number(next) })}
-                  title="大纲等级"
-                  ariaLabel="大纲等级"
+                  title={t("mord.merge.outlineLevel")}
+                  ariaLabel={t("mord.merge.outlineLevel")}
                   className="app-select-compact h-5.5 min-w-[42px] rounded border border-zinc-300/80 dark:border-[#44464b] bg-white dark:bg-[#222224] px-1.5 font-mono text-[10px] leading-none text-zinc-600 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-[#5a5c62] focus-visible:border-zinc-500 focus-visible:ring-2 focus-visible:ring-zinc-400/25 focus:outline-none"
                 />
               </div>
@@ -185,11 +187,11 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                 ref={titleInputRef}
                 value={item.title}
                 maxLength={120}
-                aria-label="分章标题"
-                title="编辑标题"
+                aria-label={t("mord.merge.chapterTitleAria")}
+                title={t("mord.merge.editTitle")}
                 onChange={(e) => onUpdateChapter(item.id, { title: e.target.value })}
                 onBlur={() => {
-                  if (!item.title.trim()) onUpdateChapter(item.id, { title: "第一章" });
+                  if (!item.title.trim()) onUpdateChapter(item.id, { title: t("mord.merge.defaultChapter") });
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
                 onKeyDown={(e) => {
@@ -205,7 +207,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
             >
               <button
                 type="button"
-                title="上移"
+                title={t("mord.merge.moveUp")}
                 disabled={index === 0}
                 onClick={() => onMove(index, -1)}
                 className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 hover:text-zinc-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
@@ -214,7 +216,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
               </button>
               <button
                 type="button"
-                title="下移"
+                title={t("mord.merge.moveDown")}
                 disabled={index === total - 1}
                 onClick={() => onMove(index, 1)}
                 className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 hover:text-zinc-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
@@ -223,7 +225,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
               </button>
               <button
                 type="button"
-                title="移出"
+                title={t("mord.merge.remove")}
                 onClick={() => onRemove(item.id)}
                 className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 hover:text-rose-500 cursor-pointer"
               >
@@ -248,7 +250,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
             >
               <button
                 type="button"
-                title="上方插入分章"
+                title={t("mord.merge.insertChapterAbove")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onInsertChapter(item.id);
@@ -256,12 +258,12 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                 className="h-5.5 px-1.5 rounded border border-dashed border-zinc-300 dark:border-[#4a4b50] text-[10.5px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:border-zinc-500 dark:hover:border-[#6a6c73] hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] inline-flex items-center gap-0.5 cursor-pointer shrink-0 transition-colors"
               >
                 <Plus className="w-2.5 h-2.5" />
-                <span>插入分章</span>
+                <span>{t("mord.merge.insertChapter")}</span>
               </button>
               <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                 <button
                   type="button"
-                  title="上移"
+                  title={t("mord.merge.moveUp")}
                   disabled={index === 0}
                   onClick={() => onMove(index, -1)}
                   className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
@@ -270,7 +272,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                 </button>
                 <button
                   type="button"
-                  title="下移"
+                  title={t("mord.merge.moveDown")}
                   disabled={index === total - 1}
                   onClick={() => onMove(index, 1)}
                   className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
@@ -279,7 +281,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                 </button>
                 <button
                   type="button"
-                  title="移出"
+                  title={t("mord.merge.remove")}
                   onClick={() => onRemove(item.id)}
                   className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-rose-500 cursor-pointer"
                 >
@@ -303,6 +305,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
   onClose,
   onConfirmMerge,
 }) => {
+  const { t, locale } = useI18n();
   const { combinedTrees, allFilePaths, nameByPath } = useMemo(() => {
     const paths: string[] = [];
     const seen = new Set<string>();
@@ -342,13 +345,13 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
     if (extraTabs.length > 0) {
       trees.push({
         path: "__opened_tabs__",
-        name: "已打开文档",
+        name: t("mord.merge.openedDocs"),
         is_dir: true,
         children: extraTabs,
       });
     }
     return { combinedTrees: trees, allFilePaths: paths, nameByPath: names };
-  }, [workspaceTrees, tabs]);
+  }, [workspaceTrees, tabs, locale, t]);
 
   const [exportItems, setExportItems] = useState<MergeExportItem[]>([]);
   const [pendingFocusChapterId, setPendingFocusChapterId] = useState<string | null>(null);
@@ -554,11 +557,11 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
       const idx = prev.findIndex((item) => item.id === beforeId);
       if (idx < 0) return prev;
       const next = [...prev];
-      next.splice(idx, 0, { id, kind: "chapter", title: "第一章", level: 1 });
+      next.splice(idx, 0, { id, kind: "chapter", title: t("mord.merge.defaultChapter"), level: 1 });
       return next;
     });
     setPendingFocusChapterId(id);
-  }, []);
+  }, [t]);
 
   const updateChapter = useCallback(
     (id: string, patch: { title?: string; level?: number }) => {
@@ -607,7 +610,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
     : -1;
   const activeDragLabel = activeDragItem
     ? activeDragItem.kind === "chapter"
-      ? activeDragItem.title.trim() || "第一章"
+      ? activeDragItem.title.trim() || t("mord.merge.defaultChapter")
       : nameByPath.get(folderKey(activeDragItem.path)) ||
         activeDragItem.path.split(/[\\/]/).pop() ||
         activeDragItem.path
@@ -729,7 +732,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="合并导出"
+            aria-label={t("mord.contrib.mergeExport")}
             initial={{ opacity: 0, scale: 0.97, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 4 }}
@@ -741,7 +744,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <Layers className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" />
                 <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-[#f9fafb] truncate">
-                  合并导出
+                  {t("mord.contrib.mergeExport")}
                 </h2>
               </div>
               <button
@@ -771,7 +774,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="筛选文档..."
+                    placeholder={t("mord.merge.filterPlaceholder")}
                     className="flex-1 min-w-0 bg-transparent text-[12px] text-zinc-800 dark:text-[#f9fafb] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none"
                   />
                   {searchQuery && (
@@ -789,14 +792,14 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                       onClick={selectAllPaths}
                       className="text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
                     >
-                      全选
+                      {t("mord.merge.selectAll")}
                     </button>
                     <button
                       type="button"
                       onClick={clearAllFiles}
                       className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
                     >
-                      清空
+                      {t("mord.merge.clear")}
                     </button>
                   </div>
                 </div>
@@ -805,8 +808,8 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                   {filteredTrees.length === 0 ? (
                     <div className="px-3 py-10 text-center text-[12px] text-zinc-400 dark:text-zinc-500">
                       {allFilePaths.length === 0
-                        ? "请先在左侧工作区添加目录或打开文档"
-                        : "无匹配文档"}
+                        ? t("mord.merge.emptyWorkspace")
+                        : t("mord.merge.noMatch")}
                     </div>
                   ) : (
                     filteredTrees.map((root) => renderTreeNode(root, 0))
@@ -817,7 +820,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
               {/* Draggable Middle Splitter */}
               <div
                 onPointerDown={handleSplitterPointerDown}
-                title="调整宽度"
+                title={t("mord.merge.resizeWidth")}
                 className="group relative z-10 w-px shrink-0 cursor-col-resize select-none bg-zinc-200/80 dark:bg-[#2a2a2d] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-zinc-400/90 dark:hover:bg-zinc-500 active:bg-zinc-600 dark:active:bg-zinc-300 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-px before:-right-px before:bg-zinc-400/50 dark:before:bg-zinc-400/35 before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:inset-y-0 after:-left-[5px] after:-right-[5px] after:z-20 after:cursor-col-resize"
               />
 
@@ -826,25 +829,25 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                 <div className="h-9 px-3 border-b border-zinc-200/70 dark:border-[#2c2c2e] flex items-center justify-between shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-[11.5px] font-medium text-zinc-600 dark:text-zinc-300">
-                      导出顺序
+                      {t("mord.merge.exportOrder")}
                       <span className="ml-1.5 font-mono text-zinc-400 dark:text-zinc-500">
                         {exportItems.length}
                       </span>
                     </span>
                     {chapterCount > 0 && (
                       <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
-                        含 {chapterCount} 个分章
+                        {t("mord.merge.chapterCount", { count: chapterCount })}
                       </span>
                     )}
                   </div>
                   {exportItems.length > 1 && (
-                    <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500">拖动排序</span>
+                    <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500">{t("mord.merge.dragToReorder")}</span>
                   )}
                 </div>
                 <div className="flex-1 overflow-y-auto p-2 select-none">
                   {exportItems.length === 0 ? (
                     <div className="px-3 py-10 text-center text-[12px] text-zinc-400 dark:text-zinc-500">
-                      在左侧勾选需要合并的文档，再使用文件卡片右侧的「插入分章」整理章节
+                      {t("mord.merge.emptyQueueHint")}
                     </div>
                   ) : (
                     <>
@@ -864,7 +867,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                             {exportItems.map((item, idx) => {
                               const label =
                                 item.kind === "chapter"
-                                  ? item.title.trim() || "第一章"
+                                  ? item.title.trim() || t("mord.merge.defaultChapter")
                                   : nameByPath.get(folderKey(item.path)) ||
                                     item.path.split(/[\\/]/).pop() ||
                                     item.path;
@@ -923,7 +926,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                       </DndContext>
                       {selectedPaths.length === 0 && (
                         <div className="px-2 pt-2 text-[11px] text-zinc-400 dark:text-zinc-500">
-                          请至少保留一个正文文件后才能导出。
+                          {t("mord.merge.needOneFile")}
                         </div>
                       )}
                     </>
@@ -957,7 +960,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                       }`}
                     />
                   </span>
-                  <span>文件间分页</span>
+                  <span>{t("mord.merge.pageBreakBetweenFiles")}</span>
                 </button>
 
 
@@ -970,7 +973,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                   onClick={onClose}
                   className="h-7.5 px-3 rounded-md border border-zinc-200 dark:border-zinc-800 text-[12px] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer transition-colors"
                 >
-                  取消
+                  {t("common.cancel")}
                 </button>
                 <button
                   type="button"
@@ -994,7 +997,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                   ) : (
                     <Download className="w-3.5 h-3.5" />
                   )}
-                  <span>导出 Word</span>
+                  <span>{t("mord.toolbar.exportWord")}</span>
                 </button>
               </div>
             </div>

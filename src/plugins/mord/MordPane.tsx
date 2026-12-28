@@ -16,6 +16,7 @@ import {
 import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { PluginDomHost } from "../../components/PluginDomHost";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
+import { useI18n } from "../../i18n";
 import type { PreviewRenderStats } from "../../types";
 import { publishPreviewStats } from "../../utils/previewStats";
 import { PaperThemeSwitch, usePaperTheme } from "../../components/PaperThemeSwitch";
@@ -38,6 +39,7 @@ interface MordPaneProps {
 }
 
 export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
+  const { t } = useI18n();
   const { active: activeDoc } = useWorkspaceDocuments();
   const {
     isDarkUi,
@@ -381,23 +383,23 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
     openContextMenu(event, [
       {
         id: "copy",
-        label: "复制所选文字",
+        label: t("mord.ctx.copySelected"),
         shortcut: "Ctrl+C",
         disabled: !text,
         onClick: () => ownerDocument.defaultView?.navigator.clipboard.writeText(text),
       },
       {
         id: "source",
-        label: "定位到 Markdown 源码",
+        label: t("mord.ctx.goToSource"),
         disabled: !activeDoc || line == null,
         onClick: () => {
           if (line != null) navigateToEditorLine(Number(line) + 1);
         },
       },
-      { id: "zoom-in", label: "放大", disabled: zoom >= MAX_ZOOM, onClick: () => zoomBy(0.1, focus) },
-      { id: "zoom-out", label: "缩小", disabled: zoom <= MIN_ZOOM, onClick: () => zoomBy(-0.1, focus) },
-      { id: "zoom-reset", label: "重置为 100%", onClick: () => zoomBy(0, focus) },
-      { id: "fit-width", label: "适应宽度", onClick: () => handleFitWidth(focus) },
+      { id: "zoom-in", label: t("mord.ctx.zoomIn"), disabled: zoom >= MAX_ZOOM, onClick: () => zoomBy(0.1, focus) },
+      { id: "zoom-out", label: t("mord.ctx.zoomOut"), disabled: zoom <= MIN_ZOOM, onClick: () => zoomBy(-0.1, focus) },
+      { id: "zoom-reset", label: t("mord.ctx.zoomReset"), onClick: () => zoomBy(0, focus) },
+      { id: "fit-width", label: t("mord.ctx.fitWidth"), onClick: () => handleFitWidth(focus) },
     ]);
   }
 
@@ -487,9 +489,9 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
 
   const statusAnnouncement =
     !isConverting && convertStatus === "done" && lastOutputPath
-      ? `已导出 Word 文档至 ${lastOutputPath}`
+      ? t("mord.toolbar.exportedTo", { path: lastOutputPath })
       : !isConverting && convertStatus === "error" && convertError
-        ? `导出失败：${convertError}`
+        ? t("mord.toolbar.exportFailed", { error: convertError })
         : "";
 
   return (
@@ -497,19 +499,19 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
       <div
         ref={toolbarRef}
         role="toolbar"
-        aria-label="mord 工具栏"
+        aria-label={t("mord.toolbar.aria")}
         {...({ focusgroup: "toolbar wrap" } as Record<string, string>)}
         className="shrink-0 h-9 px-2.5 border-b border-zinc-200/70 dark:border-[#2c2c2e] bg-[#fafafa] dark:bg-[#18181a] flex items-center gap-2"
       >
         <div className="word-preview-controls flex flex-1 min-w-0 items-center gap-2 overflow-x-auto no-scrollbar">
-          <div role="group" aria-label="预览与排版控制" className="flex items-center gap-1.5 shrink-0">
+          <div role="group" aria-label={t("mord.toolbar.previewControlsAria")} className="flex items-center gap-1.5 shrink-0">
             <PaperThemeSwitch theme={wordPaperTheme} onChange={setWordPaperTheme} />
 
             <button
               type="button"
-              aria-label="同步滚动"
+              aria-label={t("mord.toolbar.syncScroll")}
               aria-pressed={syncScroll}
-              title={syncScroll ? "同步滚动：开" : "同步滚动：关"}
+              title={syncScroll ? t("mord.toolbar.syncScrollOn") : t("mord.toolbar.syncScrollOff")}
               onClick={() => setSyncScroll((v) => !v)}
               className={`min-w-6 min-h-6 w-7 h-6.5 rounded-md border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                 syncScroll
@@ -523,15 +525,15 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
             <button
               type="button"
               data-mord-format-toggle
-              aria-label="排版"
+              aria-label={t("mord.toolbar.format")}
               aria-expanded={formatExpanded}
               aria-controls={formatPanelId}
               title={
                 ribbonLocked
-                  ? "排版（已锁定）"
+                  ? t("mord.toolbar.formatLocked")
                   : formatExpanded
-                    ? "收起排版"
-                    : "展开排版"
+                    ? t("mord.toolbar.formatCollapse")
+                    : t("mord.toolbar.formatExpand")
               }
               onClick={() => {
                 if (ribbonLocked) {
@@ -548,7 +550,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
               }`}
             >
               <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-              <span className="word-preview-action-label">排版</span>
+              <span className="word-preview-action-label">{t("mord.toolbar.format")}</span>
             </button>
           </div>
 
@@ -565,20 +567,20 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
             ))}
           </div>
 
-          <div role="group" aria-label="缩放与导出操作" className="flex items-center gap-1.5 shrink-0">
+          <div role="group" aria-label={t("mord.toolbar.zoomExportAria")} className="flex items-center gap-1.5 shrink-0">
             <div
               role="group"
-              aria-label="页面缩放"
+              aria-label={t("mord.toolbar.pageZoomAria")}
               className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 text-[11px]"
             >
               <button
                 type="button"
-                aria-label="缩小"
+                aria-label={t("mord.ctx.zoomOut")}
                 aria-disabled={zoom <= MIN_ZOOM}
                 onClick={() => {
                   if (zoom > MIN_ZOOM) zoomBy(-0.1);
                 }}
-                title="缩小"
+                title={t("mord.ctx.zoomOut")}
                 className={`w-6 h-5.5 rounded flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                   zoom <= MIN_ZOOM ? "opacity-35 cursor-default" : ""
                 }`}
@@ -588,21 +590,21 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
               <button
                 ref={zoomLabelRef}
                 type="button"
-                aria-label={`当前缩放 ${Math.round(zoom * 100)}%，点击重置为 100%`}
+                aria-label={t("mord.toolbar.zoomCurrentAria", { pct: Math.round(zoom * 100) })}
                 onClick={() => zoomBy(0)}
-                title="重置 100%"
+                title={t("mord.toolbar.zoomResetShort")}
                 className="px-1.5 h-5.5 rounded font-mono font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer min-w-[42px] text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
               >
                 {Math.round(zoom * 100)}%
               </button>
               <button
                 type="button"
-                aria-label="放大"
+                aria-label={t("mord.ctx.zoomIn")}
                 aria-disabled={zoom >= MAX_ZOOM}
                 onClick={() => {
                   if (zoom < MAX_ZOOM) zoomBy(0.1);
                 }}
-                title="放大"
+                title={t("mord.ctx.zoomIn")}
                 className={`w-6 h-5.5 rounded flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                   zoom >= MAX_ZOOM ? "opacity-35 cursor-default" : ""
                 }`}
@@ -612,10 +614,10 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
               <div className="w-px h-3.5 bg-zinc-200 dark:bg-zinc-700 mx-0.5" />
               <button
                 type="button"
-                aria-label="自适应宽度"
+                aria-label={t("mord.toolbar.autoFitWidth")}
                 aria-pressed={autoFitZoom}
                 onClick={() => handleFitWidth()}
-                title={autoFitZoom ? "自适应宽度：开" : "适应宽度"}
+                title={autoFitZoom ? t("mord.toolbar.autoFitOn") : t("mord.ctx.fitWidth")}
                 className={`w-6 h-5.5 rounded flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                   autoFitZoom
                     ? "bg-zinc-200 dark:bg-[#353638] text-zinc-900 dark:text-[#f9fafb]"
@@ -637,7 +639,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
             {!isConverting && convertStatus === "done" && lastOutputPath && (
               <div className="flex items-center gap-1">
                 <span
-                  title={`已导出至 ${lastOutputPath} (${(lastDurationMs / 1000).toFixed(2)}s)`}
+                  title={t("mord.toolbar.exportedTitle", { path: lastOutputPath, sec: (lastDurationMs / 1000).toFixed(2) })}
                   className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400"
                 >
                   <CheckCircle2 aria-hidden="true" className="w-3.5 h-3.5" />
@@ -645,18 +647,18 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
                 </span>
                 <button
                   type="button"
-                  aria-label="打开输出文件"
+                  aria-label={t("mord.toolbar.openOutputAria")}
                   onClick={() => handleOpenSystem(lastOutputPath, false)}
-                  title="打开文件"
+                  title={t("mord.toolbar.openFile")}
                   className="min-w-6 min-h-6 w-6.5 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
                 >
                   <ExternalLink aria-hidden="true" className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
-                  aria-label="在资源管理器中打开"
+                  aria-label={t("mord.toolbar.revealOutputAria")}
                   onClick={() => handleOpenSystem(lastOutputPath, true)}
-                  title="定位文件"
+                  title={t("mord.toolbar.locateFile")}
                   className="min-w-6 min-h-6 w-6.5 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70"
                 >
                   <FolderOpen aria-hidden="true" className="w-3.5 h-3.5" />
@@ -700,7 +702,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
                   key={exp.id}
                   type="button"
                   aria-disabled={disabled}
-                  title={`导出 .${exp.extension}`}
+                  title={t("mord.toolbar.exportExt", { ext: exp.extension })}
                   onClick={() => {
                     if (disabled || !activeDoc) return;
                     void exp.run({
@@ -726,8 +728,8 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
                 if (!isConverting && activeDoc) void onRunConvert();
               }}
               aria-disabled={isConverting || !activeDoc}
-              title="导出 Word"
-              aria-label="导出 Word"
+              title={t("mord.toolbar.exportWord")}
+              aria-label={t("mord.toolbar.exportWord")}
               className={`min-h-6 h-6.5 px-2.5 rounded-md text-[12px] font-semibold bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] hover:bg-zinc-800 dark:hover:bg-white inline-flex items-center gap-1 shadow-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                 isConverting || !activeDoc ? "opacity-40 cursor-not-allowed" : ""
               }`}
@@ -737,7 +739,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
               ) : (
                 <Download aria-hidden="true" className="w-3.5 h-3.5" />
               )}
-              <span className="word-preview-action-label">导出 Word</span>
+              <span className="word-preview-action-label">{t("mord.toolbar.exportWord")}</span>
             </button>
           </div>
         </div>
@@ -776,13 +778,13 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
         onDoubleClick={(e) => e.currentTarget.ownerDocument.defaultView?.setTimeout(handlePreviewSelectionSync, 0)}
         className="flex-1 min-h-0 overflow-auto [overflow-anchor:none] p-5"
       >
-        <ErrorBoundary fallbackTitle="预览刷新异常">
+        <ErrorBoundary fallbackTitle={t("mord.preview.errorBoundary")}>
           <WordLivePreview
             rules={previewRules}
             sourceMarkdown={previewDocument ? previewSourceMarkdown : undefined}
             docPath={previewDocument?.path || ""}
             workspaceFolders={workspaceFolders}
-            fileName={previewDocument?.stem || "示例文档"}
+            fileName={previewDocument?.stem || t("mord.preview.sampleFileName")}
             referenceProvider={pluginReferenceProvider}
             zoom={zoom}
             paperTheme={wordPaperTheme}

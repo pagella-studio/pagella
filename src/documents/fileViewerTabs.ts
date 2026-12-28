@@ -4,6 +4,7 @@ import { fileExtension, markdownExtensions, type RegisteredFileViewer } from "..
 import type { WorkspaceTabContribution } from "../plugins/workspaceTabs";
 import type { WorkspaceNode } from "../types";
 import { folderContainsFile } from "../utils/workspaceSelection";
+import { useI18n } from "../i18n";
 
 interface ViewerTab {
   id: string;
@@ -17,18 +18,19 @@ export function markdownTree(nodes: WorkspaceNode[]): WorkspaceNode[] {
 }
 
 export function useFileViewerTabs(tabs: WorkspaceTabContribution[], viewers: RegisteredFileViewer[]) {
+  const { t, locale } = useI18n();
   const [files, setFiles] = useState<ViewerTab[]>([]);
   const byExtension = useMemo(() => new Map(viewers.flatMap(viewer =>
     viewer.extensions.map(ext => [ext, viewer] as const))), [viewers]);
   const filters = useMemo(() => {
-    const markdown = { name: "Markdown 文档", extensions: markdownExtensions };
+    const markdown = { name: t("app.filter.markdown"), extensions: markdownExtensions };
     if (!viewers.length) return [markdown];
     return [
-      { name: "支持的文档", extensions: [...markdownExtensions, ...byExtension.keys()] },
+      { name: t("app.filter.supported"), extensions: [...markdownExtensions, ...byExtension.keys()] },
       markdown,
       ...viewers.map(({ label, extensions }) => ({ name: label, extensions })),
     ];
-  }, [viewers, byExtension]);
+  }, [viewers, byExtension, t, locale]);
 
   // Use stable IDs across renames and resolve duplicate opens before React commits a batch.
   const filesRef = useRef(files);

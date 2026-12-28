@@ -3,6 +3,7 @@ import { WordFontSizePicker } from "../../../components/NumberStepper";
 import { RgbColorPicker } from "../../../components/RgbColorPicker";
 import { MiniToggle, RibbonGroup, SpacingField } from "../../../components/RibbonControls";
 import { SelectMenu } from "../../../components/SelectMenu";
+import { useI18n } from "../../../i18n";
 import type { HeadingStyle, RibbonTabContext } from "../../../types";
 
 const HEADING_LEVELS = [1, 2, 3, 4] as const;
@@ -15,6 +16,7 @@ interface HeadingRibbonProps extends RibbonTabContext {
 export function HeadingRibbon({
   activeMdPreset, fonts, groupWidths, onUpdateMdPreset, resizeGroupWidth, selectedLevel, onSelectLevel,
 }: HeadingRibbonProps) {
+  const { t } = useI18n();
   const levels = HEADING_LEVELS.filter((level) => activeMdPreset.headings.some((item) => item.level === level));
   const currentLevel = levels.find((level) => level === selectedLevel) ?? levels[0];
   const activeHeading = activeMdPreset.headings.find(({ level }) => level === currentLevel);
@@ -32,15 +34,15 @@ export function HeadingRibbon({
     <>
       <RibbonGroup
         groupKey="md_h_num"
-        label="编号"
+        label={t("mord.ribbon.numbering")}
         minWidth={92}
         customWidth={groupWidths["md_h_num"]}
         onResizeWidth={resizeGroupWidth}
       >
         <MiniToggle
           stretch
-          label="自动编号"
-          title="自动编号"
+          label={t("mord.ribbon.autoNumber")}
+          title={t("mord.ribbon.autoNumber")}
           active={activeMdPreset.heading_auto_number}
           onClick={() =>
             onUpdateMdPreset({
@@ -53,12 +55,12 @@ export function HeadingRibbon({
 
       <RibbonGroup
         groupKey="md_h_lvl"
-        label="标题层级"
+        label={t("mord.ribbon.headingLevel")}
         minWidth={168}
         customWidth={groupWidths["md_h_lvl"]}
         onResizeWidth={resizeGroupWidth}
       >
-        <div role="group" aria-label="标题层级" className="flex w-full items-center gap-1">
+        <div role="group" aria-label={t("mord.ribbon.headingLevel")} className="flex w-full items-center gap-1">
           {levels.map((lvl) => (
             <button
               key={lvl}
@@ -80,7 +82,7 @@ export function HeadingRibbon({
       {activeHeading && (
         <RibbonGroup
           groupKey="md_h_fonts"
-          label="标题字体"
+          label={t("mord.ribbon.headingFonts")}
           minWidth={184}
           maxWidth={320}
           grow
@@ -88,16 +90,16 @@ export function HeadingRibbon({
           onResizeWidth={resizeGroupWidth}
         >
           <div className="flex w-full items-center gap-1.5">
-            {([["cn_font", "中文"], ["en_font", "西文"]] as const).map(([field, label]) => {
+            {([["cn_font", t("mord.ribbon.cn")], ["en_font", t("mord.ribbon.en")]] as const).map(([field, label]) => {
               const current = activeHeading[field] || "";
               return (
                 <label key={field} className="flex flex-1 min-w-0 flex-col gap-1">
                   <span className="text-[11px] leading-none text-zinc-400">{label}</span>
                   <SelectMenu
-                    ariaLabel={`标题${label}字体`}
+                    ariaLabel={t("mord.ribbon.headingFontAria", { lang: label })}
                     value={current}
                     options={[
-                      { value: "", label: "跟随正文" },
+                      { value: "", label: t("mord.ribbon.followBody") },
                       ...(current && !fonts.includes(current) ? [{ value: current, label: current }] : []),
                       ...fonts.map((font) => ({ value: font, label: font })),
                     ]}
@@ -114,7 +116,7 @@ export function HeadingRibbon({
       {activeHeading && (
         <RibbonGroup
           groupKey="md_h_style"
-          label={`标题 ${activeHeading.level}`}
+          label={t("mord.ribbon.headingN", { level: activeHeading.level })}
           minWidth={376}
           maxWidth={540}
           grow
@@ -123,7 +125,7 @@ export function HeadingRibbon({
         >
           <div className="flex w-full items-center gap-1.5">
             <div className="flex flex-1 min-w-[84px] flex-col gap-1">
-              <span className="text-[11px] leading-none text-zinc-400">字号</span>
+              <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.fontSize")}</span>
               <WordFontSizePicker
                 value={activeHeading.size_pt}
                 showStepButtons={false}
@@ -131,7 +133,7 @@ export function HeadingRibbon({
               />
             </div>
             <SpacingField
-              label="段前"
+              label={t("mord.ribbon.spaceBefore")}
               ptValue={activeHeading.space_before_pt}
               unit={activeHeading.space_before_unit || "lines"}
               linesValue={activeHeading.space_before_lines ?? 0.5}
@@ -147,7 +149,7 @@ export function HeadingRibbon({
               }
             />
             <SpacingField
-              label="段后"
+              label={t("mord.ribbon.spaceAfter")}
               ptValue={activeHeading.space_after_pt}
               unit={activeHeading.space_after_unit || "lines"}
               linesValue={activeHeading.space_after_lines ?? 0.5}
@@ -163,9 +165,9 @@ export function HeadingRibbon({
               }
             />
             <div className="flex flex-col items-center gap-1 shrink-0">
-              <span className="text-[11px] leading-none text-zinc-400">颜色</span>
+              <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.color")}</span>
               <RgbColorPicker
-                title="标题颜色"
+                title={t("mord.ribbon.headingColorTitle")}
                 value={activeHeading.color}
                 onChange={(hex) =>
                   updateHeading(activeHeading.level, { color: hex })
@@ -175,9 +177,9 @@ export function HeadingRibbon({
             <div className="flex items-center gap-1 pt-3.5 shrink-0">
               <button
                 type="button"
-                aria-label="加粗"
+                aria-label={t("mord.ribbon.bold")}
                 aria-pressed={activeHeading.bold}
-                title="加粗"
+                title={t("mord.ribbon.bold")}
                 onClick={() =>
                   updateHeading(activeHeading.level, { bold: !activeHeading.bold })
                 }
@@ -190,8 +192,8 @@ export function HeadingRibbon({
                 <Bold aria-hidden="true" className="w-4 h-4" />
               </button>
               <MiniToggle
-                label="分页"
-                title="段前自动分页"
+                label={t("mord.ribbon.pageBreak")}
+                title={t("mord.ribbon.pageBreakBefore")}
                 active={activeHeading.page_break_before}
                 onClick={() =>
                   updateHeading(activeHeading.level, {

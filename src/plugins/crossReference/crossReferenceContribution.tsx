@@ -5,6 +5,7 @@ import { BookMarked, ArrowUpRight, X } from "lucide-react";
 import { EditorView } from "@codemirror/view";
 import { editorDocumentPath } from "../../documents/editorDocumentPath";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
+import { t, useI18n } from "../../i18n";
 import type { ReferencePickerMode, ReferenceTarget, ReferenceTargetKind } from "../../utils/crossReferences";
 import { figureGroupKey, recognition as createRecognition } from "../../utils/recognition";
 import { collectWorkspaceMarkdownFiles } from "../../utils/workspaceSearch";
@@ -21,7 +22,8 @@ import { createWorkspaceReferenceIndex, useWorkspaceReferenceTargets } from "./u
 const TOOL_ID = "insert";
 
 function ReferenceButton({ expanded, shortcut, toggle }: EditorToolContext) {
-  const label = expanded ? "关闭交叉引用选择" : "插入交叉引用";
+  const { t: tr } = useI18n();
+  const label = expanded ? tr("editor.crossRef.closePicker") : tr("editor.crossRef.insert");
   const hint = expanded ? "Esc" : shortcut;
   return (
     <button
@@ -118,7 +120,7 @@ function findMarkdownLinkAt(lineText: string, lineFrom: number, pos: number): Ma
     if (col >= index && col <= index + match[0].length) {
       const href = match[2];
       if (/^#/.test(href) || /\.(?:md|markdown)(?:[#?].*)?$/i.test(href)) {
-        return { from: start, to: end, href, title: `Ctrl+点击跳转：${href}` };
+        return { from: start, to: end, href, title: t("editor.crossRef.ctrlClickJumpHref", { href }) };
       }
     }
   }
@@ -141,13 +143,14 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
   notify: (message: string) => void;
   readFile: (path: string) => Promise<string>;
 }) {
+  const { t: tr, locale } = useI18n();
   const { tabs } = useWorkspaceDocuments();
   const { document: doc, editorViews, settings, viewRef } = context;
   const { recognition } = settings;
   const source = useDeferredValue(doc.content);
   const localTargets = useMemo(
     () => provider.extractTargets(source, recognition, doc.path || doc.name),
-    [doc.name, doc.path, provider, recognition, source],
+    [doc.name, doc.path, locale, provider, recognition, source],
   );
   const workspace = useWorkspaceReferenceTargets(
     context.workspaceTrees, tabs, doc.path, provider, index, recognition,
@@ -258,7 +261,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
 
       const usages: ReferenceUsage[] = [];
       const currentKey = curDoc.path.replaceAll("\\", "/").toLowerCase();
-      usages.push(...scanText(sourceView.state.doc.toString(), curDoc.path, curDoc.name || "当前文档", true));
+      usages.push(...scanText(sourceView.state.doc.toString(), curDoc.path, curDoc.name || t("editor.crossRef.currentDoc"), true));
       const scanned = new Set<string>([currentKey]);
 
       for (const tab of curTabs) {
@@ -347,7 +350,10 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
                 from: line.from + token.from,
                 to: line.from + token.to,
                 title: target.title,
-                subtitle: `${inCurrent ? "当前文档" : target.label}:${target.line} · Ctrl + 点击跳转`,
+                subtitle: t("editor.crossRef.ctrlClickSub", {
+                  source: inCurrent ? t("editor.crossRef.currentDoc") : target.label,
+                  line: target.line,
+                }),
               };
             }
           }
@@ -357,8 +363,10 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
         if (mdLink) {
           return {
             ...mdLink,
-            title: mdLink.href.startsWith("#") ? `标题锚点 ${mdLink.href}` : `文档链接 ${mdLink.href}`,
-            subtitle: "Ctrl + 点击跳转",
+            title: mdLink.href.startsWith("#")
+              ? t("editor.crossRef.headingAnchor", { href: mdLink.href })
+              : t("editor.crossRef.docLink", { href: mdLink.href }),
+            subtitle: t("editor.crossRef.ctrlClickJump"),
           };
         }
         // 3. Target definition line (backward jump)
@@ -369,7 +377,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
             from: line.from + leading,
             to: line.to,
             title: `${def.kindLabel} ${def.number}${def.title ? ` · ${def.title}` : ""}`,
-            subtitle: "Ctrl + 点击查看引用此处的位置",
+            subtitle: t("editor.crossRef.ctrlClickUsages"),
           };
         }
         return null;
@@ -385,7 +393,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
           if (token.key && col >= token.from && col <= token.to) {
             const target = resolveTargetForKey(token.key);
             if (!target) {
-              curNotify(`未找到引用目标：${token.raw}`);
+              curNotify(t("editor.crossRef.targetNotFound", { raw: token.raw }));
               return true;
             }
             if (sameDocPath(target.path, curDoc.path)) {
@@ -409,7 +417,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
           if (!rawPath && rawAnchor) {
             const headingLine = findHeadingLine(view.state.doc.toString(), decodeURIComponent(rawAnchor));
             if (headingLine) jumpToLine(view, headingLine);
-            else curNotify(`未找到标题锚点：#${decodeURIComponent(rawAnchor)}`);
+            else curNotify(t("editor.crossRef.anchorNotFound", { anchor: decodeURIComponent(rawAnchor) }));
             return true;
           }
           const targetPath = resolveRelativeDocPath(curDoc.path, mdLink.href);
@@ -418,7 +426,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
             if (sameDocPath(targetPath, curDoc.path)) {
               const headingLine = anchor ? findHeadingLine(view.state.doc.toString(), anchor) : 1;
               if (headingLine) jumpToLine(view, headingLine);
-              else curNotify(`未找到标题锚点：#${anchor}`);
+              else curNotify(t("editor.crossRef.anchorNotFound", { anchor }));
             } else {
               curContext.openLocation(targetPath, (nextView) => {
                 const targetLineNo = anchor ? findHeadingLine(nextView.state.doc.toString(), anchor) : 1;
@@ -437,7 +445,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
         if (def) {
           void collectUsages(def, view).then((usages) => {
             if (!usages.length) {
-              jumpDepsRef.current.notify(`暂无引用「${def.kindLabel} ${def.number}」的位置`);
+              jumpDepsRef.current.notify(t("editor.crossRef.noUsages", { kind: def.kindLabel, number: def.number }));
               return;
             }
             if (usages.length === 1) {
@@ -447,7 +455,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
             setUsagesMenu({
               x: clientX,
               y: clientY,
-              title: `引用「${def.kindLabel} ${def.number}」的位置（${usages.length} 处）`,
+              title: t("editor.crossRef.usagesTitle", { kind: def.kindLabel, number: def.number, count: usages.length }),
               sourceView: view,
               usages,
             });
@@ -489,7 +497,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
             <button
               type="button"
               onClick={() => setUsagesMenu(null)}
-              aria-label="关闭"
+              aria-label={tr("common.close")}
               className="w-5 h-5 rounded flex items-center justify-center text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
             >
               <X className="w-3.5 h-3.5" />
@@ -609,21 +617,21 @@ export function activateCrossReference(api: CorePluginApi) {
 
   function open(mode: ReferencePickerMode) {
     if (api.getActiveDoc()) api.requestEditorTool(TOOL_ID, true, mode);
-    else api.notify("请先打开或新建 Markdown 文档");
+    else api.notify(t("editor.crossRef.openDocFirst"));
   }
 
   api.registerCommand({
     id: TOOL_ID,
-    label: "插入交叉引用",
-    category: "Markdown 编辑",
+    get label() { return t("editor.crossRef.insert"); },
+    get category() { return t("editor.category"); },
     shortcut: "Ctrl+R",
     showInEditorMenu: true,
     run: () => open("caption"),
   });
   api.registerCommand({
     id: "insert-bibliography",
-    label: "插入参考文献引用",
-    category: "Markdown 编辑",
+    get label() { return t("editor.crossRef.insertBib"); },
+    get category() { return t("editor.category"); },
     shortcut: "Ctrl+Shift+R",
     fallbackShortcut: { when: "Alt+R", shortcut: "Alt+Shift+R" },
     showInEditorMenu: true,

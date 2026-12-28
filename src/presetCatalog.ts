@@ -1,5 +1,6 @@
 import { createContext, useContext, type Dispatch, type SetStateAction } from "react";
 import type { MdToWordRules } from "./types";
+import { t } from "./i18n";
 
 export interface PresetCatalog {
   presets: MdToWordRules[];
@@ -16,6 +17,6 @@ export const PresetCatalogContext = createContext<PresetCatalogService | null>(n
 
 export function usePresetCatalog() {
   const service = useContext(PresetCatalogContext);
-  if (!service) throw new Error("缺少排版预设服务");
+  if (!service) throw new Error(t("pluginMgr.missingPresetServices"));
   return service;
 }

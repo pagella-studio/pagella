@@ -8,6 +8,7 @@ import type { WorkspaceTabViews } from "../workspaceTabs";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?worker&url";
 import { workspaceSeparatorClass } from "../../components/WorkspaceSplit";
 import { PaperThemeSwitch, usePaperTheme } from "../../components/PaperThemeSwitch";
+import { formatBackendError, t, useI18n } from "../../i18n";
 import { usePreviewServices } from "../previewContext";
 import type { PluginFileViewerToolbarItem } from "../../types";
 import "./reader.css";
@@ -22,6 +23,7 @@ type Book = { pdf: PDFDocumentProxy; width: number; height: number };
 type ReaderProps = Pick<WorkspaceTabViews, "openContextMenu"> & { visible: boolean };
 
 export default function PdfReader({ path, visible, openContextMenu }: ReaderProps & { path: string }) {
+  const { t: tr } = useI18n();
   const [book, setBook] = useState<Book>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -43,8 +45,8 @@ export default function PdfReader({ path, visible, openContextMenu }: ReaderProp
     setError("");
     setBook(undefined);
     load().catch(err => {
-      if (!disposed) setError(err?.name === "PasswordException" ? "暂不支持需要密码的 PDF"
-        : err?.name === "InvalidPDFException" ? "文件损坏或不是有效的 PDF" : String(err));
+      if (!disposed) setError(err?.name === "PasswordException" ? t("pdf.passwordUnsupported")
+        : err?.name === "InvalidPDFException" ? t("pdf.invalidPdf") : formatBackendError(err));
     });
     return () => {
       disposed = true;
@@ -54,12 +56,13 @@ export default function PdfReader({ path, visible, openContextMenu }: ReaderProp
 
   if (book) return <Pages book={book} path={path} visible={visible} openContextMenu={openContextMenu} />;
   return <div className="m-auto p-5 text-center text-sm text-zinc-600 dark:text-zinc-300">
-    {error ? <><p>无法打开 PDF</p><p className="my-2 break-all">{error}</p>
-      <button className="cursor-pointer underline" onClick={() => setAttempt(n => n + 1)}>重试</button></> : "正在读取 PDF…"}
+    {error ? <><p>{tr("pdf.cannotOpen")}</p><p className="my-2 break-all">{error}</p>
+      <button className="cursor-pointer underline" onClick={() => setAttempt(n => n + 1)}>{tr("pdf.retry")}</button></> : tr("pdf.reading")}
   </div>;
 }
 
 function Sheet({ pdf, number, width: displayWidth }: { pdf: PDFDocumentProxy; number: number; width: number }) {
+  const { t: tr } = useI18n();
   const ref = useRef<HTMLCanvasElement>(null);
   // Scale the existing canvas during a gesture, then rasterize at the final size.
   const [width, setWidth] = useState(displayWidth);
@@ -95,8 +98,8 @@ function Sheet({ pdf, number, width: displayWidth }: { pdf: PDFDocumentProxy; nu
       canvas.width = canvas.height = 0;
     };
   }, [pdf, number, width]);
-  return <>{failed && <span className="absolute inset-0 grid place-items-center text-red-600">第 {number} 页渲染失败</span>}
-    <canvas ref={ref} aria-label={`第 ${number} 页`} className="block size-full" /></>;
+  return <>{failed && <span className="absolute inset-0 grid place-items-center text-red-600">{tr("pdf.pageRenderFailed", { page: number })}</span>}
+    <canvas ref={ref} aria-label={tr("pdf.pageAria", { page: number })} className="block size-full" /></>;
 }
 
 function usePageVisibility(visible: boolean, count: number) {
@@ -128,6 +131,7 @@ function ThumbnailPanel({ book, current, jump, visible, width, setWidth }: {
   book: Book; current: number; jump: (page: number) => void; visible: boolean;
   width: number; setWidth: (width: number) => void;
 }) {
+  const { t: tr } = useI18n();
   const reducedMotion = useReducedMotion();
   const drag = useRef<{ x: number; width: number } | null>(null);
   const { scroll, grid, near } = usePageVisibility(visible, book.pdf.numPages);
@@ -149,7 +153,7 @@ function ThumbnailPanel({ book, current, jump, visible, width, setWidth }: {
   }, [current, visible, grid, scroll]);
 
   const panelWidth = `min(${width}px, 45cqw)`;
-  return <motion.aside aria-label="PDF 大纲"
+  return <motion.aside aria-label={tr("pdf.outlineAria")}
     initial={{ "--outline-open": 0, opacity: 0 }}
     animate={{ "--outline-open": 1, opacity: 1 }}
     exit={{ "--outline-open": 0, opacity: 0 }}
@@ -160,7 +164,7 @@ function ThumbnailPanel({ book, current, jump, visible, width, setWidth }: {
       <div ref={grid} style={{ width: `calc(${panelWidth} - 1px)` }} className="relative flex flex-col gap-4 px-5 py-4">
         {Array.from({ length: book.pdf.numPages }, (_, i) => {
           const number = i + 1;
-          return <button key={number} data-number={number} aria-label={`查看第 ${number} 页`}
+          return <button key={number} data-number={number} aria-label={tr("pdf.viewPageAria", { page: number })}
             aria-current={current === number ? "page" : undefined} onClick={() => jump(number)}
             className="group flex cursor-pointer flex-col items-center gap-1.5 text-xs tabular-nums text-zinc-600 dark:text-zinc-300">
             <span className="pdf-thumbnail relative block w-full bg-white shadow-sm" style={{ aspectRatio: book.width / book.height }}>
@@ -171,7 +175,7 @@ function ThumbnailPanel({ book, current, jump, visible, width, setWidth }: {
         })}
       </div>
     </div>
-    <div role="separator" aria-label="调整大纲宽度" aria-orientation="vertical" tabIndex={0}
+    <div role="separator" aria-label={tr("pdf.resizeOutlineAria")} aria-orientation="vertical" tabIndex={0}
       aria-valuenow={width} aria-valuemin={108} aria-valuemax={360}
       className={workspaceSeparatorClass(true)}
       onKeyDown={e => {
@@ -214,7 +218,7 @@ function SelectableText({ pdf, number, width }: { pdf: PDFDocumentProxy; number:
       await layer.render();
     }
     render().catch(error => {
-      if (!disposed) console.warn(`PDF 第 ${number} 页文字层加载失败`, error);
+      if (!disposed) console.warn(`PDF page ${number} text layer load failed`, error);
     });
     return () => {
       disposed = true;
@@ -258,7 +262,7 @@ async function resolvePdfDestinationPage(
       return ref + 1;
     }
   } catch (error) {
-    console.warn("无法解析 PDF 内部链接目标", error);
+    console.warn("Unable to resolve PDF internal link destination", error);
   }
   return null;
 }
@@ -342,7 +346,7 @@ function LinkLayer({
     }
 
     load().catch((error) => {
-      if (!disposed) console.warn(`PDF 第 ${number} 页链接层加载失败`, error);
+      if (!disposed) console.warn(`PDF page ${number} link layer load failed`, error);
     });
     return () => {
       disposed = true;
@@ -393,6 +397,7 @@ function ViewerToolbarSlot({ item, path, visible }: { item: PluginFileViewerTool
 }
 
 function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: Book; path: string }) {
+  const { t: tr } = useI18n();
   const { isDarkUi, fileViewerToolbarItems } = usePreviewServices();
   const pdfToolbarItems = useMemo(
     () => fileViewerToolbarItems.filter((item) => item.extensions.includes("pdf")),
@@ -444,12 +449,12 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
     if (link.url) {
       return {
         title: link.url,
-        subtitle: `${MOD_KEY_LABEL} + 点击打开链接`,
+        subtitle: t("pdf.openLinkHint", { mod: MOD_KEY_LABEL }),
       };
     }
     return {
-      title: link.resolvedPage ? `第 ${link.resolvedPage} 页` : "文档内位置",
-      subtitle: `${MOD_KEY_LABEL} + 点击跳转`,
+      title: link.resolvedPage ? t("pdf.pageLabel", { page: link.resolvedPage }) : t("pdf.internalDest"),
+      subtitle: t("pdf.jumpHint", { mod: MOD_KEY_LABEL }),
     };
   }, []);
 
@@ -470,7 +475,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
           if (pageNum && hoveredLinkRef.current?.link.key === link.key) {
             setTooltip((prev) =>
               prev && prev.linkKey === link.key && prev.visible
-                ? { ...prev, title: `第 ${pageNum} 页` }
+                ? { ...prev, title: t("pdf.pageLabel", { page: pageNum }) }
                 : prev
             );
           }
@@ -781,16 +786,16 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
   return <section className="pdf-view flex min-h-0 min-w-0 flex-1 flex-col" data-paper={paperTheme} data-ctrl={ctrlHeld ? "true" : undefined}>
     <div className="pdf-controls flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-[#18181a] dark:text-zinc-200">
       <div className="pdf-control-group shrink-0">
-        <button title={outline ? "收起大纲" : "展开大纲"} aria-expanded={outline} aria-pressed={outline}
+        <button title={outline ? tr("pdf.collapseOutline") : tr("pdf.expandOutline")} aria-expanded={outline} aria-pressed={outline}
           onClick={() => setOutline(value => !value)}><PanelLeft /></button>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2 min-w-0">
         <span className="whitespace-nowrap px-1 tabular-nums">{current} / {count}</span>
         <div className="pdf-control-group">
-          <button title="缩小" disabled={zoom <= 0.1} onClick={() => changeZoom(-0.1)}><ZoomOut /></button>
-          <button title="重置为 100%" className="min-w-12 tabular-nums" onClick={() => changeZoom(0)}>{Math.round(zoom * 100)}%</button>
-          <button title="放大" disabled={zoom >= 5} onClick={() => changeZoom(0.1)}><ZoomIn /></button>
-          <button title="适应宽度" aria-pressed={manual === null} onClick={() => { if (manual !== null) { remember(); setManual(null); } }}><Maximize2 /></button>
+          <button title={tr("pdf.zoomOut")} disabled={zoom <= 0.1} onClick={() => changeZoom(-0.1)}><ZoomOut /></button>
+          <button title={tr("pdf.zoomReset")} className="min-w-12 tabular-nums" onClick={() => changeZoom(0)}>{Math.round(zoom * 100)}%</button>
+          <button title={tr("pdf.zoomIn")} disabled={zoom >= 5} onClick={() => changeZoom(0.1)}><ZoomIn /></button>
+          <button title={tr("pdf.fitWidth")} aria-pressed={manual === null} onClick={() => { if (manual !== null) { remember(); setManual(null); } }}><Maximize2 /></button>
         </div>
         <PaperThemeSwitch theme={paperTheme} onChange={setPaperTheme} />
       </div>
@@ -812,7 +817,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
           if (!selection || selection.isCollapsed || !event.currentTarget.contains(selection.anchorNode)) return;
           const text = selection.toString();
           openContextMenu(event, [{
-            id: "pdf-copy", label: "复制", shortcut: "Ctrl+C",
+            id: "pdf-copy", label: tr("editor.menu.copy"), shortcut: "Ctrl+C",
             onClick: () => doc.defaultView!.navigator.clipboard.writeText(text),
           }]);
         }}>

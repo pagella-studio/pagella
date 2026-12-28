@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Pin, ChevronDown, ChevronUp } from "lucide-react";
 import type { MdToWordRules, PluginRibbonTab } from "../types";
 import { PluginDomHost } from "./PluginDomHost";
+import { useI18n } from "../i18n";
 
 const RIBBON_IDLE_COLLAPSE_MS = 5000;
 
@@ -30,6 +31,7 @@ export const RuleRibbon: React.FC<RuleRibbonProps> = React.memo(
     onResizeGroupWidth,
     pluginRibbonTabs = [],
   }) => {
+    const { t } = useI18n();
     const tabs = useMemo(() => {
       const order = (tab: PluginRibbonTab) => ("renderView" in tab ? tab.order ?? 100 : 100);
       return [...pluginRibbonTabs].sort((a, b) => order(a) - order(b));
@@ -139,10 +141,10 @@ export const RuleRibbon: React.FC<RuleRibbonProps> = React.memo(
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              aria-label={collapsed ? "展开工具栏" : "收起工具栏"}
+              aria-label={collapsed ? t("ribbon.expandToolbar") : t("ribbon.collapseToolbar")}
               aria-expanded={!collapsed}
               aria-controls={panelId}
-              title={locked ? "已锁定" : collapsed ? "展开" : "收起"}
+              title={locked ? t("ribbon.locked") : collapsed ? t("ribbon.expand") : t("ribbon.collapse")}
               disabled={locked || !activeTab}
               onClick={() => setAutoCollapsed((value) => !value)}
               className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 enabled:hover:bg-zinc-200/70 dark:enabled:hover:bg-zinc-800 enabled:cursor-pointer disabled:opacity-40"
@@ -151,9 +153,9 @@ export const RuleRibbon: React.FC<RuleRibbonProps> = React.memo(
             </button>
             <button
               type="button"
-              aria-label="锁定工具栏"
+              aria-label={t("ribbon.lockToolbar")}
               aria-pressed={locked}
-              title={locked ? "取消锁定" : "锁定"}
+              title={locked ? t("ribbon.unlock") : t("ribbon.lock")}
               onClick={() => {
                 setAutoCollapsed(false);
                 onLockedChange(!locked);

@@ -1,178 +1,189 @@
 import { snippetCompletion, type Completion } from "@codemirror/autocomplete";
 import type { EditorState, Text } from "@codemirror/state";
+import type { ResolvedLocale } from "../i18n";
 
-function plain(label: string, detail: string): Completion {
-  return { label, detail, apply: label };
+interface MathCompletionSpec {
+  label: string;
+  zh: string;
+  en: string;
+  template?: string;
 }
 
-function snip(label: string, detail: string, template: string): Completion {
-  return snippetCompletion(template, { label, detail });
+const p = (label: string, zh: string, en: string): MathCompletionSpec => ({ label, zh, en });
+const s = (label: string, zh: string, en: string, template: string): MathCompletionSpec => ({ label, zh, en, template });
+
+const MATH_COMPLETION_SPECS: readonly MathCompletionSpec[] = [
+  // Structure and layout
+  s("\\frac", "分数", "Fraction", "\\frac{${}}{${}}"),
+  s("\\dfrac", "大号分数", "Display fraction", "\\dfrac{${}}{${}}"),
+  s("\\tfrac", "小号分数", "Text fraction", "\\tfrac{${}}{${}}"),
+  s("\\sqrt", "平方根", "Square root", "\\sqrt{${}}"),
+  s("\\sqrt[n]", "n 次根", "n-th root", "\\sqrt[${}]{${}}"),
+  s("\\sum", "求和", "Summation", "\\sum_{${}}^{${}} ${}"),
+  s("\\prod", "连乘", "Product", "\\prod_{${}}^{${}} ${}"),
+  s("\\int", "定积分", "Integral", "\\int_{${}}^{${}} ${}"),
+  s("\\iint", "二重积分", "Double integral", "\\iint_{${}} ${}"),
+  s("\\iiint", "三重积分", "Triple integral", "\\iiint_{${}} ${}"),
+  s("\\oint", "环路积分", "Contour integral", "\\oint_{${}} ${}"),
+  s("\\lim", "极限", "Limit", "\\lim_{${}} ${}"),
+  s("\\left(", "自适应圆括号", "Auto parentheses", "\\left(${}\\right)"),
+  s("\\left[", "自适应方括号", "Auto brackets", "\\left[${}\\right]"),
+  s("\\left\\{", "自适应花括号", "Auto braces", "\\left\\{${}\\right\\}"),
+  s("\\begin{aligned}", "多行对齐", "Aligned lines", "\\begin{aligned}\n${}\n\\end{aligned}"),
+  s("\\begin{cases}", "分段函数", "Piecewise cases", "\\begin{cases}\n${} & ${} \\\\\n${} & ${}\n\\end{cases}"),
+  s("\\begin{pmatrix}", "圆括号矩阵", "Parenthesized matrix", "\\begin{pmatrix}\n${} & ${} \\\\\n${} & ${}\n\\end{pmatrix}"),
+  s("\\begin{bmatrix}", "方括号矩阵", "Bracketed matrix", "\\begin{bmatrix}\n${} & ${} \\\\\n${} & ${}\n\\end{bmatrix}"),
+  s("\\tag", "公式编号", "Equation tag", "\\tag{${}}"),
+
+  // Accents and delimiters
+  s("\\hat", "尖帽", "Hat", "\\hat{${}}"),
+  s("\\widehat", "宽尖帽", "Wide hat", "\\widehat{${}}"),
+  s("\\bar", "上横线", "Bar", "\\bar{${}}"),
+  s("\\overline", "宽上横线", "Overline", "\\overline{${}}"),
+  s("\\underline", "下划线", "Underline", "\\underline{${}}"),
+  s("\\tilde", "波浪号", "Tilde", "\\tilde{${}}"),
+  s("\\widetilde", "宽波浪号", "Wide tilde", "\\widetilde{${}}"),
+  s("\\dot", "单点导数", "Dot derivative", "\\dot{${}}"),
+  s("\\ddot", "双点导数", "Double-dot derivative", "\\ddot{${}}"),
+  s("\\vec", "向量", "Vector arrow", "\\vec{${}}"),
+  s("\\overset", "上方标注", "Overset", "\\overset{${}}{${}}"),
+  s("\\underset", "下方标注", "Underset", "\\underset{${}}{${}}"),
+
+  // Fonts and text
+  s("\\mathrm", "直立体", "Roman upright", "\\mathrm{${}}"),
+  s("\\mathbf", "粗体", "Bold upright", "\\mathbf{${}}"),
+  s("\\mathit", "斜体", "Italic", "\\mathit{${}}"),
+  s("\\mathcal", "花体", "Calligraphic", "\\mathcal{${}}"),
+  s("\\mathbb", "双线体", "Blackboard bold", "\\mathbb{${}}"),
+  s("\\mathsf", "无衬线体", "Sans-serif", "\\mathsf{${}}"),
+  s("\\mathtt", "等宽体", "Monospace", "\\mathtt{${}}"),
+  s("\\boldsymbol", "粗体符号", "Bold symbol", "\\boldsymbol{${}}"),
+  s("\\text", "正文字", "Text", "\\text{${}}"),
+  s("\\textbf", "粗体正文字", "Bold text", "\\textbf{${}}"),
+  s("\\operatorname", "自定义算子", "Custom operator", "\\operatorname{${}}"),
+
+  // Greek letters
+  p("\\alpha", "α", "α"),
+  p("\\beta", "β", "β"),
+  p("\\gamma", "γ", "γ"),
+  p("\\Gamma", "Γ", "Γ"),
+  p("\\delta", "δ", "δ"),
+  p("\\Delta", "Δ", "Δ"),
+  p("\\epsilon", "ϵ", "ϵ"),
+  p("\\varepsilon", "ε", "ε"),
+  p("\\zeta", "ζ", "ζ"),
+  p("\\eta", "η", "η"),
+  p("\\theta", "θ", "θ"),
+  p("\\vartheta", "ϑ", "ϑ"),
+  p("\\Theta", "Θ", "Θ"),
+  p("\\iota", "ι", "ι"),
+  p("\\kappa", "κ", "κ"),
+  p("\\lambda", "λ", "λ"),
+  p("\\Lambda", "Λ", "Λ"),
+  p("\\mu", "μ", "μ"),
+  p("\\nu", "ν", "ν"),
+  p("\\xi", "ξ", "ξ"),
+  p("\\Xi", "Ξ", "Ξ"),
+  p("\\pi", "π", "π"),
+  p("\\Pi", "Π", "Π"),
+  p("\\rho", "ρ", "ρ"),
+  p("\\varrho", "ϱ", "ϱ"),
+  p("\\sigma", "σ", "σ"),
+  p("\\varsigma", "ς", "ς"),
+  p("\\Sigma", "Σ", "Σ"),
+  p("\\tau", "τ", "τ"),
+  p("\\upsilon", "υ", "υ"),
+  p("\\Upsilon", "Υ", "Υ"),
+  p("\\phi", "ϕ", "ϕ"),
+  p("\\varphi", "φ", "φ"),
+  p("\\Phi", "Φ", "Φ"),
+  p("\\chi", "χ", "χ"),
+  p("\\psi", "ψ", "ψ"),
+  p("\\Psi", "Ψ", "Ψ"),
+  p("\\omega", "ω", "ω"),
+  p("\\Omega", "Ω", "Ω"),
+
+  // Operators, relations and common symbols
+  p("\\partial", "偏导 ∂", "Partial ∂"),
+  p("\\nabla", "梯度算子 ∇", "Nabla ∇"),
+  p("\\infty", "无穷 ∞", "Infinity ∞"),
+  p("\\times", "乘 ×", "Times ×"),
+  p("\\cdot", "点乘 ·", "Center dot ·"),
+  p("\\div", "除 ÷", "Division ÷"),
+  p("\\pm", "正负 ±", "Plus-minus ±"),
+  p("\\mp", "负正 ∓", "Minus-plus ∓"),
+  p("\\leq", "小于等于 ≤", "Less or equal ≤"),
+  p("\\geq", "大于等于 ≥", "Greater or equal ≥"),
+  p("\\neq", "不等于 ≠", "Not equal ≠"),
+  p("\\approx", "约等于 ≈", "Approx ≈"),
+  p("\\equiv", "恒等于 ≡", "Identical ≡"),
+  p("\\sim", "相似 ∼", "Similar ∼"),
+  p("\\propto", "正比于 ∝", "Proportional ∝"),
+  p("\\in", "属于 ∈", "Element of ∈"),
+  p("\\notin", "不属于 ∉", "Not in ∉"),
+  p("\\subset", "真子集 ⊂", "Subset ⊂"),
+  p("\\subseteq", "子集 ⊆", "Subset or equal ⊆"),
+  p("\\cup", "并集 ∪", "Union ∪"),
+  p("\\cap", "交集 ∩", "Intersection ∩"),
+  p("\\to", "趋于 →", "Maps to →"),
+  p("\\rightarrow", "右箭头 →", "Right arrow →"),
+  p("\\leftarrow", "左箭头 ←", "Left arrow ←"),
+  p("\\Rightarrow", "推出 ⇒", "Implies ⇒"),
+  p("\\Leftrightarrow", "等价 ⇔", "If and only if ⇔"),
+  p("\\forall", "任意 ∀", "For all ∀"),
+  p("\\exists", "存在 ∃", "Exists ∃"),
+  p("\\ldots", "省略号 …", "Lower dots …"),
+  p("\\cdots", "居中省略号 ⋯", "Center dots ⋯"),
+  p("\\dots", "省略号 …", "Ellipsis …"),
+
+  // Functions
+  p("\\sin", "正弦", "Sine"),
+  p("\\cos", "余弦", "Cosine"),
+  p("\\tan", "正切", "Tangent"),
+  p("\\cot", "余切", "Cotangent"),
+  p("\\sec", "正割", "Secant"),
+  p("\\csc", "余割", "Cosecant"),
+  p("\\arcsin", "反正弦", "Arcsine"),
+  p("\\arccos", "反余弦", "Arccosine"),
+  p("\\arctan", "反正切", "Arctangent"),
+  p("\\sinh", "双曲正弦", "Hyperbolic sine"),
+  p("\\cosh", "双曲余弦", "Hyperbolic cosine"),
+  p("\\tanh", "双曲正切", "Hyperbolic tangent"),
+  p("\\ln", "自然对数", "Natural log"),
+  p("\\log", "对数", "Logarithm"),
+  p("\\exp", "指数函数", "Exponential"),
+  p("\\max", "最大值", "Maximum"),
+  p("\\min", "最小值", "Minimum"),
+  p("\\sup", "上确界", "Supremum"),
+  p("\\inf", "下确界", "Infimum"),
+  p("\\arg", "辐角", "Argument"),
+  p("\\det", "行列式", "Determinant"),
+];
+
+function buildCompletions(locale: ResolvedLocale): readonly Completion[] {
+  return MATH_COMPLETION_SPECS.map((spec) => {
+    const detail = locale === "en" ? spec.en : spec.zh;
+    return spec.template
+      ? snippetCompletion(spec.template, { label: spec.label, detail })
+      : { label: spec.label, detail, apply: spec.label };
+  });
 }
+
+const MATH_COMPLETIONS_BY_LOCALE: Record<ResolvedLocale, readonly Completion[]> = {
+  "zh-CN": buildCompletions("zh-CN"),
+  en: buildCompletions("en"),
+};
 
 /**
  * A compact, curated LaTeX palette rather than a full package dump. Commands
  * with arguments use snippet placeholders so Tab / Shift-Tab move between
  * fields after accepting a candidate.
  */
-export const MATH_COMPLETIONS: readonly Completion[] = [
-  // Structure and layout
-  snip("\\frac", "分数", "\\frac{${}}{${}}"),
-  snip("\\dfrac", "大号分数", "\\dfrac{${}}{${}}"),
-  snip("\\tfrac", "小号分数", "\\tfrac{${}}{${}}"),
-  snip("\\sqrt", "平方根", "\\sqrt{${}}"),
-  snip("\\sqrt[n]", "n 次根", "\\sqrt[${}]{${}}"),
-  snip("\\sum", "求和", "\\sum_{${}}^{${}} ${}"),
-  snip("\\prod", "连乘", "\\prod_{${}}^{${}} ${}"),
-  snip("\\int", "定积分", "\\int_{${}}^{${}} ${}"),
-  snip("\\iint", "二重积分", "\\iint_{${}} ${}"),
-  snip("\\iiint", "三重积分", "\\iiint_{${}} ${}"),
-  snip("\\oint", "环路积分", "\\oint_{${}} ${}"),
-  snip("\\lim", "极限", "\\lim_{${}} ${}"),
-  snip("\\left(", "自适应圆括号", "\\left(${}\\right)"),
-  snip("\\left[", "自适应方括号", "\\left[${}\\right]"),
-  snip("\\left\\{", "自适应花括号", "\\left\\{${}\\right\\}"),
-  snip("\\begin{aligned}", "多行对齐", "\\begin{aligned}\n${}\n\\end{aligned}"),
-  snip(
-    "\\begin{cases}",
-    "分段函数",
-    "\\begin{cases}\n${} & ${} \\\\\n${} & ${}\n\\end{cases}"
-  ),
-  snip(
-    "\\begin{pmatrix}",
-    "圆括号矩阵",
-    "\\begin{pmatrix}\n${} & ${} \\\\\n${} & ${}\n\\end{pmatrix}"
-  ),
-  snip(
-    "\\begin{bmatrix}",
-    "方括号矩阵",
-    "\\begin{bmatrix}\n${} & ${} \\\\\n${} & ${}\n\\end{bmatrix}"
-  ),
-  snip("\\tag", "公式编号", "\\tag{${}}"),
+export const MATH_COMPLETIONS: readonly Completion[] = MATH_COMPLETIONS_BY_LOCALE["zh-CN"];
 
-  // Accents and delimiters
-  snip("\\hat", "尖帽", "\\hat{${}}"),
-  snip("\\widehat", "宽尖帽", "\\widehat{${}}"),
-  snip("\\bar", "上横线", "\\bar{${}}"),
-  snip("\\overline", "宽上横线", "\\overline{${}}"),
-  snip("\\underline", "下划线", "\\underline{${}}"),
-  snip("\\tilde", "波浪号", "\\tilde{${}}"),
-  snip("\\widetilde", "宽波浪号", "\\widetilde{${}}"),
-  snip("\\dot", "单点导数", "\\dot{${}}"),
-  snip("\\ddot", "双点导数", "\\ddot{${}}"),
-  snip("\\vec", "向量", "\\vec{${}}"),
-  snip("\\overset", "上方标注", "\\overset{${}}{${}}"),
-  snip("\\underset", "下方标注", "\\underset{${}}{${}}"),
-
-  // Fonts and text
-  snip("\\mathrm", "直立体", "\\mathrm{${}}"),
-  snip("\\mathbf", "粗体", "\\mathbf{${}}"),
-  snip("\\mathit", "斜体", "\\mathit{${}}"),
-  snip("\\mathcal", "花体", "\\mathcal{${}}"),
-  snip("\\mathbb", "双线体", "\\mathbb{${}}"),
-  snip("\\mathsf", "无衬线体", "\\mathsf{${}}"),
-  snip("\\mathtt", "等宽体", "\\mathtt{${}}"),
-  snip("\\boldsymbol", "粗体符号", "\\boldsymbol{${}}"),
-  snip("\\text", "正文字", "\\text{${}}"),
-  snip("\\textbf", "粗体正文字", "\\textbf{${}}"),
-  snip("\\operatorname", "自定义算子", "\\operatorname{${}}"),
-
-  // Greek letters
-  plain("\\alpha", "α"),
-  plain("\\beta", "β"),
-  plain("\\gamma", "γ"),
-  plain("\\Gamma", "Γ"),
-  plain("\\delta", "δ"),
-  plain("\\Delta", "Δ"),
-  plain("\\epsilon", "ϵ"),
-  plain("\\varepsilon", "ε"),
-  plain("\\zeta", "ζ"),
-  plain("\\eta", "η"),
-  plain("\\theta", "θ"),
-  plain("\\vartheta", "ϑ"),
-  plain("\\Theta", "Θ"),
-  plain("\\iota", "ι"),
-  plain("\\kappa", "κ"),
-  plain("\\lambda", "λ"),
-  plain("\\Lambda", "Λ"),
-  plain("\\mu", "μ"),
-  plain("\\nu", "ν"),
-  plain("\\xi", "ξ"),
-  plain("\\Xi", "Ξ"),
-  plain("\\pi", "π"),
-  plain("\\Pi", "Π"),
-  plain("\\rho", "ρ"),
-  plain("\\varrho", "ϱ"),
-  plain("\\sigma", "σ"),
-  plain("\\varsigma", "ς"),
-  plain("\\Sigma", "Σ"),
-  plain("\\tau", "τ"),
-  plain("\\upsilon", "υ"),
-  plain("\\Upsilon", "Υ"),
-  plain("\\phi", "ϕ"),
-  plain("\\varphi", "φ"),
-  plain("\\Phi", "Φ"),
-  plain("\\chi", "χ"),
-  plain("\\psi", "ψ"),
-  plain("\\Psi", "Ψ"),
-  plain("\\omega", "ω"),
-  plain("\\Omega", "Ω"),
-
-  // Operators, relations and common symbols
-  plain("\\partial", "偏导 ∂"),
-  plain("\\nabla", "梯度算子 ∇"),
-  plain("\\infty", "无穷 ∞"),
-  plain("\\times", "乘 ×"),
-  plain("\\cdot", "点乘 ·"),
-  plain("\\div", "除 ÷"),
-  plain("\\pm", "正负 ±"),
-  plain("\\mp", "负正 ∓"),
-  plain("\\leq", "小于等于 ≤"),
-  plain("\\geq", "大于等于 ≥"),
-  plain("\\neq", "不等于 ≠"),
-  plain("\\approx", "约等于 ≈"),
-  plain("\\equiv", "恒等于 ≡"),
-  plain("\\sim", "相似 ∼"),
-  plain("\\propto", "正比于 ∝"),
-  plain("\\in", "属于 ∈"),
-  plain("\\notin", "不属于 ∉"),
-  plain("\\subset", "真子集 ⊂"),
-  plain("\\subseteq", "子集 ⊆"),
-  plain("\\cup", "并集 ∪"),
-  plain("\\cap", "交集 ∩"),
-  plain("\\to", "趋于 →"),
-  plain("\\rightarrow", "右箭头 →"),
-  plain("\\leftarrow", "左箭头 ←"),
-  plain("\\Rightarrow", "推出 ⇒"),
-  plain("\\Leftrightarrow", "等价 ⇔"),
-  plain("\\forall", "任意 ∀"),
-  plain("\\exists", "存在 ∃"),
-  plain("\\ldots", "省略号 …"),
-  plain("\\cdots", "居中省略号 ⋯"),
-  plain("\\dots", "省略号 …"),
-
-  // Functions
-  plain("\\sin", "正弦"),
-  plain("\\cos", "余弦"),
-  plain("\\tan", "正切"),
-  plain("\\cot", "余切"),
-  plain("\\sec", "正割"),
-  plain("\\csc", "余割"),
-  plain("\\arcsin", "反正弦"),
-  plain("\\arccos", "反余弦"),
-  plain("\\arctan", "反正切"),
-  plain("\\sinh", "双曲正弦"),
-  plain("\\cosh", "双曲余弦"),
-  plain("\\tanh", "双曲正切"),
-  plain("\\ln", "自然对数"),
-  plain("\\log", "对数"),
-  plain("\\exp", "指数函数"),
-  plain("\\max", "最大值"),
-  plain("\\min", "最小值"),
-  plain("\\sup", "上确界"),
-  plain("\\inf", "下确界"),
-  plain("\\arg", "辐角"),
-  plain("\\det", "行列式"),
-];
+export function getMathCompletions(locale: ResolvedLocale): readonly Completion[] {
+  return MATH_COMPLETIONS_BY_LOCALE[locale] ?? MATH_COMPLETIONS_BY_LOCALE["zh-CN"];
+}
 
 export interface DelimiterContext {
   math: boolean;

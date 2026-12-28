@@ -1,5 +1,6 @@
 import { Compartment, EditorState, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
+import { t } from "../../i18n";
 
 export interface EditorReviewRequest {
   docId?: string;
@@ -86,7 +87,7 @@ class ReviewWidget extends WidgetType {
     const dot = document.createElement("span");
     dot.className = "cm-columbia-review-dot";
     const label = document.createElement("span");
-    label.textContent = this.review.label || "Columbia · 改动预览";
+    label.textContent = this.review.label || t("editor.review.defaultLabel");
     title.append(dot, label);
 
     const actions = document.createElement("div");
@@ -95,12 +96,12 @@ class ReviewWidget extends WidgetType {
     rejectButton.type = "button";
     rejectButton.className = "cm-columbia-review-btn reject";
     rejectButton.dataset.reviewAction = "reject";
-    rejectButton.textContent = "拒绝";
+    rejectButton.textContent = t("editor.review.reject");
     const acceptButton = document.createElement("button");
     acceptButton.type = "button";
     acceptButton.className = "cm-columbia-review-btn accept";
     acceptButton.dataset.reviewAction = "accept";
-    acceptButton.textContent = "接受修改";
+    acceptButton.textContent = t("editor.review.accept");
     actions.append(rejectButton, acceptButton);
     bar.append(title, actions);
 
@@ -120,17 +121,17 @@ class ReviewWidget extends WidgetType {
 
 export function openEditorReview(view: EditorView, request: EditorReviewRequest): EditorReviewResult {
   const compartment = reviewCompartments.get(view);
-  if (!compartment) return { started: false, reason: "编辑器预览尚未就绪，请重新打开文档后再试" };
+  if (!compartment) return { started: false, reason: t("editor.review.notReady") };
   if (view.state.field(reviewField, false)?.review) finishEditorReview(view, false);
   const doc = view.state.doc;
   const { from, to, expectedText, proposed } = request;
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > doc.length) {
-    return { started: false, reason: "编辑范围无效" };
+    return { started: false, reason: t("editor.review.invalidRange") };
   }
   if (doc.sliceString(from, to) !== expectedText) {
-    return { started: false, reason: "原文已发生变化，请重新生成后再试" };
+    return { started: false, reason: t("editor.review.textChanged") };
   }
-  if (!proposed.trim()) return { started: false, reason: "没有可应用的改动" };
+  if (!proposed.trim()) return { started: false, reason: t("editor.review.noChanges") };
   const lineFrom = doc.lineAt(from).from;
   const endProbe = to > from ? to - 1 : to;
   const lineTo = doc.lineAt(endProbe).to;

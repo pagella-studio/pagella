@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useRef } from "react";
 import type { SpacingUnit } from "../types";
 import { NumberStepper } from "./NumberStepper";
+import { useI18n } from "../i18n";
 
 export const RibbonLayoutContext = createContext<{ mode: "ribbon" | "wrapped" }>({
   mode: "ribbon",
@@ -34,6 +35,7 @@ export const RibbonGroup: React.FC<{
   children,
 }) => {
   const { mode } = useContext(RibbonLayoutContext);
+  const { t } = useI18n();
   const dragRef = useRef<{
     startX: number;
     startW: number;
@@ -126,7 +128,7 @@ export const RibbonGroup: React.FC<{
           {label}
         </div>
         <div
-          title="调整宽度"
+          title={t("common.resizeWidth")}
           aria-hidden="true"
           onPointerDown={handleWrappedPointerDown}
           onPointerMove={handleWrappedPointerMove}
@@ -223,7 +225,7 @@ export const RibbonGroup: React.FC<{
       </div>
 
       <div
-        title="调整宽度"
+        title={t("common.resizeWidth")}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishDrag}
@@ -260,6 +262,7 @@ export const SpacingField: React.FC<{
   onChangeLines,
   onChangeUnit,
 }) => {
+  const { t } = useI18n();
   const isLines = unit === "lines";
   return (
     <div className={`flex ${fixedWidthClass || "flex-1 min-w-[68px]"} flex-col gap-1`}>
@@ -268,14 +271,14 @@ export const SpacingField: React.FC<{
         <button
           type="button"
           onClick={() => onChangeUnit(isLines ? "pt" : "lines")}
-          title={isLines ? "多倍行距 · 切为磅" : "固定行距 · 切为行"}
+          title={isLines ? t("ribbon.spacing.switchToPt") : t("ribbon.spacing.switchToLines")}
           className={`px-1 py-[1px] rounded text-[9.5px] leading-none border cursor-pointer transition-colors shrink-0 ${
             isLines
               ? "border-zinc-400 dark:border-zinc-500 bg-zinc-200/80 dark:bg-zinc-700/80 text-zinc-800 dark:text-zinc-100"
               : "border-zinc-200 dark:border-zinc-700 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
           }`}
         >
-          {isLines ? "行距" : "固定"}
+          {isLines ? t("ribbon.spacing.lines") : t("ribbon.spacing.fixed")}
         </button>
       </div>
       <NumberStepper

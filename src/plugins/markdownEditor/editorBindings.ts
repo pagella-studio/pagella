@@ -1,6 +1,7 @@
 import { redo, redoDepth, selectAll, undo, undoDepth } from "@codemirror/commands";
 import { Prec, type Extension } from "@codemirror/state";
 import { ViewPlugin, type EditorView } from "@codemirror/view";
+import { t } from "../../i18n";
 import type { EditorTab, PluginContextMenuItem, PluginEditorCommand } from "../../types";
 import { commandShortcuts, eventToShortcut, shortcutChords } from "../shortcuts";
 import { createShortcutSequenceHandler } from "../shortcutSequences";
@@ -78,12 +79,12 @@ export function markdownContextMenu(
   }
 
   return [
-    { id: "undo", label: "撤销", shortcut: "Ctrl+Z", disabled: !undoDepth(state), onClick: () => { undo(view); } },
-    { id: "redo", label: "重做", shortcut: "Ctrl+Y", disabled: !redoDepth(state), onClick: () => { redo(view); } },
-    { id: "cut", label: "剪切", shortcut: "Ctrl+X", disabled: !selected, onClick: () => editFromClipboard(true) },
-    { id: "copy", label: "复制", shortcut: "Ctrl+C", disabled: !selected, onClick: () => clipboard?.writeText(selected) },
-    { id: "paste", label: "粘贴", shortcut: "Ctrl+V", onClick: () => editFromClipboard(false) },
-    { id: "select-all", label: "全选", shortcut: "Ctrl+A", onClick: () => { selectAll(view); } },
+    { id: "undo", label: t("editor.menu.undo"), shortcut: "Ctrl+Z", disabled: !undoDepth(state), onClick: () => { undo(view); } },
+    { id: "redo", label: t("editor.menu.redo"), shortcut: "Ctrl+Y", disabled: !redoDepth(state), onClick: () => { redo(view); } },
+    { id: "cut", label: t("editor.menu.cut"), shortcut: "Ctrl+X", disabled: !selected, onClick: () => editFromClipboard(true) },
+    { id: "copy", label: t("editor.menu.copy"), shortcut: "Ctrl+C", disabled: !selected, onClick: () => clipboard?.writeText(selected) },
+    { id: "paste", label: t("editor.menu.paste"), shortcut: "Ctrl+V", onClick: () => editFromClipboard(false) },
+    { id: "select-all", label: t("editor.menu.selectAll"), shortcut: "Ctrl+A", onClick: () => { selectAll(view); } },
     ...commands.filter((command) => command.showInEditorMenu).map(({ id, label, shortcut, run }) => ({
       id, label, shortcut, onClick: () => run(view),
     })),

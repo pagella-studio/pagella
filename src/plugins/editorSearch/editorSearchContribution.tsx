@@ -3,6 +3,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { AnimatePresence } from "motion/react";
 import { Search } from "lucide-react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
+import { t, useI18n } from "../../i18n";
 import type { WorkspaceSearchResult } from "../../utils/workspaceSearch";
 import type { CorePluginApi } from "../pluginManager";
 import type { EditorToolContext } from "../workspaceTabs";
@@ -31,7 +32,8 @@ function locateMatch(view: EditorView, result: WorkspaceSearchResult) {
 }
 
 function SearchButton({ expanded, toggle, shortcut }: EditorToolContext) {
-  const label = expanded ? "关闭搜索" : "搜索当前文档或工作区";
+  const { t: tr } = useI18n();
+  const label = expanded ? tr("editor.search.close") : tr("editor.search.open");
   const hint = expanded ? "Esc" : shortcut;
   return (
     <button
@@ -99,15 +101,15 @@ export function activateEditorSearch(api: CorePluginApi) {
   ]);
   api.registerCommand({
     id: FIND_TOOL_ID,
-    label: "搜索当前文档或工作区",
-    category: "Markdown 编辑",
+    get label() { return t("editor.search.open"); },
+    get category() { return t("editor.category"); },
     shortcut: "Ctrl+F",
     run: () => api.requestEditorTool(FIND_TOOL_ID),
   });
   api.registerCommand({
     id: "replace",
-    label: "查找与替换",
-    category: "Markdown 编辑",
+    get label() { return t("editor.search.replaceCmd"); },
+    get category() { return t("editor.category"); },
     shortcut: "Ctrl+H",
     run: (view = api.editor.getView() ?? undefined) => {
       if (!view) return;

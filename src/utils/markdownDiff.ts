@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 function escapeHtml(value: unknown): string {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -239,8 +241,8 @@ export function buildInlineColumbiaDiff(before: string, after: string): InlineCo
 
   const summary =
     `<div class="columbia-diff-summary">` +
-    `<span class="columbia-diff-badge del">− ${deletions} 行</span>` +
-    `<span class="columbia-diff-badge ins">+ ${additions} 行</span>` +
+    `<span class="columbia-diff-badge del">${escapeHtml(t("diff.deletedLines", { count: deletions }))}</span>` +
+    `<span class="columbia-diff-badge ins">${escapeHtml(t("diff.addedLines", { count: additions }))}</span>` +
     `</div>`;
 
   const blocks = drafts.map((draft, draftIndex) => ({
@@ -251,7 +253,7 @@ export function buildInlineColumbiaDiff(before: string, after: string): InlineCo
     html:
       `<div class="columbia-diff cm-columbia-inline-diff" data-columbia-inline-diff>` +
       `${draftIndex === 0 ? summary : ""}` +
-      `<div class="columbia-diff-lines" role="table" aria-label="差异">${draft.rowsHtml}</div>` +
+      `<div class="columbia-diff-lines" role="table" aria-label="${escapeHtml(t("diff.ariaLabel"))}">${draft.rowsHtml}</div>` +
       `</div>`,
   }));
 

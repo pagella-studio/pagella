@@ -5,6 +5,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { BookOpen, Columns2, Columns3, FileText, Plus, Puzzle, Square, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import type { WorkspaceSide, WorkspaceTabIcon } from "../plugins/workspaceTabs";
+import { useI18n } from "../i18n";
 import { WorkspaceSplit } from "./WorkspaceSplit";
 
 export type WorkspaceDockSide = WorkspaceSide;
@@ -183,6 +184,7 @@ export function openWorkspaceWindow(label: string, screenX: number, screenY: num
     const doc = popup.document;
     doc.title = label;
     doc.documentElement.className = document.documentElement.className;
+    doc.documentElement.lang = document.documentElement.lang;
     for (const style of document.head.querySelectorAll('style, link[rel="stylesheet"]')) {
       const copy = style.cloneNode(true);
       if (copy instanceof HTMLLinkElement && style instanceof HTMLLinkElement) copy.href = style.href;
@@ -220,10 +222,11 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
   onReturn: (key: string) => void;
   onDrag: DetachedTabDrag;
 }) {
+  const { t } = useI18n();
   const pointer = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const [showChoices, setShowChoices] = useState(false);
   const bindHost = useCallback((node: HTMLDivElement | null) => onMount(detachedGroupHost(id, side), node), [id, onMount, side]);
-  const sideLabel = side === "left" ? "左侧" : side === "middle" ? "中间" : "右侧";
+  const sideLabel = side === "left" ? t("dock.side.left") : side === "middle" ? t("dock.side.middle") : t("dock.side.right");
 
   return (
     <div
@@ -238,7 +241,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
     >
       <div className="workspace-tab-strip relative flex h-10 shrink-0 items-center gap-1 bg-[#f4f4f5] pr-1.5 dark:bg-[#1b1b1c]">
         <div
-          aria-label={`${sideLabel}面板标签`}
+          aria-label={t("dock.panelTabs", { side: sideLabel })}
           role="tablist"
           className="flex flex-1 min-w-0 items-end gap-1 h-full overflow-x-auto no-scrollbar px-2.5"
           onWheel={(event) => { if (event.deltaY) event.currentTarget.scrollLeft += event.deltaY; }}
@@ -316,8 +319,8 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
                 </button>
                 <button
                   type="button"
-                  title="移回主窗口"
-                  aria-label={`将 ${label} 移回主窗口`}
+                  title={t("dock.returnToMain")}
+                  aria-label={t("dock.returnTabAria", { label })}
                   onClick={() => onReturn(key)}
                   className="flex size-5 shrink-0 items-center justify-center rounded-full cursor-pointer text-zinc-400 transition-colors hover:bg-zinc-200/80 dark:text-zinc-400 dark:hover:bg-zinc-700/80 hover:text-zinc-900 dark:hover:text-zinc-100"
                 >
@@ -330,8 +333,8 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
         </div>
         <button
           type="button"
-          title="添加标签"
-          aria-label={`向${sideLabel}添加已打开的标签`}
+          title={t("dock.addTab")}
+          aria-label={t("dock.addTabAria", { side: sideLabel })}
           aria-expanded={showChoices}
           disabled={!choices.length}
           onClick={() => setShowChoices((open) => !open)}
@@ -348,7 +351,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.97 }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              aria-label={`移动标签到${sideLabel}`}
+              aria-label={t("dock.moveTabToSide", { side: sideLabel })}
               className="absolute right-1 top-full z-40 mt-1 max-h-60 w-52 max-w-[95%] origin-top-right overflow-auto rounded-md border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-[#232325]"
             >
               {choices.map(({ key, label }) => (
@@ -378,7 +381,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
       />
       {!tabs.length && (
         <div className="pointer-events-none absolute inset-0 top-10 grid place-items-center text-xs text-zinc-500">
-          拖入标签页
+          {t("dock.dropTabsHere")}
         </div>
       )}
       {highlighted && (
@@ -408,10 +411,11 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, items, drop
   onReturn: (key: string) => void;
   onDrag: DetachedTabDrag;
 }) {
+  const { t, locale } = useI18n();
   const { root, window: popup, middle, right } = detached;
   const paneCount = middle && right ? 3 : right ? 2 : 1;
   const SplitIcon = paneCount === 3 ? Square : paneCount === 2 ? Columns3 : Columns2;
-  const splitTitle = paneCount === 3 ? "合并分栏" : paneCount === 2 ? "三分栏" : "左右分栏";
+  const splitTitle = paneCount === 3 ? t("dock.split.merge") : paneCount === 2 ? t("dock.split.three") : t("dock.split.two");
   useLayoutEffect(() => {
     root.ownerDocument.title = `${label} — Pagella`;
   }, [root, label]);
@@ -420,7 +424,8 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, items, drop
     const doc = root.ownerDocument;
     doc.documentElement.classList.toggle("dark", dark);
     doc.documentElement.style.colorScheme = dark ? "dark" : "light";
-  }, [root, dark]);
+    doc.documentElement.lang = locale;
+  }, [root, dark, locale]);
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
@@ -491,7 +496,7 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, items, drop
     </button>
   );
   return createPortal(
-    <section aria-label={`${label}独立窗口`} className="relative flex flex-1 min-w-0 min-h-0 overflow-hidden">
+    <section aria-label={t("dock.detachedWindowAria", { label })} className="relative flex flex-1 min-w-0 min-h-0 overflow-hidden">
       <WorkspaceSplit
         sideBySide
         first={renderGroup("left", detached.left, right ? undefined : controls)}
@@ -515,12 +520,12 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, items, drop
             )}
             <span className="rounded-md bg-white/90 px-2.5 py-1 text-xs font-medium text-zinc-800 shadow-sm dark:bg-[#2a2a2d] dark:text-zinc-100">
               {preview.kind === "split-right"
-                ? paneCount === 2 ? "松开以拆分第 3 栏" : "松开以在右侧分栏"
+                ? paneCount === 2 ? t("dock.drop.splitThird") : t("dock.drop.splitRight")
                 : preview.side === "left"
-                  ? "松开以移动到左侧面板"
+                  ? t("dock.drop.moveLeft")
                   : preview.side === "middle"
-                    ? "松开以移动到中间面板"
-                    : "松开以移动到右侧面板"}
+                    ? t("dock.drop.moveMiddle")
+                    : t("dock.drop.moveRight")}
             </span>
           </div>
         </div>

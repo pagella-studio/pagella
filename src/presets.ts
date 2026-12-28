@@ -169,6 +169,7 @@ export function normalizePersistedMdToWordPresets(
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
+  locale: "system",
   showLineNumbers: true,
   autoSave: false,
   defaultEditorFontSize: 14,

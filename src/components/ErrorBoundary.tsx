@@ -1,4 +1,5 @@
 import React from "react";
+import { t } from "../i18n";
 
 interface State {
   hasError: boolean;
@@ -12,7 +13,7 @@ export class ErrorBoundary extends React.Component<
   state: State = { hasError: false, message: "" };
 
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, message: error?.message || "渲染异常" };
+    return { hasError: true, message: error?.message || t("errorBoundary.defaultMessage") };
   }
 
   componentDidCatch(error: Error) {
@@ -24,7 +25,7 @@ export class ErrorBoundary extends React.Component<
       return (
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-zinc-500 dark:text-zinc-400">
           <p className="text-[13px] font-medium text-zinc-700 dark:text-zinc-200">
-            {this.props.fallbackTitle || "预览渲染出现异常"}
+            {this.props.fallbackTitle || t("errorBoundary.defaultTitle")}
           </p>
           <p className="text-[11.5px] mt-1 font-mono opacity-80 max-w-md break-all">
             {this.state.message}
@@ -34,7 +35,7 @@ export class ErrorBoundary extends React.Component<
             onClick={() => this.setState({ hasError: false, message: "" })}
             className="mt-3 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] hover:bg-zinc-800 dark:hover:bg-white text-[12px] font-medium cursor-pointer"
           >
-            恢复显示
+            {t("errorBoundary.recover")}
           </button>
         </div>
       );

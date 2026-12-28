@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { FileDiff } from "lucide-react";
+import { t, useI18n } from "../../i18n";
 import { buildInlineColumbiaDiff } from "../../utils/markdownDiff";
 import type { EditorToolContext } from "../workspaceTabs";
 import type { CorePluginApi } from "../pluginManager";
@@ -16,10 +17,11 @@ const TOOL_BUTTON_ACTIVE =
   "border-zinc-400 bg-zinc-200/80 text-zinc-900 dark:border-[#52545a] dark:bg-[#2d2d2e] dark:text-[#f9fafb]";
 
 function DiffButton({ document, expanded, toggle }: EditorToolContext) {
+  const { t: tr } = useI18n();
   const baseline = document.diffBaseContent ?? document.savedContent;
   const hasChanges = baseline !== document.content;
   const disabled = !hasChanges && !expanded;
-  const label = expanded ? "关闭 Diff" : "查看 Diff";
+  const label = expanded ? tr("editor.diff.close") : tr("editor.diff.open");
   return (
     <button
       type="button"
@@ -29,10 +31,10 @@ function DiffButton({ document, expanded, toggle }: EditorToolContext) {
       aria-label={label}
       aria-expanded={expanded}
       title={disabled
-        ? "无改动"
+        ? tr("editor.diff.noChanges")
         : expanded
-          ? "关闭 Diff (Esc)"
-          : "查看 Diff"}
+          ? tr("editor.diff.closeEsc")
+          : tr("editor.diff.open")}
       className={`${TOOL_BUTTON_CLASS} ${expanded ? TOOL_BUTTON_ACTIVE : TOOL_BUTTON_IDLE}`}
     >
       <FileDiff className="h-3.5 w-3.5" aria-hidden="true" />
@@ -101,8 +103,8 @@ export function activateEditorDiff(api: CorePluginApi) {
   });
   api.registerCommand({
     id: DIFF_TOOL_ID,
-    label: "在编辑区查看 Diff",
-    category: "Markdown 编辑",
+    get label() { return t("editor.diff.cmd"); },
+    get category() { return t("editor.category"); },
     run: () => api.requestEditorTool(DIFF_TOOL_ID),
   });
 }

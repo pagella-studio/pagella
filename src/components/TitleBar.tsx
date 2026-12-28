@@ -2,12 +2,14 @@ import React from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X } from "lucide-react";
 import appIconUrl from "../assets/app-icon.svg";
+import { useI18n } from "../i18n";
 
 interface TitleBarProps {
   activeFileName?: string;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName }) => {
+  const { t } = useI18n();
   const handleMinimize = async () => {
     try {
       await getCurrentWindow().minimize();
@@ -59,21 +61,21 @@ export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName }) => {
       <div className="flex items-center gap-0.5">
         <button
           onClick={handleMinimize}
-          aria-label="最小化"
+          aria-label={t("titleBar.minimize")}
           className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-[#2d2d2e] hover:text-zinc-900 dark:hover:text-[#f9fafb] transition-colors cursor-pointer"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={handleMaximize}
-          aria-label="最大化"
+          aria-label={t("titleBar.maximize")}
           className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-[#2d2d2e] hover:text-zinc-900 dark:hover:text-[#f9fafb] transition-colors cursor-pointer"
         >
           <Square className="w-3 h-3" />
         </button>
         <button
           onClick={handleClose}
-          aria-label="关闭"
+          aria-label={t("titleBar.close")}
           className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />

@@ -1,7 +1,8 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
 import type { EditorView } from "@codemirror/view";
 import { editorDocumentPath } from "../../documents/editorDocumentPath";
-import { MATH_COMPLETIONS, isPositionInMath } from "../../utils/mathCompletions";
+import { getLocale, t, type MessageKey } from "../../i18n";
+import { getMathCompletions, isPositionInMath } from "../../utils/mathCompletions";
 import type { CorePluginApi } from "../pluginManager";
 import {
   insertCaption,
@@ -15,7 +16,12 @@ import {
 
 export const MARKDOWN_EDITOR_PLUGIN_ID = "core.markdown-editor";
 export const HEADING_LEVELS = [1, 2, 3, 4] as const;
-const HEADING_LABELS = ["一", "二", "三", "四"];
+const HEADING_KEYS: readonly MessageKey[] = [
+  "editor.cmd.heading1",
+  "editor.cmd.heading2",
+  "editor.cmd.heading3",
+  "editor.cmd.heading4",
+];
 
 export const LEGACY_EDITOR_COMMAND_IDS = new Map<string, string>([
   ["core.md-shortcuts:bold", `${MARKDOWN_EDITOR_PLUGIN_ID}:bold`],
@@ -49,7 +55,7 @@ const completeMath: CompletionSource = (context) => {
   if (!isPositionInMath(context.state, context.pos)) return null;
   return {
     from: typed ? typed.from : context.pos,
-    options: MATH_COMPLETIONS,
+    options: getMathCompletions(getLocale()),
     validFor: /^\\[A-Za-z]*$/,
   };
 };
@@ -59,15 +65,15 @@ export function registerMarkdownEditorCommands(api: CorePluginApi) {
 
   const register = (
     id: string,
-    label: string,
+    labelKey: MessageKey,
     shortcut: string,
     run: (view: EditorView) => void,
     showInEditorMenu = false
   ) => {
     api.registerCommand({
       id,
-      label,
-      category: "Markdown 编辑",
+      get label() { return t(labelKey); },
+      get category() { return t("editor.category"); },
       shortcut,
       showInEditorMenu,
       run: (origin) => {
@@ -77,11 +83,11 @@ export function registerMarkdownEditorCommands(api: CorePluginApi) {
     });
   };
 
-  register("bold", "加粗", "Ctrl+B", (view) => toggleInlineWrap(view, "**", "**"), true);
-  register("comment", "快捷注释", "Ctrl+/", (view) => toggleHtmlComment(view), true);
+  register("bold", "editor.cmd.bold", "Ctrl+B", (view) => toggleInlineWrap(view, "**", "**"), true);
+  register("comment", "editor.cmd.comment", "Ctrl+/", (view) => toggleHtmlComment(view), true);
 
   for (const level of HEADING_LEVELS) {
-    register(`heading-${level}`, `${HEADING_LABELS[level - 1]}级标题`, `Ctrl+${level}`, (view) =>
+    register(`heading-${level}`, HEADING_KEYS[level - 1], `Ctrl+${level}`, (view) =>
       toggleHeadingLevel(view, level)
     );
   }
@@ -154,10 +160,10 @@ export function registerMarkdownEditorCommands(api: CorePluginApi) {
     toggleBlockMath(view);
   };
 
-  register("table", "插入表格", "Ctrl+T", insertMarkdownTable, true);
-  register("figure-caption", "插入图注", "Ctrl+Alt+F", caption("figure"), true);
-  register("table-caption", "插入表注", "Ctrl+Shift+T", caption("table"), true);
-  register("image", "插入图片", "Ctrl+Shift+I", insertImage);
-  register("inline-math", "行内公式", "Ctrl+M", runInlineMath, true);
-  register("block-math", "单行公式", "Ctrl+M Ctrl+M", runBlockMath, true);
+  register("table", "editor.cmd.table", "Ctrl+T", insertMarkdownTable, true);
+  register("figure-caption", "editor.cmd.figureCaption", "Ctrl+Alt+F", caption("figure"), true);
+  register("table-caption", "editor.cmd.tableCaption", "Ctrl+Shift+T", caption("table"), true);
+  register("image", "editor.cmd.image", "Ctrl+Shift+I", insertImage);
+  register("inline-math", "editor.cmd.inlineMath", "Ctrl+M", runInlineMath, true);
+  register("block-math", "editor.cmd.blockMath", "Ctrl+M Ctrl+M", runBlockMath, true);
 }

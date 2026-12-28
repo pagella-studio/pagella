@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { formatBackendError } from "../i18n";
 
 const initialStatus = {
   isConverting: false,
@@ -43,7 +44,7 @@ export function useConversionJobs() {
         succeed: (lastOutputPath, lastDurationMs) => setStatus((prev) => ({
           ...prev, convertProgress: 100, convertStatus: "done", lastOutputPath, lastDurationMs,
         })),
-        fail: (error) => setStatus((prev) => ({ ...prev, convertStatus: "error", convertError: String(error) })),
+        fail: (error) => setStatus((prev) => ({ ...prev, convertStatus: "error", convertError: formatBackendError(error) })),
       });
     } finally {
       current.current = null;
@@ -60,7 +61,7 @@ export function useConversionJobs() {
     let unlisten: (() => void) | undefined;
     void listen<{ job_id: string; percent: number; message: string }>("conversion-progress", ({ payload }) => {
       if (cancelled || payload.job_id !== current.current) return;
-      setStatus((prev) => ({ ...prev, convertProgress: payload.percent, convertMessage: payload.message }));
+      setStatus((prev) => ({ ...prev, convertProgress: payload.percent, convertMessage: formatBackendError(payload.message) }));
     }).then((dispose) => {
       if (cancelled) dispose();
       else unlisten = dispose;

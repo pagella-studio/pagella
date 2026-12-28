@@ -27,19 +27,23 @@ import {
   CornerDownRight,
   Download,
   ExternalLink,
+  Globe,
 } from "lucide-react";
 import type {
   AppSettings,
   CorePluginInfo,
   DiscoveredPlugin,
   EngineHealth,
+  LocaleMode,
   PluginEditorCommand,
   PluginSettingsSection,
   RemotePluginReleaseManifest,
   RemoteUpdateState,
   ThemeMode,
 } from "../types";
-import { APP_CHANGELOG, type ChangelogTag, type ReleaseNoteEntry } from "../changelog";
+import { APP_CHANGELOG, getAppChangelog, type ChangelogTag, type ReleaseNoteEntry } from "../changelog";
+import { getLocalizedCorePlugin } from "../plugins/builtinPlugins";
+import { formatBackendError, useI18n, type MessageKey } from "../i18n";
 import { resolvePluginSettingsWithDefaults, type CoreSettingsPage } from "../plugins/pluginManager";
 import {
   APP_GITHUB_URL,
@@ -87,52 +91,46 @@ interface SettingsViewProps {
   onClearUpdateError: () => void;
 }
 
-interface NavItemDef {
-  id: string;
-  label: string;
-  keywords: string;
-}
-
 interface NavGroupDef {
-  title: string;
-  items: NavItemDef[];
+  titleKey: MessageKey;
+  items: Array<{ id: string; labelKey: MessageKey; keywordsKey: MessageKey }>;
 }
 
 const NAV_GROUPS: NavGroupDef[] = [
   {
-    title: "常规",
+    titleKey: "settings.group.general",
     items: [
-      { id: "appearance", label: "外观", keywords: "外观 主题 浅色 深色 跟随系统 theme light dark" },
-      { id: "editor", label: "编辑", keywords: "编辑 编辑器 行号 显示 光标居中 打字机 焦点居中 自动保存 语法高亮 字体 默认字号 快捷键 键盘 公式 注释 导出 空格 消除 高亮 对照 预览 多页 排布 mord word preview 题注 识别 语法 交叉引用 图片标签 表格标签 公式标签 编号 分隔符 图题 表题 markdown editor line numbers typewriter center caret auto save font size shortcut keybinding space highlight" },
-      { id: "general", label: "通用", keywords: "通用 配置 本地 保存 general" },
+      { id: "appearance", labelKey: "settings.nav.appearance", keywordsKey: "settings.nav.appearanceKeywords" },
+      { id: "editor", labelKey: "settings.nav.editor", keywordsKey: "settings.nav.editorKeywords" },
+      { id: "general", labelKey: "settings.nav.general", keywordsKey: "settings.nav.generalKeywords" },
     ],
   },
   {
-    title: "运行环境",
+    titleKey: "settings.group.runtime",
     items: [
-      { id: "env_status", label: "依赖状态", keywords: "依赖 状态 环境 检测 pandoc python venv pip 安装" },
-      { id: "env_paths", label: "程序路径", keywords: "路径 自定义 可执行文件 python.exe pandoc.exe path" },
+      { id: "env_status", labelKey: "settings.nav.envStatus", keywordsKey: "settings.nav.envStatusKeywords" },
+      { id: "env_paths", labelKey: "settings.nav.envPaths", keywordsKey: "settings.nav.envPathsKeywords" },
     ],
   },
   {
-    title: "扩展",
+    titleKey: "settings.group.extensions",
     items: [
-      { id: "plugins", label: "插件", keywords: "插件 扩展 二次开发 自定义 脚本 plugin extension hook sdk" },
+      { id: "plugins", labelKey: "settings.nav.plugins", keywordsKey: "settings.nav.pluginsKeywords" },
     ],
   },
   {
-    title: "关于",
+    titleKey: "settings.group.about",
     items: [
-      { id: "about", label: "关于", keywords: "关于 版本 记录 更新 日志 插件热更新 changelog update about version tauri" },
+      { id: "about", labelKey: "settings.nav.about", keywordsKey: "settings.nav.aboutKeywords" },
     ],
   },
 ];
 
-const CHANGELOG_TAG_LABELS: Record<ChangelogTag, string> = {
-  feat: "新增",
-  ui: "界面",
-  perf: "性能",
-  fix: "修复",
+const CHANGELOG_TAG_KEYS: Record<ChangelogTag, MessageKey> = {
+  feat: "changelog.tag.feat",
+  ui: "changelog.tag.ui",
+  perf: "changelog.tag.perf",
+  fix: "changelog.tag.fix",
 };
 
 function compareSemver(a: string, b: string): number {
@@ -166,12 +164,13 @@ const PluginChangelogSection: React.FC<{
   entries: ReleaseNoteEntry[];
   currentVersion: string;
 }> = ({ entries, currentVersion }) => {
+  const { t } = useI18n();
   const [openVersions, setOpenVersions] = useState<Record<string, boolean>>({});
   if (entries.length === 0) return null;
   return (
     <div className="border-t border-zinc-200/70 pt-3 dark:border-zinc-800/80">
       <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-        更新记录
+        {t("settings.plugins.changelogHeading")}
       </div>
       <div className="mt-1.5 divide-y divide-zinc-200/60 dark:divide-zinc-800/70">
         {entries.map((entry) => {
@@ -193,12 +192,12 @@ const PluginChangelogSection: React.FC<{
                   </span>
                   {isCurrent && (
                     <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500 shrink-0">
-                      当前
+                      {t("settings.plugins.versionCurrent")}
                     </span>
                   )}
                   {isNewer && (
                     <span className="text-[10.5px] text-zinc-500 dark:text-zinc-300 shrink-0">
-                      可更新
+                      {t("settings.plugins.versionUpdatable")}
                     </span>
                   )}
                   {entry.summary && (
@@ -235,8 +234,8 @@ const PluginChangelogSection: React.FC<{
                             key={idx}
                             className="flex items-baseline gap-2.5 text-[11.5px] leading-relaxed text-zinc-600 dark:text-zinc-300"
                           >
-                            <span className="w-6.5 shrink-0 text-[10.5px] font-medium text-zinc-400 dark:text-zinc-500">
-                              {CHANGELOG_TAG_LABELS[item.tag] ?? "变更"}
+                            <span className="w-8 shrink-0 text-[10.5px] font-medium text-zinc-400 dark:text-zinc-500">
+                              {CHANGELOG_TAG_KEYS[item.tag] ? t(CHANGELOG_TAG_KEYS[item.tag]) : t("changelog.tag.other")}
                             </span>
                             <span>{item.text}</span>
                           </li>
@@ -287,6 +286,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onCheckSinglePluginUpdate,
   onClearUpdateError,
 }) => {
+  const { t, locale } = useI18n();
   const [activePage, setActivePage] = useState<string>("appearance");
   const [mirrorPrefixDraft, setMirrorPrefixDraft] = useState<string>(settings.downloadMirrorPrefix ?? "");
   const [showUpdateSource, setShowUpdateSource] = useState(false);
@@ -317,16 +317,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [settings.downloadMirrorPrefix]);
 
   const mergedChangelog = useMemo<ReleaseNoteEntry[]>(() => {
+    const localChangelog = getAppChangelog(locale);
     const remote = Array.isArray(updateState.app?.changelog) ? updateState.app.changelog : [];
     const seen = new Set<string>();
     const list: ReleaseNoteEntry[] = [];
-    for (const entry of [...remote, ...APP_CHANGELOG]) {
+    for (const entry of [...remote, ...localChangelog]) {
       if (!entry?.version || seen.has(entry.version)) continue;
       seen.add(entry.version);
       list.push(entry);
     }
     return list.sort((a, b) => compareSemver(b.version, a.version));
-  }, [updateState.app]);
+  }, [updateState.app, locale]);
+
+  const localizedCorePlugins = useMemo(
+    () => corePlugins.map((cp) => getLocalizedCorePlugin(cp, locale)),
+    [corePlugins, locale],
+  );
 
   const updatablePlugins = useMemo(() => {
     const localMap = new Map(plugins.map((p) => [p.id, p.manifest.version || "0.0.0"]));
@@ -363,7 +369,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!source) {
       setPluginCardNotices((prev) => ({
         ...prev,
-        [plugin.id]: { text: "未配置更新源，无法检查更新", tone: "muted" },
+        [plugin.id]: { text: t("settings.plugins.noUpdateSource"), tone: "muted" },
       }));
       return;
     }
@@ -379,19 +385,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (compareSemver(remote.version, localVersion) > 0) {
         setPluginCardNotices((prev) => ({
           ...prev,
-          [plugin.id]: { text: `发现新版本 v${remote.version}`, tone: "ok" },
+          [plugin.id]: { text: t("settings.plugins.foundNewVersion", { version: remote.version }), tone: "ok" },
         }));
       } else {
         setPluginCardNotices((prev) => ({
           ...prev,
-          [plugin.id]: { text: `已是最新版本 (v${localVersion})`, tone: "muted" },
+          [plugin.id]: { text: t("settings.plugins.alreadyLatest", { version: localVersion }), tone: "muted" },
         }));
       }
     } catch (err) {
       setPluginCardNotices((prev) => ({
         ...prev,
         [plugin.id]: {
-          text: `检查失败：${err instanceof Error ? err.message : String(err)}`,
+          text: t("settings.plugins.checkFailed", { error: err instanceof Error ? err.message : String(err) }),
           tone: "error",
         },
       }));
@@ -426,9 +432,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onTogglePlugin(entry.id, true);
       }
       const msg = autoEnable
-        ? `已安装并启用 ${entry.name} v${entry.version}`
-        : `已更新至 v${entry.version}`;
-      setUpdateStatusNotice(autoEnable ? msg : `已更新 ${entry.name} 至 v${entry.version}`);
+        ? t("settings.plugins.installedAndEnabled", { name: entry.name, version: entry.version })
+        : t("settings.plugins.updatedToVersion", { version: entry.version });
+      setUpdateStatusNotice(
+        autoEnable ? msg : t("settings.plugins.updatedPluginNotice", { name: entry.name, version: entry.version }),
+      );
       if (autoEnable) {
         setPluginNotice(msg);
       } else {
@@ -439,14 +447,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }
     } catch (err) {
       const errText = err instanceof Error ? err.message : String(err);
-      const msg = `${autoEnable ? "安装" : "更新"} ${entry.name} 失败：${errText}`;
+      const msg = autoEnable
+        ? t("settings.plugins.installPluginFailed", { name: entry.name, error: errText })
+        : t("settings.plugins.updatePluginFailed", { name: entry.name, error: errText });
       setLocalUpdateError(msg);
       if (autoEnable) {
         setPluginNotice(msg);
       } else {
         setPluginCardNotices((prev) => ({
           ...prev,
-          [entry.id]: { text: `更新失败：${errText}`, tone: "error" },
+          [entry.id]: { text: t("settings.plugins.updateFailedShort", { error: errText }), tone: "error" },
         }));
       }
     } finally {
@@ -461,7 +471,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const remote = await onCheckSinglePluginUpdate(idHint, source);
       await handleInstallRemotePlugin(remote, true);
     } catch (err) {
-      setPluginNotice(`获取插件失败：${err instanceof Error ? err.message : String(err)}`);
+      setPluginNotice(t("settings.plugins.fetchPluginFailed", { error: err instanceof Error ? err.message : String(err) }));
     } finally {
       setUpdatingPluginIds((prev) => ({ ...prev, [idHint]: false }));
     }
@@ -480,7 +490,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       await handleInstallRemotePlugin(remote, true);
       setCustomRepoDraft("");
     } catch (err) {
-      setPluginNotice(`从仓库安装失败：${err instanceof Error ? err.message : String(err)}`);
+      setPluginNotice(t("settings.plugins.installRepoFailed", { error: err instanceof Error ? err.message : String(err) }));
     } finally {
       setInstallingCustomRepo(false);
     }
@@ -488,7 +498,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleUninstallPlugin = async (plugin: DiscoveredPlugin) => {
     const name = plugin.manifest.name || plugin.id;
-    if (!window.confirm(`确认卸载外部插件「${name}」？卸载后可在官方目录重新安装。`)) return;
+    if (!window.confirm(t("settings.plugins.uninstallConfirm", { name }))) return;
     setUpdatingPluginIds((prev) => ({ ...prev, [plugin.id]: true }));
     setPluginNotice("");
     try {
@@ -497,9 +507,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }
       await invoke("uninstall_external_plugin", { pluginId: plugin.id });
       await onRefreshPlugins();
-      setPluginNotice(`已卸载 ${name}`);
+      setPluginNotice(t("settings.plugins.uninstalledNotice", { name }));
     } catch (err) {
-      setPluginNotice(`卸载 ${name} 失败：${err instanceof Error ? err.message : String(err)}`);
+      setPluginNotice(t("settings.plugins.uninstallFailed", { name, error: err instanceof Error ? err.message : String(err) }));
     } finally {
       setUpdatingPluginIds((prev) => ({ ...prev, [plugin.id]: false }));
     }
@@ -520,7 +530,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setUpdateStatusNotice(null);
     setAppUpdateProgress({
       stage: "resolving",
-      message: `正在获取 v${remoteApp.version} 安装包信息…`,
+      message: t("settings.about.resolvingUpdate", { version: remoteApp.version }),
       downloadedBytes: 0,
       totalBytes: remoteApp.installer.size || 0,
       percent: null,
@@ -534,7 +544,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         percent: number | null;
       }>();
       channel.onmessage = (payload) => {
-        setAppUpdateProgress(payload);
+        setAppUpdateProgress({
+          ...payload,
+          message: formatBackendError(payload.message),
+        });
       };
       await invoke("download_and_install_app_update", {
         version: remoteApp.version,
@@ -544,7 +557,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onProgress: channel,
       });
     } catch (err) {
-      setLocalUpdateError(`更新失败：${err instanceof Error ? err.message : String(err)}`);
+      setLocalUpdateError(t("settings.plugins.updateFailedShort", { error: formatBackendError(err) }));
       setAppUpdateProgress(null);
       setInstallingAppUpdate(false);
     }
@@ -604,7 +617,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const groups: Array<{ category: string; items: PluginEditorCommand[] }> = [];
     const byCat = new Map<string, PluginEditorCommand[]>();
     for (const cmd of filteredCommands) {
-      const cat = cmd.category || "其他";
+      const cat = cmd.category || t("settings.shortcuts.otherCategory");
       let list = byCat.get(cat);
       if (!list) {
         list = [];
@@ -614,7 +627,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       list.push(cmd);
     }
     return groups;
-  }, [filteredCommands]);
+  }, [filteredCommands, t, locale]);
 
   const setCommandShortcut = (commandId: string, nextShortcut: string | null) => {
     const nextMap = { ...keybindingMap };
@@ -653,15 +666,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleInstallDeps = async () => {
     setInstalling(true);
-    setInstallMsg("正在通过 pip 补全与校验依赖...");
+    setInstallMsg(t("settings.env.installingMsg"));
     try {
       await invoke("install_missing_packages", {
         pythonPath: settings.pythonPath || null,
       });
-      setInstallMsg("依赖安装校验完成。");
+      setInstallMsg(t("settings.env.installedMsg"));
       onRefreshHealth();
     } catch (e) {
-      setInstallMsg(`安装失败：${String(e)}`);
+      setInstallMsg(t("settings.env.installFailed", { error: String(e) }));
     } finally {
       setInstalling(false);
     }
@@ -670,7 +683,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const pickExecutable = async (field: "pythonPath" | "pandocPath", title: string) => {
     const picked = await openDialog({
       title,
-      filters: [{ name: "可执行文件", extensions: ["exe"] }],
+      filters: [{ name: t("settings.paths.executableFilter"), extensions: ["exe"] }],
     });
     if (!picked || Array.isArray(picked)) return;
     onUpdateSettings({ [field]: picked });
@@ -680,13 +693,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       await invoke("open_plugins_dir");
     } catch (e) {
-      setPluginNotice(`无法打开插件目录：${String(e)}`);
+      setPluginNotice(t("settings.plugins.openDirFailed", { error: String(e) }));
     }
   };
 
   const handleCreatePluginScaffold = async () => {
     if (!newPluginId.trim()) {
-      setPluginNotice("请先输入英文插件 ID（例如 my-plugin）");
+      setPluginNotice(t("settings.plugins.idRequired"));
       return;
     }
     try {
@@ -697,10 +710,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setNewPluginId("");
       setNewPluginName("");
       setShowCreatePlugin(false);
-      setPluginNotice(`已生成插件模板：${createdDir}`);
+      setPluginNotice(t("settings.plugins.createdNotice", { dir: createdDir }));
       await onRefreshPlugins();
     } catch (e) {
-      setPluginNotice(`创建失败：${String(e)}`);
+      setPluginNotice(t("settings.plugins.createFailed", { error: String(e) }));
     }
   };
 
@@ -709,7 +722,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const trimmedSearch = searchQuery.trim().toLowerCase();
 
   const navGroups = useMemo(() => {
-    const groups = NAV_GROUPS.map((group) => ({ ...group, items: [...group.items] }));
+    const groups = NAV_GROUPS.map((group) => ({
+      title: t(group.titleKey),
+      items: group.items.map((item) => ({
+        id: item.id,
+        label: t(item.labelKey),
+        keywords: t(item.keywordsKey),
+      })),
+    }));
     for (const page of pluginSettingsPages) {
       const anchor = page.after ?? page.before;
       const group = groups.find(({ items }) => items.some(({ id }) => id === anchor)) ?? groups[0];
@@ -721,7 +741,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       group.items.splice(position, 0, item);
     }
     return groups;
-  }, [pluginSettingsPages]);
+  }, [pluginSettingsPages, t, locale]);
   const navItems = useMemo(() => navGroups.flatMap((group) =>
     group.items.map((item) => ({ ...item, group: group.title })),
   ), [navGroups]);
@@ -746,13 +766,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const themeOptions: {
     value: ThemeMode;
     title: string;
-    desc: string;
     Icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { value: "system", title: "跟随系统", desc: "自动同步 Windows 浅色或深色主题", Icon: Monitor },
-    { value: "light", title: "浅色外观", desc: "日间明亮背景与深色文字", Icon: Sun },
-    { value: "dark", title: "深色外观", desc: "低亮度深灰界面，减少夜间眩光", Icon: Moon },
+    { value: "system", title: t("settings.appearance.themeSystemTitle"), Icon: Monitor },
+    { value: "light", title: t("settings.appearance.themeLightTitle"), Icon: Sun },
+    { value: "dark", title: t("settings.appearance.themeDarkTitle"), Icon: Moon },
   ];
+
+  const languageOptions: {
+    value: LocaleMode;
+    title: string;
+  }[] = [
+    {
+      value: "system",
+      title: t("lang.system"),
+    },
+    {
+      value: "zh-CN",
+      title: t("lang.zhCN"),
+    },
+    {
+      value: "en",
+      title: t("lang.en"),
+    },
+  ];
+  const currentLocaleMode: LocaleMode = settings.locale ?? "system";
 
   const renderPageContent = (page: string) => {
     const contribution = pluginSettingsPages.find(({ id }) => id === page);
@@ -768,29 +806,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-6">
             <div>
               <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                外观
+                {t("settings.appearance.title")}
               </h1>
-              <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-1">
-                切换界面明暗主题。
-              </p>
             </div>
 
             <section className="space-y-3">
               <div>
                 <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-                  界面主题
+                  {t("settings.appearance.themeHeading")}
                 </h2>
                 <p className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  切换全局工作台、预览纸张与设置页的明暗模式（不影响导出的 Word 文件配色）。
+                  {t("settings.appearance.themeDesc")}
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {themeOptions.map(({ value, title, desc, Icon }) => {
+                {themeOptions.map(({ value, title, Icon }) => {
                   const selected = settings.theme === value;
                   return (
                     <button
                       key={value}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => onUpdateSettings({ theme: value })}
                       className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
                         selected
@@ -808,9 +844,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <div className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
                         {title}
                       </div>
-                      <p className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                        {desc}
-                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              <div>
+                <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t("settings.appearance.languageHeading")}
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {languageOptions.map(({ value, title }) => {
+                  const selected = currentLocaleMode === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      data-locale-option={value}
+                      aria-pressed={selected}
+                      onClick={() => onUpdateSettings({ locale: value })}
+                      className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
+                        selected
+                          ? "border-zinc-900 dark:border-[#f9fafb] bg-zinc-100/80 dark:bg-[#2c2c2e] ring-1 ring-zinc-900/15 dark:ring-white/15"
+                          : "border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] hover:border-zinc-300 dark:hover:border-[#43454a]"
+                      }`}
+                    >
+                      <Globe
+                        className={`w-4 h-4 mb-3 ${
+                          selected
+                            ? "text-zinc-950 dark:text-[#f9fafb]"
+                            : "text-zinc-500 dark:text-zinc-400"
+                        }`}
+                      />
+                      <div className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+                        {title}
+                      </div>
                     </button>
                   );
                 })}
@@ -824,30 +895,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-6">
             <div>
               <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                编辑
+                {t("settings.editor.title")}
               </h1>
-              <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-1">
-                配置编辑器显示、预览对照与快捷键。
-              </p>
             </div>
 
             <section className="space-y-3">
               <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-                源码与预览视图
+                {t("settings.editor.viewHeading")}
               </h2>
               <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
                 <div className="px-4 py-3.5 flex items-center justify-between gap-6">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                      行号显示
-                    </div>
-                    <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      在 Markdown 源码编辑区左侧显示行号栏
+                      {t("settings.editor.lineNumbersTitle")}
                     </div>
                   </div>
                   <button
                     type="button"
                     role="switch"
+                    aria-label={t("settings.editor.lineNumbersTitle")}
                     aria-checked={settings.showLineNumbers !== false}
                     onClick={() =>
                       onUpdateSettings({
@@ -874,15 +940,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center justify-between gap-6">
                     <div className="min-w-0">
                       <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                        输入时锁定光标位置
+                        {t("settings.editor.typewriterTitle")}
                       </div>
                       <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        在 Markdown 编辑区输入或键盘跳转时平滑滚动，让当前输入行保持在指定高度（打字机模式）；首行与文末受滚动边界限制
+                        {t("settings.editor.typewriterDesc")}
                       </div>
                     </div>
                     <button
                       type="button"
                       role="switch"
+                      aria-label={t("settings.editor.typewriterTitle")}
                       aria-checked={settings.centerCaretOnInput !== false}
                       onClick={() =>
                         onUpdateSettings({
@@ -921,10 +988,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-800 dark:text-zinc-200">
                                 <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
-                                <span>光标锁定位置（距顶部）</span>
-                              </div>
-                              <div className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                                输入时当前行中心保持在编辑区可视高度中的位置，默认 30%
+                                <span>{t("settings.editor.caretAnchorTitle")}</span>
                               </div>
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
@@ -954,10 +1018,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="px-4 py-3.5 flex items-center justify-between gap-6">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                      mord 自动多页排布
+                      {t("settings.editor.multiPageTitle")}
                     </div>
                     <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      缩放至 70% 或更小时，按可用宽度并排显示多页。关闭后始终单列显示。
+                      {t("settings.editor.multiPageDesc")}
                     </div>
                   </div>
                   <button
@@ -990,15 +1054,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="px-4 py-3.5 flex items-center justify-between gap-6">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                      预览行高亮对照
-                    </div>
-                    <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      编辑 Markdown 时在 mord 中高亮显示当前光标所在行内容
+                      {t("settings.editor.highlightLineTitle")}
                     </div>
                   </div>
                   <button
                     type="button"
                     role="switch"
+                    aria-label={t("settings.editor.highlightLineTitle")}
                     aria-checked={settings.highlightPreviewActiveLine !== false}
                     onClick={() =>
                       onUpdateSettings({
@@ -1026,10 +1088,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="px-4 py-3.5 flex items-center justify-between gap-6">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                      自动保存
+                      {t("settings.editor.autoSaveTitle")}
                     </div>
                     <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      停止输入约 1 秒后自动保存已关联本地文件的修改（未开启时按 Ctrl+S 保存）
+                      {t("settings.editor.autoSaveDesc")}
                     </div>
                   </div>
                   <button
@@ -1060,15 +1122,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="px-4 py-3.5 flex items-center justify-between gap-6">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                      导出空格消除
+                      {t("settings.editor.stripSpacesTitle")}
                     </div>
                     <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      导出 Word 时自动消除中英文混排、标点与表格单元格中的多余空格（保留英文词间空格）
+                      {t("settings.editor.stripSpacesDesc")}
                     </div>
                   </div>
                   <button
                     type="button"
                     role="switch"
+                    aria-label={t("settings.editor.stripSpacesTitle")}
                     aria-checked={settings.stripExportSpaces !== false}
                     onClick={() =>
                       onUpdateSettings({
@@ -1094,10 +1157,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="px-4 py-3.5 flex items-center justify-between gap-6">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                      默认 Markdown 编辑字号
+                      {t("settings.editor.fontSizeTitle")}
                     </div>
                     <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      启动时的初始编辑字号与点击复位按钮后恢复的目标字号（px）
+                      {t("settings.editor.fontSizeDesc")}
                     </div>
                   </div>
                   <div className="w-24 shrink-0">
@@ -1124,10 +1187,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex items-center gap-2">
                   <Keyboard className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
                   <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-                    快捷键
+                    {t("settings.shortcuts.title")}
                   </h2>
                   <span className="text-[11.5px] text-zinc-400">
-                    （共 {registeredCommands.length} 项）
+                    {t("settings.shortcuts.count", { count: registeredCommands.length })}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1137,7 +1200,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       type="text"
                       value={shortcutFilter}
                       onChange={(e) => setShortcutFilter(e.target.value)}
-                      placeholder="筛选命令或按键..."
+                      placeholder={t("settings.shortcuts.filterPlaceholder")}
                       className="h-7.5 w-44 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 pl-7 pr-6 text-[12px] text-zinc-800 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-500 dark:focus:border-[#63666c]"
                     />
                     {shortcutFilter && (
@@ -1160,7 +1223,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="h-7.5 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11.5px] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
-                      <span>恢复默认</span>
+                      <span>{t("settings.shortcuts.resetAll")}</span>
                     </button>
                   )}
                 </div>
@@ -1169,8 +1232,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {groupedCommands.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 py-8 text-center text-[12.5px] text-zinc-400">
                   {registeredCommands.length === 0
-                    ? "当前未启用含快捷键的插件（可在「插件 → 内置插件」中启用需要的功能）"
-                    : "未匹配到相关命令"}
+                    ? t("settings.shortcuts.emptyNoPlugins")
+                    : t("settings.shortcuts.emptyNoMatch")}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1206,11 +1269,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 </span>
                                 {conflictPeers.length > 0 && (
                                   <span
-                                    title={`与「${conflictPeers.join("、")}」按键冲突`}
+                                    title={t("settings.shortcuts.conflictTooltip", { peers: conflictPeers.join(", ") })}
                                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/12 text-amber-600 dark:text-amber-400 text-[10.5px] shrink-0"
                                   >
                                     <AlertTriangle className="w-3 h-3" />
-                                    冲突
+                                    {t("settings.shortcuts.conflictBadge")}
                                   </span>
                                 )}
                               </div>
@@ -1222,7 +1285,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   onClick={() =>
                                     setRecordingCommandId(isRecording ? null : cmd.id)
                                   }
-                                  title="点击录制快捷键"
+                                  title={t("settings.shortcuts.recordTitle")}
                                   className={`min-w-[84px] h-7 px-2 rounded-md border text-[11.5px] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                                     isRecording
                                       ? "border-zinc-900 dark:border-[#f9fafb] bg-zinc-200/80 dark:bg-[#2d2d2e] text-zinc-950 dark:text-[#f9fafb] ring-2 ring-zinc-400/25"
@@ -1232,7 +1295,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   }`}
                                 >
                                   {isRecording ? (
-                                    <span className="animate-pulse">请按键...</span>
+                                    <span className="animate-pulse">{t("settings.shortcuts.recording")}</span>
                                   ) : tokens.length > 0 ? (
                                     tokens.map((tk, ti) => (
                                       <kbd
@@ -1243,14 +1306,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                       </kbd>
                                     ))
                                   ) : (
-                                    <span>未设置</span>
+                                    <span>{t("settings.shortcuts.unset")}</span>
                                   )}
                                 </button>
 
                                 {normCur && (
                                   <button
                                     type="button"
-                                    title="清除"
+                                    title={t("settings.shortcuts.clear")}
                                     onClick={() => setCommandShortcut(cmd.id, "")}
                                     className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
                                   >
@@ -1261,7 +1324,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 {isCustomized && (
                                   <button
                                     type="button"
-                                    title="恢复默认"
+                                    title={t("settings.shortcuts.reset")}
                                     onClick={() => setCommandShortcut(cmd.id, null)}
                                     className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-[#2d2d2e] hover:text-zinc-900 dark:hover:text-[#f9fafb] cursor-pointer"
                                   >
@@ -1286,25 +1349,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-6">
             <div>
               <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                通用
+                {t("settings.general.title")}
               </h1>
-              <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-1">
-                本地配置与数据存储。
-              </p>
             </div>
 
             <section className="space-y-3">
               <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-                本地存储
+                {t("settings.general.storageHeading")}
               </h2>
               <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
                 <div className="px-4 py-3.5 flex items-center justify-between gap-6">
                   <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                      本地配置持久化
-                    </div>
                     <div className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      预设、历史记录与界面偏好均自动保存在本地数据目录
+                      {t("settings.general.persistenceDesc")}
                     </div>
                   </div>
                 </div>
@@ -1319,11 +1376,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                  依赖状态
+                  {t("settings.env.title")}
                 </h1>
-                <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-1">
-                  检查 Pandoc 与 Python 运行环境。
-                </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -1337,7 +1391,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ) : (
                     <Wrench className="w-3.5 h-3.5" />
                   )}
-                  <span>补全依赖</span>
+                  <span>{t("settings.env.installDeps")}</span>
                 </button>
                 <button
                   type="button"
@@ -1346,7 +1400,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="h-8 px-3 rounded-lg bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] text-[12px] font-medium hover:bg-zinc-800 dark:hover:bg-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? "animate-spin" : ""}`} />
-                  <span>重新检测</span>
+                  <span>{t("settings.env.recheck")}</span>
                 </button>
               </div>
             </div>
@@ -1359,7 +1413,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <section className="space-y-3">
               <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-                本地运行时
+                {t("settings.env.runtimeHeading")}
               </h2>
               <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
                 <div className="px-4 py-3.5 flex items-center justify-between gap-4">
@@ -1368,17 +1422,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       Pandoc
                     </div>
                     <div className="text-[11.5px] text-zinc-500 dark:text-zinc-400 font-mono truncate mt-0.5">
-                      {health?.pandoc_path || "未检测到 pandoc.exe"}
+                      {health?.pandoc_path || t("settings.env.pandocMissingPath")}
                     </div>
                   </div>
                   {health?.pandoc_path ? (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      {health.pandoc_version || "已就绪"}
+                      {health.pandoc_version || t("settings.env.ready")}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-rose-500/10 text-rose-500 shrink-0">
-                      <XCircle className="w-3.5 h-3.5" /> 未找到
+                      <XCircle className="w-3.5 h-3.5" /> {t("settings.env.notFound")}
                     </span>
                   )}
                 </div>
@@ -1386,7 +1440,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="px-4 py-3.5 flex items-center justify-between gap-4">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                      Python 隔离环境 (.venv)
+                      {t("settings.env.pythonVenv")}
                     </div>
                     <div className="text-[11.5px] text-zinc-500 dark:text-zinc-400 font-mono truncate mt-0.5">
                       {health?.python_executable || ".venv/Scripts/python.exe"}
@@ -1399,7 +1453,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-rose-500/10 text-rose-500 shrink-0">
-                      <XCircle className="w-3.5 h-3.5" /> 未就绪
+                      <XCircle className="w-3.5 h-3.5" /> {t("settings.env.notReady")}
                     </span>
                   )}
                 </div>
@@ -1409,7 +1463,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {packages.length > 0 && (
               <section className="space-y-3">
                 <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-                  Python 依赖包
+                  {t("settings.env.packagesHeading")}
                 </h2>
                 <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
                   {packages.map(([key, pkg]) => (
@@ -1420,12 +1474,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <span className="text-zinc-700 dark:text-zinc-200 truncate">{pkg.label}</span>
                       {pkg.installed ? (
                         <CheckCircle2
-                          aria-label="已安装"
+                          aria-label={t("settings.env.installed")}
                           className="w-4 h-4 text-emerald-500 shrink-0"
                         />
                       ) : (
                         <XCircle
-                          aria-label="缺失"
+                          aria-label={t("settings.env.missing")}
                           className="w-4 h-4 text-rose-500 shrink-0"
                         />
                       )}
@@ -1442,53 +1496,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-6">
             <div>
               <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                程序路径
+                {t("settings.paths.title")}
               </h1>
               <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-1">
-                留空时自动探测，如需指定可在此覆盖。
+                {t("settings.paths.subtitle")}
               </p>
             </div>
 
             <section className="space-y-3">
-              <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-                可执行文件覆盖（可选）
-              </h2>
               <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
                 <div className="px-4 py-4 space-y-2">
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                        Python 路径
-                      </div>
-                      <div className="text-[12px] text-zinc-500 dark:text-zinc-400">
-                        默认自动探测项目目录内的 .venv\Scripts\python.exe
+                        {t("settings.paths.pythonTitle")}
                       </div>
                     </div>
                     {settings.pythonPath && (
                       <button
                         type="button"
                         onClick={() => onUpdateSettings({ pythonPath: "" })}
-                        title="自动探测"
+                        title={t("settings.paths.autoDetect")}
                         className="text-[11.5px] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <RotateCcw className="w-3 h-3" /> 重置
+                        <RotateCcw className="w-3 h-3" /> {t("common.reset")}
                       </button>
                     )}
                   </div>
                   <div className="flex gap-2">
                     <input
                       type="text"
-                      placeholder="自动探测项目内 .venv\Scripts\python.exe"
+                      placeholder={t("settings.paths.pythonPlaceholder")}
                       value={settings.pythonPath}
                       onChange={(e) => onUpdateSettings({ pythonPath: e.target.value })}
                       className="flex-1 h-8.5 rounded-lg border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 px-3 text-[12px] font-mono text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-zinc-500 dark:focus:border-[#63666c]"
                     />
                     <button
                       type="button"
-                      onClick={() => pickExecutable("pythonPath", "选择 python.exe")}
+                      onClick={() => pickExecutable("pythonPath", t("settings.paths.pickPython"))}
                       className="h-8.5 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 text-[12px] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                     >
-                      <FolderOpen className="w-3.5 h-3.5" /> 浏览
+                      <FolderOpen className="w-3.5 h-3.5" /> {t("settings.paths.browse")}
                     </button>
                   </div>
                 </div>
@@ -1497,37 +1545,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
-                        Pandoc 路径
-                      </div>
-                      <div className="text-[12px] text-zinc-500 dark:text-zinc-400">
-                        默认自动探测系统 PATH 中的 pandoc.exe
+                        {t("settings.paths.pandocTitle")}
                       </div>
                     </div>
                     {settings.pandocPath && (
                       <button
                         type="button"
                         onClick={() => onUpdateSettings({ pandocPath: "" })}
-                        title="自动探测"
+                        title={t("settings.paths.autoDetect")}
                         className="text-[11.5px] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <RotateCcw className="w-3 h-3" /> 重置
+                        <RotateCcw className="w-3 h-3" /> {t("common.reset")}
                       </button>
                     )}
                   </div>
                   <div className="flex gap-2">
                     <input
                       type="text"
-                      placeholder="自动探测系统 Pandoc"
+                      placeholder={t("settings.paths.pandocPlaceholder")}
                       value={settings.pandocPath}
                       onChange={(e) => onUpdateSettings({ pandocPath: e.target.value })}
                       className="flex-1 h-8.5 rounded-lg border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 px-3 text-[12px] font-mono text-zinc-800 dark:text-zinc-100 focus:outline-none focus:border-zinc-500 dark:focus:border-[#63666c]"
                     />
                     <button
                       type="button"
-                      onClick={() => pickExecutable("pandocPath", "选择 pandoc.exe")}
+                      onClick={() => pickExecutable("pandocPath", t("settings.paths.pickPandoc"))}
                       className="h-8.5 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 text-[12px] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                     >
-                      <FolderOpen className="w-3.5 h-3.5" /> 浏览
+                      <FolderOpen className="w-3.5 h-3.5" /> {t("settings.paths.browse")}
                     </button>
                   </div>
                 </div>
@@ -1542,11 +1587,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-                  插件
+                  {t("settings.plugins.title")}
                 </h1>
-                <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-1">
-                  管理内置核心模块与外部扩展。
-                </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -1555,16 +1597,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[12px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>新建模板</span>
+                  <span>{t("settings.plugins.newTemplate")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleOpenPluginsDir}
-                  title="打开插件目录"
+                  title={t("settings.plugins.openDirTitle")}
                   className="h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[12px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />
-                  <span>打开目录</span>
+                  <span>{t("settings.plugins.openDir")}</span>
                 </button>
                 <button
                   type="button"
@@ -1573,7 +1615,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="h-8 px-2.5 rounded-lg bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] text-[12px] font-medium hover:bg-zinc-800 dark:hover:bg-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingPlugins ? "animate-spin" : ""}`} />
-                  <span>重载</span>
+                  <span>{t("settings.plugins.reload")}</span>
                 </button>
               </div>
             </div>
@@ -1591,19 +1633,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="pt-5">
                   <div className="rounded-xl border border-zinc-300 dark:border-[#3a3b3f] bg-zinc-50 dark:bg-[#1b1b1c] p-4 space-y-3">
                     <div className="text-[13px] font-semibold text-zinc-900 dark:text-[#f9fafb]">
-                      生成插件模板目录
+                      {t("settings.plugins.createHeading")}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <input
                         type="text"
-                        placeholder="插件 ID（英文，如 my-exporter）"
+                        placeholder={t("settings.plugins.idPlaceholder")}
                         value={newPluginId}
                         onChange={(e) => setNewPluginId(e.target.value)}
                         className="h-8.5 rounded-lg border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] px-3 text-[12px] font-mono text-zinc-800 dark:text-[#f9fafb] focus:outline-none focus:border-zinc-500 dark:focus:border-[#63666c]"
                       />
                       <input
                         type="text"
-                        placeholder="显示名称（如 自定义导出器）"
+                        placeholder={t("settings.plugins.namePlaceholder")}
                         value={newPluginName}
                         onChange={(e) => setNewPluginName(e.target.value)}
                         className="h-8.5 rounded-lg border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] px-3 text-[12px] text-zinc-800 dark:text-[#f9fafb] focus:outline-none focus:border-zinc-500 dark:focus:border-[#63666c]"
@@ -1615,14 +1657,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={() => setShowCreatePlugin(false)}
                         className="h-7.5 px-3 rounded-lg border border-zinc-200 dark:border-[#353638] text-[12px] text-zinc-600 dark:text-zinc-300 cursor-pointer"
                       >
-                        取消
+                        {t("common.cancel")}
                       </button>
                       <button
                         type="button"
                         onClick={handleCreatePluginScaffold}
                         className="h-7.5 px-3 rounded-lg bg-zinc-900 dark:bg-[#f9fafb] hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-[#151517] text-[12px] font-medium cursor-pointer"
                       >
-                        创建插件
+                        {t("settings.plugins.createBtn")}
                       </button>
                     </div>
                   </div>
@@ -1645,13 +1687,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
 
             <section className="space-y-4">
-              {/* Segmented Pill: 内置插件 / 外部插件 */}
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="inline-flex items-center p-0.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900">
                   {(
                     [
-                      { id: "core" as const, label: `内置插件（${corePlugins.length}）` },
-                      { id: "external" as const, label: `外部插件（${plugins.length}）` },
+                      { id: "core" as const, label: t("settings.plugins.coreTab", { count: localizedCorePlugins.length }) },
+                      { id: "external" as const, label: t("settings.plugins.externalTab", { count: plugins.length }) },
                     ]
                   ).map((tab) => {
                     const active = pluginSubTab === tab.id;
@@ -1678,14 +1719,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     );
                   })}
                 </div>
-                <span className="text-[11.5px] text-zinc-400">
-                  外部插件各自独立托管并检查更新
-                </span>
               </div>
 
               {pluginSubTab === "core" ? (
                 <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
-                  {corePlugins.map((cp) => {
+                  {localizedCorePlugins.map((cp) => {
                     const isEnabled = cp.required || !disabledCorePluginIds.includes(cp.id);
                     const isExpanded = expandedCorePluginId === cp.id;
                     const cpCommands = registeredCommands.filter(
@@ -1706,7 +1744,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 v{cp.version}
                               </span>
                             </div>
-                            <p className="text-[12px] text-zinc-500 dark:text-zinc-400 line-clamp-1">
+                            <p className="text-[12px] text-zinc-500 dark:text-zinc-400">
                               {cp.description}
                             </p>
                           </div>
@@ -1714,8 +1752,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
                             <button
                               type="button"
-                              title={isExpanded ? "收起" : "展开"}
-                              aria-label={isExpanded ? `收起${cp.name}介绍` : `展开${cp.name}介绍`}
+                              title={isExpanded ? t("settings.plugins.collapse") : t("settings.plugins.expand")}
+                              aria-label={isExpanded ? t("settings.plugins.collapseCoreAria", { name: cp.name }) : t("settings.plugins.expandCoreAria", { name: cp.name })}
                               aria-expanded={isExpanded}
                               onClick={() =>
                                 setExpandedCorePluginId(isExpanded ? null : cp.id)
@@ -1739,7 +1777,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               aria-label={cp.name}
                               aria-checked={isEnabled}
                               disabled={cp.required}
-                              title={cp.required ? "核心插件" : undefined}
+                              title={cp.required ? t("settings.plugins.coreRequired") : undefined}
                               onClick={() => onToggleCorePlugin(cp.id, !isEnabled)}
                               className={`relative w-10 h-5.5 rounded-full transition-colors cursor-pointer shrink-0 disabled:cursor-default disabled:opacity-60 ${
                                 isEnabled
@@ -1773,32 +1811,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 <div className="space-y-2.5 rounded-lg border border-zinc-200/80 bg-white/75 p-3 text-[11.5px] dark:border-[#343538] dark:bg-[#222224]/75">
                                 <div className="grid gap-1.5 sm:grid-cols-2">
                                   <div className="min-w-0">
-                                    <span className="text-zinc-400 dark:text-zinc-500">插件 ID：</span>
+                                    <span className="text-zinc-400 dark:text-zinc-500">{t("settings.plugins.idLabel")}</span>
                                     <span className="break-all font-mono text-zinc-600 dark:text-zinc-300">
                                       {cp.id}
                                     </span>
                                   </div>
                                   <div>
-                                    <span className="text-zinc-400 dark:text-zinc-500">版本：</span>
+                                    <span className="text-zinc-400 dark:text-zinc-500">{t("settings.plugins.versionLabel")}</span>
                                     <span className="font-mono text-zinc-600 dark:text-zinc-300">
                                       v{cp.version}
                                     </span>
                                   </div>
                                 </div>
 
-                                <div>
-                                  <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                                    详细介绍
-                                  </div>
-                                  <p className="mt-1 text-[12px] leading-relaxed text-zinc-600 dark:text-zinc-300">
-                                    {cp.description}
-                                  </p>
-                                </div>
-
                                 {cp.capabilities.length > 0 && (
                                   <div>
                                     <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                                      包含能力
+                                      {t("settings.plugins.capabilities")}
                                     </div>
                                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                                       {cp.capabilities.map((cap) => (
@@ -1816,7 +1845,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 {cpCommands.length > 0 && (
                                   <div>
                                     <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                                      提供的命令与快捷键
+                                      {t("settings.plugins.commandsAndShortcuts")}
                                     </div>
                                     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1.5">
                                       {cpCommands.map((command) => (
@@ -1837,7 +1866,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                               ))}
                                             </span>
                                           ) : (
-                                            <span className="text-[10px] text-zinc-400">未设置快捷键</span>
+                                            <span className="text-[10px] text-zinc-400">{t("settings.plugins.noShortcut")}</span>
                                           )}
                                         </div>
                                       ))}
@@ -1864,7 +1893,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
                       {plugins.map((plugin) => {
                         const isEnabled = enabledPluginIds.includes(plugin.id);
-                        const err = plugin.loadError || pluginRuntimeErrors[plugin.id];
+                        const rawErr = plugin.loadError || pluginRuntimeErrors[plugin.id];
+                        const err = rawErr ? formatBackendError(rawErr, locale) : "";
                         const schema = plugin.manifest.settingsSchema || [];
                         const isExpanded = expandedPluginId === plugin.id;
                         const resolvedCfg = resolvePluginSettingsWithDefaults(
@@ -1952,12 +1982,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     className="h-7.5 px-2.5 rounded-lg border border-zinc-300 dark:border-[#3c3c40] bg-zinc-900 dark:bg-zinc-100 text-[11.5px] font-medium text-white dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-white disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer transition-colors"
                                   >
                                     {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                                    <span>{isBusy ? "更新中" : "更新"}</span>
+                                    <span>{isBusy ? t("settings.plugins.updating") : t("settings.plugins.update")}</span>
                                   </button>
                                 ) : updateSource ? (
                                   <button
                                     type="button"
-                                    title="独立检查此插件更新"
+                                    title={t("settings.plugins.checkOneTitle")}
                                     disabled={isCheckingOne || isBusy}
                                     onClick={() => void handleCheckOnePlugin(plugin)}
                                     className="w-7.5 h-7.5 rounded-lg border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-500 hover:text-zinc-900 dark:hover:text-[#f9fafb] disabled:opacity-50 flex items-center justify-center cursor-pointer transition-colors"
@@ -1972,7 +2002,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                                 <button
                                   type="button"
-                                  title="卸载插件"
+                                  title={t("settings.plugins.uninstallTitle")}
                                   disabled={isBusy}
                                   onClick={() => void handleUninstallPlugin(plugin)}
                                   className="w-7.5 h-7.5 rounded-lg border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-50 flex items-center justify-center cursor-pointer transition-colors"
@@ -1982,8 +2012,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                                 <button
                                   type="button"
-                                  title={isExpanded ? "收起" : "展开"}
-                                  aria-label={`${isExpanded ? "收起" : "展开"}${plugin.manifest.name || plugin.id}介绍与设置`}
+                                  title={isExpanded ? t("settings.plugins.collapse") : t("settings.plugins.expand")}
+                                  aria-label={isExpanded ? t("settings.plugins.collapseExtAria", { name: plugin.manifest.name || plugin.id }) : t("settings.plugins.expandExtAria", { name: plugin.manifest.name || plugin.id })}
                                   aria-expanded={isExpanded}
                                   onClick={() =>
                                     setExpandedPluginId(isExpanded ? null : plugin.id)
@@ -2046,19 +2076,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     <div className="space-y-3 rounded-lg border border-zinc-200/80 bg-white/75 p-3 text-[11.5px] dark:border-[#343538] dark:bg-[#222224]/75">
                                     <div className="grid gap-1.5 sm:grid-cols-2">
                                       <div className="min-w-0">
-                                        <span className="text-zinc-400 dark:text-zinc-500">插件 ID：</span>
+                                        <span className="text-zinc-400 dark:text-zinc-500">{t("settings.plugins.idLabel")}</span>
                                         <span className="break-all font-mono text-zinc-600 dark:text-zinc-300">
                                           {plugin.id}
                                         </span>
                                       </div>
                                       <div>
-                                        <span className="text-zinc-400 dark:text-zinc-500">版本：</span>
+                                        <span className="text-zinc-400 dark:text-zinc-500">{t("settings.plugins.versionLabel")}</span>
                                         <span className="font-mono text-zinc-600 dark:text-zinc-300">
                                           v{plugin.manifest.version || "1.0.0"}
                                         </span>
                                         {plugin.manifest.author && (
                                           <span className="ml-3">
-                                            <span className="text-zinc-400 dark:text-zinc-500">作者：</span>
+                                            <span className="text-zinc-400 dark:text-zinc-500">{t("settings.plugins.authorLabel")}</span>
                                             <span className="text-zinc-600 dark:text-zinc-300">
                                               {plugin.manifest.author}
                                             </span>
@@ -2068,26 +2098,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     </div>
                                     {updateSource && (
                                       <div className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400">
-                                        <span>更新源：</span>
+                                        <span>{t("settings.plugins.updateSourceLabel")}</span>
                                         <span className="font-mono text-zinc-600 dark:text-zinc-300 truncate">
                                           {updateSource}
                                         </span>
                                       </div>
                                     )}
 
-                                <div>
-                                  <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                                    详细介绍
-                                  </div>
-                                  <p className="mt-1 text-[12px] leading-relaxed text-zinc-600 dark:text-zinc-300">
-                                    {plugin.manifest.description || "该插件未提供文字介绍。"}
-                                  </p>
-                                </div>
-
                                 {pluginCommands.length > 0 && (
                                   <div>
                                     <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                                      提供的命令与快捷键
+                                      {t("settings.plugins.commandsAndShortcuts")}
                                     </div>
                                     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1.5">
                                       {pluginCommands.map((command) => (
@@ -2108,7 +2129,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                               ))}
                                             </span>
                                           ) : (
-                                            <span className="text-[10px] text-zinc-400">未设置快捷键</span>
+                                            <span className="text-[10px] text-zinc-400">{t("settings.plugins.noShortcut")}</span>
                                           )}
                                         </div>
                                       ))}
@@ -2119,7 +2140,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 {schema.length > 0 && (
                                   <div className="space-y-2.5 border-t border-zinc-200/70 pt-3 dark:border-zinc-800/80">
                                     <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                                      详细设置
+                                      {t("settings.plugins.detailSettings")}
                                     </div>
                                     {schema.map((field) => {
                               const val = resolvedCfg[field.key];
@@ -2235,10 +2256,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[12px] font-medium text-zinc-500 dark:text-zinc-400">
-                        官方扩展目录
-                      </span>
-                      <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                        按需从各独立开源仓库安装
+                        {t("settings.plugins.officialDirectory")}
                       </span>
                     </div>
                     <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
@@ -2266,7 +2284,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
-                                title="打开 GitHub 仓库"
+                                title={t("settings.plugins.openRepoTitle")}
                                 onClick={() =>
                                   void invoke("open_path_in_system", {
                                     path: `https://github.com/${item.repository}`,
@@ -2279,7 +2297,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </button>
                               {installed ? (
                                 <span className="h-7.5 px-2.5 rounded-lg border border-zinc-200/80 dark:border-[#303034] bg-zinc-100/70 dark:bg-[#242427] text-[11.5px] text-zinc-500 dark:text-zinc-400 inline-flex items-center">
-                                  已安装
+                                  {t("settings.plugins.installedBadge")}
                                 </span>
                               ) : (
                                 <button
@@ -2289,7 +2307,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   className="h-7.5 px-3 rounded-lg border border-zinc-200 dark:border-[#323236] bg-white dark:bg-[#222225] text-[12px] font-medium text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#2c2c30] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                                 >
                                   {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                                  <span>{busy ? "安装中" : "安装"}</span>
+                                  <span>{busy ? t("settings.plugins.installing") : t("settings.plugins.install")}</span>
                                 </button>
                               )}
                             </div>
@@ -2302,14 +2320,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {/* Install from any GitHub Repository */}
                   <div className="rounded-xl border border-zinc-200/80 dark:border-[#2a2a2d] bg-zinc-50/40 dark:bg-[#1a1a1c] p-3.5 space-y-2">
                     <div className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                      从 GitHub 仓库安装第三方插件（填写 <span className="font-mono">owner/repo</span>）
+                      {t("settings.plugins.customRepoLabel")}
                     </div>
                     <div className="flex items-center gap-2">
                       <input
                         type="text"
                         value={customRepoDraft}
                         onChange={(e) => setCustomRepoDraft(e.target.value)}
-                        placeholder="owner/repo 或 https://github.com/owner/repo"
+                        placeholder={t("settings.plugins.customRepoPlaceholder")}
                         className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-[#323236] bg-white dark:bg-[#151517] text-[12px] font-mono text-zinc-800 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500 transition-colors"
                       />
                       <button
@@ -2319,7 +2337,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className="h-8 px-3.5 rounded-lg border border-zinc-200 dark:border-[#323236] bg-white dark:bg-[#222225] text-[12px] font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2c2c30] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
                       >
                         {installingCustomRepo ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                        <span>{installingCustomRepo ? "安装中" : "安装"}</span>
+                        <span>{installingCustomRepo ? t("settings.plugins.installing") : t("settings.plugins.install")}</span>
                       </button>
                     </div>
                   </div>
@@ -2368,10 +2386,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <span className="text-zinc-300 dark:text-zinc-700">·</span>
                         <span>
                           {updatablePlugins.length > 0
-                            ? `${updatablePlugins.length} 项插件可更新`
+                            ? t("settings.about.updatablePlugins", { count: updatablePlugins.length })
                             : hasAppUpdate && updateState.app?.version
-                              ? `发现主程序 v${updateState.app.version}`
-                              : "已是最新"}
+                              ? t("settings.about.foundAppUpdate", { version: updateState.app.version })
+                              : t("settings.about.upToDate")}
                         </span>
                       </>
                     )}
@@ -2390,7 +2408,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-[#242427]"
                   }`}
                 >
-                  更新源
+                  {t("settings.about.updateSource")}
                 </button>
                 <button
                   type="button"
@@ -2403,7 +2421,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ) : (
                     <RefreshCw className="w-3.5 h-3.5" />
                   )}
-                  <span>{checkingUpdate ? "检查中" : "检查更新"}</span>
+                  <span>{checkingUpdate ? t("settings.about.checking") : t("settings.about.checkUpdates")}</span>
                 </button>
               </div>
             </div>
@@ -2423,14 +2441,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <section className="rounded-xl border border-zinc-200/80 dark:border-[#2a2a2d] bg-zinc-50/50 dark:bg-[#1a1a1c] p-4 space-y-3.5">
                     <div className="space-y-1.5">
                       <label className="block text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                        GitHub 下载镜像前缀（可选，留空直连官方 GitHub Releases）
+                        {t("settings.about.mirrorLabel")}
                       </label>
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
                           value={mirrorPrefixDraft}
                           onChange={(e) => setMirrorPrefixDraft(e.target.value)}
-                          placeholder="留空直连，例如 https://gh-proxy.com/"
+                          placeholder={t("settings.about.mirrorPlaceholder")}
                           autoComplete="off"
                           className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-[#323236] bg-white dark:bg-[#151517] text-[12px] font-mono text-zinc-800 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500 transition-colors"
                         />
@@ -2439,24 +2457,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           onClick={() => {
                             onUpdateSettings({ downloadMirrorPrefix: mirrorPrefixDraft.trim() });
                             setUpdateStatusNotice(
-                              mirrorPrefixDraft.trim() ? "镜像前缀已保存" : "已恢复直连 GitHub"
+                              mirrorPrefixDraft.trim() ? t("settings.about.mirrorSaved") : t("settings.about.mirrorCleared")
                             );
                             setLocalUpdateError(null);
                             onClearUpdateError();
                           }}
                           className="h-8 px-3.5 rounded-lg border border-zinc-200 dark:border-[#323236] bg-white dark:bg-[#222225] text-[12px] font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2c2c30] cursor-pointer transition-colors shrink-0"
                         >
-                          保存
+                          {t("common.save")}
                         </button>
                       </div>
                     </div>
                     <div className="pt-3 border-t border-zinc-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-4">
                       <div>
                         <div className="text-[12px] font-medium text-zinc-800 dark:text-zinc-200">
-                          自动检查更新
+                          {t("settings.about.autoCheckTitle")}
                         </div>
                         <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                          启动后及每 4 小时静默检查主程序与已安装插件更新
+                          {t("settings.about.autoCheckDesc")}
                         </div>
                       </div>
                       <button
@@ -2506,7 +2524,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           ? appUpdateProgress.message
                           : (
                             <>
-                              发现新版本 <span className="font-mono">v{updateState.app.version}</span>
+                              {t("settings.about.newVersionFound")} <span className="font-mono">v{updateState.app.version}</span>
                             </>
                           )}
                       </span>
@@ -2514,7 +2532,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {!installingAppUpdate && (
                           <button
                             type="button"
-                            title="打开发行版页面"
+                            title={t("settings.about.openReleasePage")}
                             onClick={() =>
                               void invoke("open_path_in_system", {
                                 path:
@@ -2535,7 +2553,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           className="h-7 px-3 rounded-md border border-zinc-300 dark:border-[#3c3c40] bg-zinc-900 dark:bg-zinc-100 text-[11.5px] font-medium text-white dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-white disabled:opacity-60 inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-default transition-colors"
                         >
                           {installingAppUpdate && <Loader2 className="w-3 h-3 animate-spin" />}
-                          <span>{installingAppUpdate ? "更新中" : "立即更新"}</span>
+                          <span>{installingAppUpdate ? t("settings.plugins.updating") : t("settings.about.updateNow")}</span>
                         </button>
                       </div>
                     </div>
@@ -2576,7 +2594,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <section className="rounded-xl border border-zinc-200/80 dark:border-[#2a2a2d] bg-zinc-50/40 dark:bg-[#1a1a1c] overflow-hidden divide-y divide-zinc-200/70 dark:divide-zinc-800/80">
                 <div className="px-4 py-2.5 flex items-center justify-between">
                   <span className="text-[12px] font-medium text-zinc-700 dark:text-zinc-300">
-                    可更新插件
+                    {t("settings.about.updatablePluginsHeading")}
                   </span>
                   {updatablePlugins.length > 1 && (
                     <button
@@ -2585,7 +2603,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="text-[11.5px] font-medium text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3 h-3" />
-                      <span>全部更新</span>
+                      <span>{t("settings.about.updateAll")}</span>
                     </button>
                   )}
                 </div>
@@ -2615,7 +2633,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className="h-7 px-3 rounded-lg border border-zinc-200 dark:border-[#323236] bg-white dark:bg-[#222225] text-[12px] text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2c2c30] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
                       >
                         {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                        <span>{busy ? "更新中" : "更新"}</span>
+                        <span>{busy ? t("settings.plugins.updating") : t("settings.plugins.update")}</span>
                       </button>
                     </div>
                   );
@@ -2626,7 +2644,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {/* Minimalist Monochrome Version History */}
             <section className="space-y-3">
               <h2 className="text-[12px] font-medium text-zinc-400 dark:text-zinc-500 tracking-wide">
-                版本记录
+                {t("settings.about.changelogHeading")}
               </h2>
 
               <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800/75 border-t border-b border-zinc-200/70 dark:border-zinc-800/75">
@@ -2648,7 +2666,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           </span>
                           {isCurrent && (
                             <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                              当前
+                              {t("settings.plugins.versionCurrent")}
                             </span>
                           )}
                           {release.summary && (
@@ -2679,8 +2697,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   key={i}
                                   className="flex items-baseline gap-3 text-[12.5px] leading-relaxed text-zinc-600 dark:text-zinc-300"
                                 >
-                                  <span className="w-7 shrink-0 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
-                                    {CHANGELOG_TAG_LABELS[item.tag] ?? "变更"}
+                                  <span className="w-8 shrink-0 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
+                                    {CHANGELOG_TAG_KEYS[item.tag] ? t(CHANGELOG_TAG_KEYS[item.tag]) : t("changelog.tag.other")}
                                   </span>
                                   <span>{item.text}</span>
                                 </li>
@@ -2710,14 +2728,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索设置..."
+              placeholder={t("settings.searchPlaceholder")}
               className="w-full h-8 rounded-full border border-zinc-200/90 dark:border-[#353638] bg-white dark:bg-[#222224] pl-8 pr-7 text-[12.5px] text-zinc-800 dark:text-[#f9fafb] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-500 dark:focus:border-[#63666c] transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                title="清空搜索"
+                title={t("settings.clearSearch")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -2763,7 +2781,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <span className="relative z-10 truncate">{item.label}</span>
                       {item.id === "env_status" && (
                         <span
-                          title={envHealthy ? "环境正常" : "依赖缺失"}
+                          title={envHealthy ? t("settings.envHealthy") : t("settings.envMissing")}
                           className={`relative z-10 w-2 h-2 rounded-full shrink-0 ${
                             checkingHealth
                               ? "bg-amber-400 animate-pulse"
@@ -2775,8 +2793,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       )}
                       {item.id === "about" && hasAnyUpdate && (
                         <span
-                          title="有可用更新"
-                          aria-label="有可用更新"
+                          title={t("settings.updateAvailable")}
+                          aria-label={t("settings.updateAvailable")}
                           className="relative z-10 w-1.5 h-1.5 rounded-full shrink-0 bg-zinc-900 dark:bg-zinc-100"
                         />
                       )}
@@ -2814,7 +2832,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             ) : (
               <div className="py-16 text-center text-[13px] text-zinc-400 dark:text-zinc-500">
-                未找到与 “{searchQuery}” 相关的设置项
+                {t("settings.noSearchMatches", { query: searchQuery })}
               </div>
             )
           ) : (

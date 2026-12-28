@@ -1,3 +1,5 @@
+import type { ResolvedLocale } from "./i18n";
+
 export type ChangelogTag = "feat" | "ui" | "perf" | "fix";
 
 export interface ChangelogItem {
@@ -38,3 +40,34 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
     ],
   },
 ];
+
+const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.1.0",
+    date: "2026-12-28",
+    summary: "Major long-document editing & preview performance gains, PDF link hover UX, and UI motion polish",
+    items: [
+      { tag: "perf", text: "Improved long-document Markdown typing responsiveness via batched state sync, viewport-only math highlighting, cached delimiter context, and debounced writing suggestions & reference jumps" },
+      { tag: "perf", text: "Boosted mord live preview & zoom framerate by caching block heights and inline HTML, isolating active-line re-renders per page, and using single-layer GPU-composited resize zoom" },
+      { tag: "perf", text: "Moved file I/O, directory scanning, and state persistence off the UI thread, streamed local images as binary, and lazy-loaded settings and Python conversion dependencies" },
+      { tag: "feat", text: "Added hover link tooltips in PDFView (showing target URL or resolved page number) and Ctrl/Cmd + Click navigation without interfering with text selection" },
+      { tag: "feat", text: "Added api.ui.renderMath and api.ui.openExternalUrl to the external Plugin API" },
+      { tag: "ui", text: "Added smooth expand/collapse transitions for editor search, cross-reference picker, and split views, plus refined plugin update notices and settings spacing" },
+    ],
+  },
+  {
+    version: "1.0.0",
+    date: "2026-12-27",
+    summary: "Initial open-source release",
+    items: [
+      { tag: "feat", text: "Desktop Markdown workbench for academic and long-form writing with multi-folder workspaces, 3-pane layout, split editors, and detached windows" },
+      { tag: "feat", text: "Built-in mord typesetting engine with live paginated preview, programmatic templates, native Word equations, and multi-chapter merge export (.docx)" },
+      { tag: "feat", text: "Built-in cross-references, writing suggestions, inline diff, document outline, content statistics, Git integration, and PDFView reader" },
+      { tag: "feat", text: "Open external plugin architecture and official plugin directory with tokenless GitHub Releases updates and SHA256 verification" },
+    ],
+  },
+];
+
+export function getAppChangelog(locale: ResolvedLocale): ReleaseNoteEntry[] {
+  return locale === "en" ? APP_CHANGELOG_EN : APP_CHANGELOG;
+}

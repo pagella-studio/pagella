@@ -88,7 +88,7 @@ export function installTooltips(): () => void {
     const vh = window.innerHeight;
 
     // Elements inside the left activity rail pop cleanly to the right.
-    const inLeftRail = Boolean(target.closest('nav[aria-label="功能导航"]'));
+    const inLeftRail = Boolean(target.closest('[data-activity-rail="true"]'));
     let left: number;
     let top: number;
 

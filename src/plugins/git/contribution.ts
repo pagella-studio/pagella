@@ -1,3 +1,4 @@
+import { formatBackendError, subscribeLocale, t, type MessageKey } from "../../i18n";
 import type { CorePluginApi } from "../pluginManager";
 import type { GitRequest, GitResponse } from "../gitTypes";
 import "./git.css";
@@ -43,20 +44,45 @@ function pathKey(path: string): string {
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return formatBackendError(error);
 }
 
-const statusLabels: Record<string, string> = {
-  A: "新增", D: "删除", M: "修改", R: "重命名", C: "复制",
-  T: "类型改变", U: "冲突", "?": "未跟踪",
+const STATUS_LABEL_KEYS: Record<string, MessageKey> = {
+  A: "git.status.A",
+  D: "git.status.D",
+  M: "git.status.M",
+  R: "git.status.R",
+  C: "git.status.C",
+  T: "git.status.T",
+  U: "git.status.U",
+  "?": "git.status.untracked",
 };
+
+function getStatusLabel(code: string): string {
+  const key = STATUS_LABEL_KEYS[code];
+  return key ? t(key) : code;
+}
+
+const REMOTE_OP_LABEL_KEYS: Record<string, MessageKey> = {
+  fetch: "git.op.fetch",
+  pull: "git.op.pull",
+  push: "git.op.push",
+  sync: "git.op.sync",
+  publish: "git.op.publish",
+  setUpstream: "git.op.setUpstream",
+};
+
+function getRemoteOpLabel(op: string): string {
+  const key = REMOTE_OP_LABEL_KEYS[op];
+  return key ? t(key) : t("git.op.generic");
+}
 
 function renderDiff(host: HTMLElement, text: string, path: string): void {
   const location = element("p", "mdt-git-location", path);
   const diff = element("pre", "mdt-git-diff");
   const code = element("code");
   let inHunk = false;
-  const lines = (text || "").replace(/\n$/, "").split("\n");
+  const lines = formatBackendError(text || "").replace(/\n$/, "").split("\n");
   for (const line of lines) {
     if (line.startsWith("diff --git ")) inHunk = false;
     if (!inHunk && /^(index |--- |\+\+\+ )/.test(line)) continue;
@@ -70,7 +96,7 @@ function renderDiff(host: HTMLElement, text: string, path: string): void {
     code.append(element("span", `mdt-git-line mdt-git-line-${kind}`, line || " "));
   }
   diff.append(code);
-  host.replaceChildren(location, text ? diff : element("p", "mdt-git-note", "没有可显示的差异。"));
+  host.replaceChildren(location, text ? diff : element("p", "mdt-git-note", t("git.noDiff")));
 }
 
 function graphLanes(lanes: string, previous?: string, next?: string): HTMLSpanElement {
@@ -122,7 +148,7 @@ function renderGraph(host: HTMLElement, text: string, openCommit: (hash: string)
   for (const [index, fields] of rows.entries()) {
     const [lanes, hash, date, author, refs, ...subject] = fields;
     const row = hash
-      ? button("", () => openCommit(hash), { className: "mdt-git-graph-row", title: "查看提交 " + hash })
+      ? button("", () => openCommit(hash), { className: "mdt-git-graph-row", title: t("git.viewCommit", { hash }) })
       : element("div", "mdt-git-graph-row");
     const paths = graphLanes(lanes, rows[index - 1]?.[0], rows[index + 1]?.[0]);
     row.append(paths);
@@ -131,7 +157,7 @@ function renderGraph(host: HTMLElement, text: string, openCommit: (hash: string)
       const label = element("span", "mdt-git-graph-subject", message);
       label.title = [message, hash, date, author, refs].filter(Boolean).join("\n");
       row.title = label.title;
-      row.setAttribute("aria-label", "查看提交 " + label.title);
+      row.setAttribute("aria-label", t("git.viewCommit", { hash: label.title }));
       row.append(label);
       if (refs) {
         const badge = element("span", "mdt-git-graph-ref", refs);
@@ -158,14 +184,6 @@ export function activateGit(api: CorePluginApi): void {
   let changesShare = 55;
   const commitDrafts = new Map<string, string>();
   const pending = new Map<string, string>();
-  const remoteLabels: Record<string, string> = {
-    fetch: "抓取",
-    pull: "拉取",
-    push: "推送",
-    sync: "同步",
-    publish: "发布分支",
-    setUpstream: "设置上游",
-  };
   const errors = new Map<string, string>();
   let selectedFolder = "";
   let lastStatus: { folder: string; value: GitStatus } | undefined;
@@ -294,24 +312,24 @@ export function activateGit(api: CorePluginApi): void {
             tab.path && !tab.isVirtual && (tab.dirty || tab.loading) &&
             (reqPath ? pathKey(tab.path) === prefix + pathKey(reqPath) : pathKey(tab.path).startsWith(prefix)));
           if (dirty) {
-            api.notify("请先保存要暂存的文稿，Git 读取的是磁盘内容。");
+            api.notify(t("git.saveBeforeStage"));
             return;
           }
         }
-        pending.set(target, remoteLabels[request.operation] || "Git 操作");
+        pending.set(target, request.operation);
         errors.delete(target);
         paint();
         try {
           const currentRevision = status?.kind === "repository" ? status.revision : undefined;
           const payload = { revision: currentRevision, ...request } as GitRequest;
           const result = await api.git.run(target, payload);
-          if (remoteLabels[request.operation] && typeof result === "string") api.notify(result);
+          if (REMOTE_OP_LABEL_KEYS[request.operation] && typeof result === "string") api.notify(formatBackendError(result));
           if (lastStatus?.folder === target) lastStatus = undefined;
-          if (request.operation === "commit") api.notify("已提交暂存的改动");
+          if (request.operation === "commit") api.notify(t("git.committed"));
           try {
             await after?.(target);
           } catch (reason) {
-            api.notify("Git 操作已完成，刷新工作区失败：" + errorText(reason));
+            api.notify(t("git.refreshFailedAfterOp", { error: errorText(reason) }));
           }
         } catch (error) {
           const message = errorText(error);
@@ -320,7 +338,7 @@ export function activateGit(api: CorePluginApi): void {
         } finally {
           if (request.operation === "pull" || request.operation === "sync") {
             try { await api.git.refreshWorkspace(); }
-            catch (error) { api.notify("刷新工作区失败：" + errorText(error)); }
+            catch (error) { api.notify(t("git.refreshFailed", { error: errorText(error) })); }
           }
           pending.delete(target);
           activePanel?.operationFinished(target);
@@ -338,7 +356,7 @@ export function activateGit(api: CorePluginApi): void {
           title,
           width,
           render(host) {
-            host.replaceChildren(element("p", "mdt-git-note", "正在读取…"));
+            host.replaceChildren(element("p", "mdt-git-note", t("git.loading")));
             let closed = false;
             api.git.run(target, request).then(
               (text) => { if (!closed) renderOutput(host, String(text ?? "")); },
@@ -351,13 +369,13 @@ export function activateGit(api: CorePluginApi): void {
         });
       }
 
-      function canChangeBranch(action = "切换分支"): boolean {
+      function canChangeBranch(action = t("git.actionSwitchBranch")): boolean {
         const prefix = `${pathKey(folder)}/`;
         const hasUnsaved = api.workspace.getOpenTabs().some(
           (tab) => (tab.dirty || tab.loading) && !tab.isVirtual && tab.path && pathKey(tab.path).startsWith(prefix)
         );
         if (hasUnsaved) {
-          api.notify("请先保存当前仓库中有未保存修改的文档，再" + action + "。");
+          api.notify(t("git.saveBeforeBranch", { action }));
         }
         return !hasUnsaved;
       }
@@ -365,14 +383,14 @@ export function activateGit(api: CorePluginApi): void {
       function createBranch() {
         const source = folder;
         api.ui.openModal({
-          title: "新建分支",
+          title: t("git.newBranchTitle"),
           render(host, close) {
             const form = element("form", "mdt-git-branch-form");
             const input = element("input", "mdt-git-field");
-            input.placeholder = "分支名";
-            input.setAttribute("aria-label", "分支名");
+            input.placeholder = t("git.branchNamePlaceholder");
+            input.setAttribute("aria-label", t("git.branchNamePlaceholder"));
             input.required = true;
-            const submit = button("新建并切换", null, { className: "mdt-git-primary" });
+            const submit = button(t("git.createAndSwitch"), null, { className: "mdt-git-primary" });
             submit.type = "submit";
             form.append(input, submit);
             form.addEventListener("submit", (event) => {
@@ -408,7 +426,7 @@ export function activateGit(api: CorePluginApi): void {
           else foldedGroups.delete(key);
           disclosure.setAttribute("aria-expanded", String(!files.hidden));
         }, { title, className: "mdt-git-group-toggle" });
-        disclosure.setAttribute("aria-label", `${title}，${changes.length} 项`);
+        disclosure.setAttribute("aria-label", t("git.groupAria", { title, count: changes.length }));
         disclosure.setAttribute("aria-controls", files.id);
         disclosure.setAttribute("aria-expanded", String(!files.hidden));
         disclosure.append(
@@ -416,18 +434,18 @@ export function activateGit(api: CorePluginApi): void {
           element("span", "", title),
           element("span", "mdt-git-count", String(changes.length))
         );
-        const action = conflicts ? "标记为已解决并暂存" : staged ? "撤销暂存" : "暂存";
+        const action = conflicts ? t("git.actionResolveStage") : staged ? t("git.actionUnstage") : t("git.actionStage");
         const symbol = conflicts ? "✓" : staged ? "−" : "+";
         const limit = limits.get(key) || 250;
         const all = button(symbol, async () => {
           if (changes.length > limit) {
-            const operation = staged ? "撤销暂存" : "暂存";
-            if (!window.confirm("当前仅列出前 " + limit + " 项。确认" + operation + "全部 " + changes.length + " 项？")) return;
+            const operation = staged ? t("git.actionUnstage") : t("git.actionStage");
+            if (!window.confirm(t("git.confirmBulkStage", { limit, action: operation, total: changes.length }))) return;
           }
           if (head.isConnected) void mutate({ operation: staged ? "unstageAll" : "stageAll" });
         }, {
           disabled: busy || Boolean(repoStatus?.changes.some((change) => change.conflicted)),
-          title: staged ? "取消全部暂存" : "全部暂存",
+          title: staged ? t("git.unstageAll") : t("git.stageAll"),
           className: "mdt-git-icon mdt-git-stage-icon",
         });
         all.dataset.focus = `all:${staged}`;
@@ -444,21 +462,21 @@ export function activateGit(api: CorePluginApi): void {
           const code = change.conflicted ? "U" : staged ? change.index : change.worktree;
           const badge = element("span", "mdt-git-code", code);
           badge.dataset.status = code;
-          badge.title = statusLabels[code] || code;
+          badge.title = getStatusLabel(code);
           badge.setAttribute("aria-hidden", "true");
           const path = change.originalPath ? `${change.originalPath} → ${change.path}` : change.path;
           const displayName = filename(change.path);
           const name = button("", () => showOutput(
-            `${staged ? "已暂存差异" : "工作树差异"} · ${displayName}`,
+            staged ? t("git.stagedDiff", { name: displayName }) : t("git.worktreeDiff", { name: displayName }),
             { operation: "diff", path: change.path, staged, revision: repoStatus?.revision },
             (host, text) => renderDiff(host, text, path),
             "wide"
           ), {
             disabled: busy,
-            title: `查看差异 · ${path}`,
+            title: t("git.viewDiff", { path }),
             className: "mdt-git-filename",
           });
-          name.setAttribute("aria-label", `查看差异 · ${path} · ${badge.title}`);
+          name.setAttribute("aria-label", t("git.viewDiffAria", { path, status: badge.title }));
           if ((names.get(displayName) ?? 0) > 1) name.dataset.duplicate = "true";
           const filePath = element("span", "mdt-git-path");
           filePath.append(element("span", "mdt-git-basename", displayName));
@@ -471,7 +489,7 @@ export function activateGit(api: CorePluginApi): void {
             symbol,
             async () => {
               const source = folder;
-              if (conflicts && !window.confirm("确认已解决此文件的冲突，并暂存当前磁盘版本？\n" + path)) return;
+              if (conflicts && !window.confirm(t("git.confirmResolve", { path }))) return;
               if (source !== folder || !row.isConnected) return;
               await mutate({ operation: conflicts ? "resolve" : staged ? "unstage" : "stage", path: change.path });
             },
@@ -482,7 +500,7 @@ export function activateGit(api: CorePluginApi): void {
           files.append(row);
         }
         if (limit < changes.length) {
-          const more = button("再显示 " + Math.min(250, changes.length - limit) + " 项", () => {
+          const more = button(t("git.showMore", { count: Math.min(250, changes.length - limit) }), () => {
             limits.set(key, limit + 250);
             paint();
             const listBtns = panel.querySelectorAll<HTMLElement>("#" + files.id + " .mdt-git-filename");
@@ -499,7 +517,7 @@ export function activateGit(api: CorePluginApi): void {
         const picker = element("div", "mdt-git-select mdt-git-root");
         const roots = element("button", "mdt-git-select-trigger");
         roots.type = "button";
-        roots.setAttribute("aria-label", "Git 仓库目录");
+        roots.setAttribute("aria-label", t("git.repoDirAria"));
         roots.setAttribute("aria-haspopup", "listbox");
         const value = element("span", "mdt-git-select-value", filename(folder));
         roots.append(value);
@@ -509,7 +527,7 @@ export function activateGit(api: CorePluginApi): void {
             anchor: roots,
             options: folders.map((path) => ({ value: path, label: filename(path), hint: path })),
             value: folder,
-            ariaLabel: "Git 仓库目录",
+            ariaLabel: t("git.repoDirAria"),
             align: "start",
             prefer: "down",
             onSelect: (next) => {
@@ -529,22 +547,22 @@ export function activateGit(api: CorePluginApi): void {
         const picker = element("div", "mdt-git-select mdt-git-branch");
         const branches = element("button", "mdt-git-select-trigger");
         branches.type = "button";
-        branches.setAttribute("aria-label", "Git 分支");
+        branches.setAttribute("aria-label", t("git.branchAria"));
         branches.setAttribute("aria-haspopup", "listbox");
         const branchOptions = new Set([repoStatus?.branch || "", ...(repoStatus?.branches || [])]);
         const current = repoStatus?.branch || "";
-        const value = element("span", "mdt-git-select-value", current || "分离的 HEAD");
+        const value = element("span", "mdt-git-select-value", current || t("git.detachedHead"));
         branches.append(value);
-        branches.title = repoStatus?.branch || "分离的 HEAD";
+        branches.title = repoStatus?.branch || t("git.detachedHead");
         branches.disabled = busy || branchOptions.size <= 1;
         const source = folder;
         branches.addEventListener("click", () => {
           if (branches.disabled) return;
           api.ui.openSelectMenu({
             anchor: branches,
-            options: [...branchOptions].map((name) => ({ value: name, label: name || "分离的 HEAD", disabled: !name })),
+            options: [...branchOptions].map((name) => ({ value: name, label: name || t("git.detachedHead"), disabled: !name })),
             value: current,
-            ariaLabel: "Git 分支",
+            ariaLabel: t("git.branchAria"),
             align: "start",
             prefer: "down",
             onSelect: (branch) => {
@@ -562,31 +580,31 @@ export function activateGit(api: CorePluginApi): void {
         const source = folder;
         const hasOrigin = status?.kind === "repository" && status.remotes?.includes("origin");
         api.ui.openModal({
-          title: "添加远程仓库",
+          title: t("git.addRemoteTitle"),
           render(host, close) {
             const form = element("form", "mdt-git-remote-form");
-            const nameLabel = element("label", "", "远程名称");
+            const nameLabel = element("label", "", t("git.remoteName"));
             const name = element("input", "mdt-git-field");
             name.value = hasOrigin ? "" : "origin";
-            name.placeholder = hasOrigin ? "例如 upstream" : "origin";
+            name.placeholder = hasOrigin ? t("git.remoteNamePlaceholder") : "origin";
             name.required = true;
             nameLabel.append(name);
-            const urlLabel = element("label", "", "仓库地址");
+            const urlLabel = element("label", "", t("git.remoteUrl"));
             const url = element("input", "mdt-git-field");
-            url.placeholder = "https://… 或 git@主机:路径";
+            url.placeholder = t("git.remoteUrlPlaceholder");
             url.required = true;
             url.spellcheck = false;
             urlLabel.append(url);
             const error = element("p", "mdt-git-error");
             error.setAttribute("role", "alert");
             error.hidden = true;
-            const submit = button("添加", null, { className: "mdt-git-primary" });
+            const submit = button(t("git.add"), null, { className: "mdt-git-primary" });
             submit.type = "submit";
             let closed = false;
             form.addEventListener("submit", async (event) => {
               event.preventDefault();
               if (disposed || folder !== source || pending.has(source)) {
-                error.textContent = "当前仓库不可操作，请返回 Git 面板后重试。";
+                error.textContent = t("git.repoUnavailable");
                 error.hidden = false;
                 return;
               }
@@ -594,7 +612,7 @@ export function activateGit(api: CorePluginApi): void {
               error.hidden = true;
               await mutate({ operation: "addRemote", name: name.value, url: url.value }, () => {
                 if (!closed) close();
-                api.notify("已添加远程仓库");
+                api.notify(t("git.remoteAdded"));
               }, (message) => {
                 if (closed) return;
                 error.textContent = message;
@@ -614,7 +632,7 @@ export function activateGit(api: CorePluginApi): void {
         if (status?.kind !== "repository") return;
         const source = folder;
         const snapshot = status;
-        const label = merge ? "拉取并合并" : remoteLabels[operation];
+        const label = merge ? t("git.pullAndMerge") : getRemoteOpLabel(operation);
         const fetchOnly = operation === "fetch";
         const pulls = operation === "pull" || operation === "sync";
         const sends = operation === "push" || operation === "publish" || operation === "sync";
@@ -642,7 +660,7 @@ export function activateGit(api: CorePluginApi): void {
             const description = element("div", "mdt-git-plan");
             const details = element("div", "mdt-git-plan-details");
             const actions = element("div", "mdt-git-plan-actions");
-            const cancel = button("取消", close);
+            const cancel = button(t("common.cancel"), close);
             const submit = button(label, null, { className: "mdt-git-primary" });
             submit.type = "submit";
             actions.append(cancel, submit);
@@ -651,7 +669,7 @@ export function activateGit(api: CorePluginApi): void {
                 anchor: picker,
                 options: options.map((value) => ({ value, label: value })),
                 value: remote,
-                ariaLabel: "选择远程仓库",
+                ariaLabel: t("git.selectRemote"),
                 align: "start",
                 prefer: "down",
                 onSelect(value) {
@@ -660,16 +678,16 @@ export function activateGit(api: CorePluginApi): void {
                   picker.textContent = remote + " ▾";
                   void preview();
                 },
-              }), { title: "选择远程仓库", className: "mdt-git-field" });
+              }), { title: t("git.selectRemote"), className: "mdt-git-field" });
               form.append(picker);
             }
             const notes: Record<RemoteOp, string> = {
-              fetch: "更新远程跟踪记录，工作区文件保持原样。",
-              setUpstream: "选择已抓取的远程分支，后续拉取、推送和同步将使用该分支。",
-              publish: "推送当前分支的提交，并将同名远程分支设为上游。",
-              push: "仅推送当前分支的提交，未提交的文件留在本地。",
-              sync: "先拉取，再推送本地提交。分支已分叉时停止同步。",
-              pull: merge ? "分叉时保留合并结果供检查，解决冲突后需要手动提交。" : "仅允许快进。分支已分叉时停止拉取。",
+              fetch: t("git.note.fetch"),
+              setUpstream: t("git.note.setUpstream"),
+              publish: t("git.note.publish"),
+              push: t("git.note.push"),
+              sync: t("git.note.sync"),
+              pull: merge ? t("git.note.pullMerge") : t("git.note.pullFf"),
             };
             form.append(description, details, element("p", "mdt-git-note", notes[operation]), actions);
             host.replaceChildren(form);
@@ -680,11 +698,11 @@ export function activateGit(api: CorePluginApi): void {
               const upstream = remote + "/" + target;
               const arrow = operation === "pull" ? " ← " : operation === "sync" ? " ⇄ " : " → ";
               description.textContent = linking
-                ? (snapshot.branch || "") + " 跟踪 " + remote
+                ? t("git.trackingDesc", { branch: snapshot.branch || "", remote })
                 : fetchOnly
                   ? remote
                   : (snapshot.branch || "") + arrow + upstream;
-              details.textContent = "正在核对远程地址…";
+              details.textContent = t("git.checkingRemote");
               try {
                 const info = (await api.git.run(source, {
                   operation: "remoteInfo",
@@ -696,14 +714,14 @@ export function activateGit(api: CorePluginApi): void {
                 if (linking) {
                   const names = info.branches;
                   if (!names.length) {
-                    details.textContent = "没有可用的远程分支，请先抓取。";
+                    details.textContent = t("git.noRemoteBranches");
                     return;
                   }
                   target = (snapshot.branch && names.includes(snapshot.branch)) ? snapshot.branch : names[0];
                   const chooseBranch = button(target + " ▾", () => api.ui.openSelectMenu({
                     anchor: chooseBranch,
                     value: target,
-                    ariaLabel: "选择上游分支",
+                    ariaLabel: t("git.selectUpstreamBranch"),
                     options: names.map((value) => ({ value, label: value })),
                     align: "start",
                     prefer: "down",
@@ -712,14 +730,14 @@ export function activateGit(api: CorePluginApi): void {
                       target = value;
                       chooseBranch.textContent = value + " ▾";
                     },
-                  }), { title: "选择上游分支", className: "mdt-git-field" });
+                  }), { title: t("git.selectUpstreamBranch"), className: "mdt-git-field" });
                   details.append(chooseBranch);
                 }
-                if (pulls || fetchOnly || linking) details.append(element("div", "", "抓取地址　" + info.fetchUrl));
+                if (pulls || fetchOnly || linking) details.append(element("div", "", t("git.fetchUrl", { url: info.fetchUrl })));
                 if (sends) {
-                  details.append(element("div", "", "推送地址　" + info.pushUrl));
+                  details.append(element("div", "", t("git.pushUrl", { url: info.pushUrl })));
                   if (info.commits) {
-                    details.append(element("strong", "", operation === "publish" ? "分支提交预览（最近 10 条）" : "按本地跟踪记录待推送（最多 10 条）"));
+                    details.append(element("strong", "", operation === "publish" ? t("git.publishCommitsPreview") : t("git.pendingPushCommits")));
                     details.append(element("pre", "mdt-git-plan-commits", info.commits));
                   }
                 }
@@ -742,7 +760,7 @@ export function activateGit(api: CorePluginApi): void {
               const latestRev = status?.kind === "repository" ? status.revision : undefined;
               if (disposed || source !== folder || snapshot.revision !== latestRev || pending.has(source)) {
                 close();
-                api.notify("仓库状态已变化，请刷新后重试");
+                api.notify(t("git.repoStateChanged"));
                 return;
               }
               if (pulls && !canChangeBranch(label)) return;
@@ -782,7 +800,7 @@ export function activateGit(api: CorePluginApi): void {
             actionMenu.style.top = Math.max(8, top) + "px";
             actionMenu.style.left = Math.max(8, Math.min(window.innerWidth - width - 8, anchor.right - width)) + "px";
           });
-        }, { title: "更多", disabled: busy, className: "mdt-git-icon mdt-git-more" });
+        }, { title: t("git.more"), disabled: busy, className: "mdt-git-icon mdt-git-more" });
         trigger.setAttribute("popovertarget", actionMenu.id);
         trigger.dataset.focus = "menu";
         const add = (label: string, action: () => void, disabled = false) => {
@@ -792,26 +810,26 @@ export function activateGit(api: CorePluginApi): void {
             action();
           }, { disabled }));
         };
-        add("刷新状态", () => {
+        add(t("git.refreshStatus"), () => {
           errors.delete(folder);
           void refresh(true);
         });
         if (status?.kind === "repository") {
           if (status.remotes?.length) {
-            add("抓取", () => remoteAction("fetch"));
+            add(t("git.op.fetch"), () => remoteAction("fetch"));
             const enabled = Boolean(status.branch && status.hasCommits && !status.merging);
             if (status.upstreamRemote && status.remotes.includes(status.upstreamRemote)) {
-              add("拉取…", () => remoteAction("pull"), !enabled);
-              add("拉取并合并…", () => remoteAction("pull", true), !enabled);
-              add("推送…", () => remoteAction("push"), !enabled);
-              add("同步…", () => remoteAction("sync"), !enabled);
+              add(t("git.menuPull"), () => remoteAction("pull"), !enabled);
+              add(t("git.menuPullMerge"), () => remoteAction("pull", true), !enabled);
+              add(t("git.menuPush"), () => remoteAction("push"), !enabled);
+              add(t("git.menuSync"), () => remoteAction("sync"), !enabled);
             } else {
-              add("发布分支…", () => remoteAction("publish"), !enabled || Boolean(status.upstream));
+              add(t("git.menuPublish"), () => remoteAction("publish"), !enabled || Boolean(status.upstream));
             }
-            add("设置上游…", () => remoteAction("setUpstream"), !enabled);
+            add(t("git.menuSetUpstream"), () => remoteAction("setUpstream"), !enabled);
           }
-          add("添加远程仓库…", addRemote);
-          add("新建并切换分支…", createBranch, !status.hasCommits);
+          add(t("git.menuAddRemote"), addRemote);
+          add(t("git.menuCreateBranch"), createBranch, !status.hasCommits);
         }
         return [trigger, actionMenu];
       }
@@ -819,18 +837,18 @@ export function activateGit(api: CorePluginApi): void {
       function composer(canCommit: boolean, busy: boolean): HTMLFormElement {
         const form = element("form", "mdt-git-commit");
         const message = element("textarea", "mdt-git-field");
-        message.placeholder = "提交说明";
-        message.setAttribute("aria-label", "提交说明");
+        message.placeholder = t("git.commitPlaceholder");
+        message.setAttribute("aria-label", t("git.commitPlaceholder"));
         message.dataset.focus = "message";
         message.rows = 1;
         message.value = commitDrafts.get(folder) || "";
         message.readOnly = busy;
         const disabled = !canCommit || busy;
-        const submit = button("提交", null, {
+        const submit = button(t("git.commitBtn"), null, {
           disabled: disabled || !message.value.trim(), className: "mdt-git-primary",
         });
         submit.type = "submit";
-        submit.title = canCommit ? "提交 (Ctrl+Enter)" : "暂存改动后可提交";
+        submit.title = canCommit ? t("git.commitShortcut") : t("git.stageToCommit");
         message.addEventListener("input", () => {
           commitDrafts.set(folder, message.value);
           submit.disabled = disabled || !message.value.trim();
@@ -847,7 +865,7 @@ export function activateGit(api: CorePluginApi): void {
           const value = message.value.trim();
           if (disabled || !value) return;
           const hasBranch = status?.kind === "repository" && Boolean(status.branch);
-          if (!hasBranch && !window.confirm("当前 HEAD 已分离。此次提交不会归入本地分支，仍要提交吗？")) return;
+          if (!hasBranch && !window.confirm(t("git.confirmDetachedCommit"))) return;
           if (!form.isConnected || message.value.trim() !== value) return;
           void mutate({ operation: "commit", message: value }, (target) => { commitDrafts.delete(target); });
         });
@@ -862,11 +880,11 @@ export function activateGit(api: CorePluginApi): void {
         if (graphError) host.replaceChildren(element("p", "mdt-git-error", graphError));
         else if (hasCommits && graphText) {
           renderGraph(host, graphText, (hash) => showOutput(
-            "提交详情 · " + hash, { operation: "show", hash },
+            t("git.commitDetailTitle", { hash }), { operation: "show", hash },
             (body, text) => renderDiff(body, text, hash), "wide"
           ));
         } else {
-          host.replaceChildren(element("p", "mdt-git-note", hasCommits ? "正在读取提交图…" : "暂无提交。"));
+          host.replaceChildren(element("p", "mdt-git-note", hasCommits ? t("git.loadingGraph") : t("git.noCommits")));
         }
         host.scrollTop = scroll;
       }
@@ -874,19 +892,19 @@ export function activateGit(api: CorePluginApi): void {
       function splitChangesAndGraph(content: HTMLElement) {
         const split = element("div", "mdt-git-split");
         const changes = element("section", "mdt-git-changes");
-        const heading = element("h3", "mdt-git-section-title", "更改");
-        changes.setAttribute("aria-label", "更改");
+        const heading = element("h3", "mdt-git-section-title", t("git.sectionChanges"));
+        changes.setAttribute("aria-label", t("git.sectionChanges"));
         changes.append(heading, content);
         const graph = element("section", "mdt-git-graph");
-        graph.setAttribute("aria-label", "提交图");
+        graph.setAttribute("aria-label", t("git.sectionGraph"));
         const graphContent = element("div", "mdt-git-graph-content");
-        graph.append(element("h3", "mdt-git-section-title", "提交图"), graphContent);
+        graph.append(element("h3", "mdt-git-section-title", t("git.sectionGraph")), graphContent);
         updateGraph(graphContent);
         const handle = element("div", "mdt-git-split-handle");
         handle.tabIndex = 0;
         handle.dataset.focus = "split";
         handle.setAttribute("role", "separator");
-        handle.setAttribute("aria-label", "调整更改区和提交图的高度");
+        handle.setAttribute("aria-label", t("git.resizeSplitAria"));
         handle.setAttribute("aria-orientation", "horizontal");
         handle.setAttribute("aria-valuemin", "20");
         handle.setAttribute("aria-valuemax", "80");
@@ -934,7 +952,7 @@ export function activateGit(api: CorePluginApi): void {
         const busy = pending.has(folder);
         panel.replaceChildren();
         if (!folder) {
-          panel.append(element("p", "mdt-git-note", "请先打开工作区文件夹。"));
+          panel.append(element("p", "mdt-git-note", t("git.openWorkspaceFirst")));
           return;
         }
 
@@ -943,24 +961,24 @@ export function activateGit(api: CorePluginApi): void {
         if (status?.kind === "repository") toolbar.append(branchPicker(busy));
         else if (folders.length === 1) {
           const label = status?.kind === "notRepository" && !status.parent
-            ? "无 Git 仓库"
+            ? t("git.noRepoShort")
             : filename(folder);
           toolbar.append(element("span", "mdt-git-root-name", label));
         }
         if (status?.kind === "repository" && status.remotes?.length && status.branch && status.hasCommits && !status.merging) {
           const tracked = Boolean(status.upstreamRemote && status.remotes.includes(status.upstreamRemote));
           const operation: RemoteOp = tracked ? "sync" : "publish";
-          const label = tracked ? "↻ ↑" + status.ahead + " ↓" + status.behind : "发布分支";
+          const label = tracked ? "↻ ↑" + status.ahead + " ↓" + status.behind : t("git.op.publish");
           const title = tracked
-            ? "同步 " + status.upstream + " · 本地记录领先 " + status.ahead + "，落后 " + status.behind
-            : status.upstream ? "请检查当前分支的上游配置" : "发布当前分支并设置上游";
+            ? t("git.syncTooltip", { upstream: status.upstream || "", ahead: status.ahead, behind: status.behind })
+            : status.upstream ? t("git.checkUpstreamConfig") : t("git.publishTooltip");
           toolbar.append(button(label, () => remoteAction(operation), {
             title, disabled: busy || (!tracked && Boolean(status.upstream)), className: "mdt-git-tracking",
           }));
         }
         if (status?.kind === "repository" && !status.remotes?.length) {
-          const remote = button("添加远程", addRemote, {
-            title: "添加远程仓库", disabled: busy, className: "mdt-git-add-remote",
+          const remote = button(t("git.addRemoteShort"), addRemote, {
+            title: t("git.addRemoteTitle"), disabled: busy, className: "mdt-git-add-remote",
           });
           remote.dataset.focus = "add-remote";
           toolbar.append(remote);
@@ -977,7 +995,8 @@ export function activateGit(api: CorePluginApi): void {
         content.dataset.folder = folder;
         content.setAttribute("aria-busy", String(busy));
         if (busy) {
-          const progress = element("span", "mdt-git-progress", "正在" + pending.get(folder) + "…");
+          const opName = getRemoteOpLabel(pending.get(folder) || "");
+          const progress = element("span", "mdt-git-progress", t("git.inProgress", { op: opName }));
           progress.setAttribute("role", "status");
           content.append(progress);
         }
@@ -987,18 +1006,18 @@ export function activateGit(api: CorePluginApi): void {
           error.setAttribute("role", "alert");
           content.append(error);
         }
-        if (!status && !busy && !errorMessage) content.append(element("p", "mdt-git-note", "正在读取仓库…"));
+        if (!status && !busy && !errorMessage) content.append(element("p", "mdt-git-note", t("git.readingRepo")));
         if (status?.kind === "notRepository") {
           if (status.parent) {
             content.append(
-              element("p", "mdt-git-note", "请将 Git 仓库根目录打开为工作区。"),
+              element("p", "mdt-git-note", t("git.openRepoRoot")),
               element("p", "mdt-git-location", status.parent)
             );
           } else {
             const empty = element("div", "mdt-git-empty");
-            if (folders.length > 1) empty.append(element("p", "mdt-git-note", "当前目录没有 Git 仓库。"));
-            empty.append(button("初始化仓库", () => { void mutate({ operation: "init" }); }, {
-              title: "初始化 Git 仓库", disabled: busy, className: "mdt-git-primary",
+            if (folders.length > 1) empty.append(element("p", "mdt-git-note", t("git.noRepoInDir")));
+            empty.append(button(t("git.initRepo"), () => { void mutate({ operation: "init" }); }, {
+              title: t("git.initRepoTitle"), disabled: busy, className: "mdt-git-primary",
             }));
             content.append(empty);
           }
@@ -1007,13 +1026,13 @@ export function activateGit(api: CorePluginApi): void {
           const unstaged = status.changes.filter((change) => !change.conflicted && change.worktree !== ".");
           const conflicted = status.changes.some((change) => change.conflicted);
           if (conflicted) {
-            content.append(element("p", "mdt-git-note", "解决冲突并保存后，逐个点击 ✓ 暂存。"));
-            content.append(fileGroup("合并冲突", status.changes.filter((change) => change.conflicted), false, busy, true));
+            content.append(element("p", "mdt-git-note", t("git.resolveConflictsHint")));
+            content.append(fileGroup(t("git.groupConflicts"), status.changes.filter((change) => change.conflicted), false, busy, true));
           }
-          if (staged.length) content.append(fileGroup("已暂存", staged, true, busy));
-          if (unstaged.length) content.append(fileGroup("未暂存", unstaged, false, busy));
-          if (!status.changes.length && !status.merging) content.append(element("p", "mdt-git-note", "暂无文件改动。"));
-          if (status.merging && !conflicted) content.append(element("p", "mdt-git-note", "冲突已解决，提交以完成合并。"));
+          if (staged.length) content.append(fileGroup(t("git.groupStaged"), staged, true, busy));
+          if (unstaged.length) content.append(fileGroup(t("git.groupUnstaged"), unstaged, false, busy));
+          if (!status.changes.length && !status.merging) content.append(element("p", "mdt-git-note", t("git.noChanges")));
+          if (status.merging && !conflicted) content.append(element("p", "mdt-git-note", t("git.conflictsResolvedHint")));
           if (status.merging || status.changes.length || commitDrafts.get(folder)) {
             content.before(composer((status.merging || staged.length > 0) && !conflicted, busy));
           }
@@ -1036,6 +1055,9 @@ export function activateGit(api: CorePluginApi): void {
         },
       };
       activePanel = controls;
+      const unsubscribeLocale = subscribeLocale(() => {
+        if (!disposed && panel.isConnected) paint();
+      });
       const observer = new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.isIntersecting)) scheduleRefresh();
       });
@@ -1044,6 +1066,7 @@ export function activateGit(api: CorePluginApi): void {
       void refresh();
       return () => {
         disposed = true;
+        unsubscribeLocale();
         observer.disconnect();
         window.clearTimeout(timer);
         if (activePanel === controls) activePanel = undefined;

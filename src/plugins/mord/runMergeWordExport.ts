@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { MergeExportContext } from "../../conversion/wordExport";
+import { formatBackendError, t } from "../../i18n";
 import { buildSvgPngFallbackMap } from "../../utils/workspaceImages";
 import { folderKey, workspaceName } from "../../utils/workspaceSelection";
 import { emitAppEvent, type PluginApi } from "../pluginManager";
@@ -19,22 +20,22 @@ export async function runMergeWordExport(
   if (!firstPath) return false;
 
   const baseName = workspace.getTrees()[0]?.name ||
-    workspaceName(firstPath).replace(/\.[^.]+$/, "") || "合并文档";
+    workspaceName(firstPath).replace(/\.[^.]+$/, "") || t("mord.export.defaultMergedName");
   const divider = Math.max(firstPath.lastIndexOf("\\"), firstPath.lastIndexOf("/"));
   const defaultDir = engine.workspace_folders[0] || firstPath.slice(0, Math.max(0, divider));
   const outputPath = await saveDialog({
-    title: "合并导出 Word 文档",
-    defaultPath: `${defaultDir ? defaultDir + "\\" : ""}${baseName}_合并导出.docx`,
-    filters: [{ name: "Word 文档", extensions: ["docx"] }],
+    title: t("mord.export.mergeDialogTitle"),
+    defaultPath: `${defaultDir ? defaultDir + "\\" : ""}${baseName}${t("mord.export.mergeFileSuffix")}`,
+    filters: [{ name: t("mord.export.wordFilter"), extensions: ["docx"] }],
   }).catch((error) => {
-    notify(`无法选择导出位置：${String(error)}`);
+    notify(t("mord.export.cannotPickPath", { error: formatBackendError(error) }));
     return null;
   });
   if (!outputPath) return false;
 
   const started = performance.now();
   emitAppEvent("export:before", { mode: "merge", filePaths, outputPath });
-  job.begin("正在准备合并文档与图片资源...");
+  job.begin(t("mord.export.preparingMerge"));
 
   try {
     const openMarkdown = new Map(workspace.getOpenTabs()
@@ -45,7 +46,7 @@ export async function runMergeWordExport(
 
     for (const item of options.items) {
       if (item.kind === "chapter") {
-        const title = item.title.trim() || "第一章";
+        const title = item.title.trim() || t("mord.merge.defaultChapter");
         const level = Math.min(6, Math.max(1, Math.round(item.level)));
         mergeInputs.push({
           kind: "chapter",
@@ -82,12 +83,12 @@ export async function runMergeWordExport(
     const durationMs = Math.round(performance.now() - started);
     const actualPath = result.output_path || outputPath;
     job.succeed(actualPath, durationMs);
-    notify(`已合并导出 ${filePaths.length} 个文档`);
+    notify(t("mord.export.mergedSuccess", { count: filePaths.length }));
     emitAppEvent("export:after", { mode: "merge", outputPath: actualPath, durationMs });
     return true;
   } catch (error) {
     job.fail(error);
-    notify(`合并导出失败：${String(error)}`);
+    notify(t("mord.export.mergeFailed", { error: formatBackendError(error) }));
     return false;
   }
 }

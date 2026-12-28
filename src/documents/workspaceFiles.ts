@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { PluginContextMenuItem, WorkspaceNode, WorkspaceSelection } from "../types";
+import { t } from "../i18n";
 
 export interface WorkspaceFiles {
   trees: WorkspaceNode[];
@@ -24,6 +25,6 @@ export const WorkspaceFilesContext = createContext<WorkspaceFiles | null>(null);
 
 export function useWorkspaceFiles() {
   const files = useContext(WorkspaceFilesContext);
-  if (!files) throw new Error("缺少工作区文件服务");
+  if (!files) throw new Error(t("docs.missingFileService"));
   return files;
 }

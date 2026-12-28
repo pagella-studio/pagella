@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 export const APP_GITHUB_REPO = "pagella-studio/pagella";
 export const APP_GITHUB_URL = `https://github.com/${APP_GITHUB_REPO}`;
 
@@ -14,21 +16,21 @@ export const OFFICIAL_EXTERNAL_PLUGINS: readonly OfficialPluginCatalogItem[] = [
     id: "canvas",
     name: "Canvas",
     repository: "pagella-studio/canvas",
-    description: "可平移缩放的自由画布，摆放图片与文本片段。",
+    get description() { return t("catalog.canvas.desc"); },
     license: "GPL-3.0",
   },
   {
     id: "columbia",
     name: "Columbia",
     repository: "pagella-studio/columbia",
-    description: "工作区写作助手。安静地观察、思考，然后落笔。",
+    get description() { return t("catalog.columbia.desc"); },
     license: "GPL-3.0",
   },
   {
     id: "pdfdown",
     name: "PDFdown",
     repository: "pagella-studio/pdfdown",
-    description: "将文字型 PDF 离线转换为结构化 Markdown。",
+    get description() { return t("catalog.pdfdown.desc"); },
     license: "AGPL-3.0",
   },
 ];

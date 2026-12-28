@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, FileText, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { t, useI18n } from "../../i18n";
 import { usePresetCatalog } from "../../presetCatalog";
 import { createDefaultMasterPreset, DEFAULT_MASTER_PRESET_ID, isBuiltinMdPreset } from "../../presets";
 import type { MdToWordRules } from "../../types";
@@ -10,22 +11,26 @@ function createNewMasterPreset(
   presetId: string
 ): MdToWordRules {
   const existingNames = new Set(existingPresets.map((preset) => preset.name.trim()));
+  const prefix = t("mord.templates.newMasterPrefix");
   let index = 1;
-  let name = `母版${index}`;
+  let name = `${prefix}${index}`;
   while (existingNames.has(name)) {
     index += 1;
-    name = `母版${index}`;
+    name = `${prefix}${index}`;
   }
   return {
     ...createDefaultMasterPreset(),
     preset_id: presetId,
     name,
-    description: "基于内置默认参数创建，排版修改自动保存。",
+    description: t("mord.templates.newMasterDesc"),
   };
 }
 
 export function TemplatePresetSettings() {
+  const { t: tr } = useI18n();
   const { catalog, active: activeMdPreset, update } = usePresetCatalog();
+  const displayPresetName = (preset: MdToWordRules) =>
+    isBuiltinMdPreset(preset) ? tr("mord.templates.defaultMasterName") : preset.name;
   const mdToWordPresets = catalog.presets;
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
 
@@ -83,21 +88,18 @@ export function TemplatePresetSettings() {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-            母版与预设
+            {tr("mord.templates.title")}
           </h1>
-          <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-1">
-            所有版式均由参数生成，不再依赖外部 Word 母版文件。
-          </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
           <button
             type="button"
             onClick={handleCreateNewMaster}
-            title="基于默认格式新建"
+            title={tr("mord.templates.createTitle")}
             className="h-8 px-3 rounded-lg bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] text-[12px] font-medium hover:bg-zinc-800 dark:hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus aria-hidden="true" className="w-3.5 h-3.5" />
-            <span>新建母版</span>
+            <span>{tr("mord.templates.createBtn")}</span>
           </button>
         </div>
       </div>
@@ -105,12 +107,12 @@ export function TemplatePresetSettings() {
       {/* Program-generated master summary */}
       <section className="space-y-3">
         <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-          当前母版
+          {tr("mord.templates.currentSection")}
         </h2>
         <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] p-4 flex items-center gap-2">
           <FileText aria-hidden="true" className="w-4 h-4 text-zinc-600 dark:text-zinc-300 shrink-0" />
           <span className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-            {activeMdPreset.name}
+            {displayPresetName(activeMdPreset)}
           </span>
         </div>
       </section>
@@ -118,14 +120,14 @@ export function TemplatePresetSettings() {
       {/* Saved Presets List */}
       <section className="space-y-3">
         <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
-          排版预设（{mdToWordPresets.length}）
+          {tr("mord.templates.listSection", { count: mdToWordPresets.length })}
         </h2>
 
         {mdToWordPresets.length === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 py-10 text-center space-y-2.5">
             <FileUp aria-hidden="true" className="w-6 h-6 mx-auto text-zinc-400" />
             <div className="text-[13px] text-zinc-500 dark:text-zinc-400">
-              暂无排版预设
+              {tr("mord.templates.empty")}
             </div>
           </div>
         ) : (
@@ -166,7 +168,7 @@ export function TemplatePresetSettings() {
                         >
                           <input
                             autoFocus
-                            aria-label="母版名称"
+                            aria-label={tr("mord.templates.nameAria")}
                             defaultValue={preset.name}
                             onFocus={(e) => e.currentTarget.select()}
                             onKeyDown={(e) => {
@@ -197,11 +199,11 @@ export function TemplatePresetSettings() {
                             aria-pressed={isActive}
                             className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate text-left cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-zinc-500"
                           >
-                            {preset.name}
+                            {displayPresetName(preset)}
                           </button>
                           {isActive && (
                             <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-900/10 dark:bg-[#353638] text-zinc-800 dark:text-[#f9fafb] font-medium">
-                              当前使用
+                              {tr("mord.templates.activeBadge")}
                             </span>
                           )}
                         </>
@@ -213,8 +215,8 @@ export function TemplatePresetSettings() {
                     <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
-                        aria-label={`删除预设 ${preset.name}`}
-                        title="删除"
+                        aria-label={tr("mord.templates.deleteAria", { name: preset.name })}
+                        title={tr("common.delete")}
                         onClick={(e) => {
                           e.stopPropagation();
                           onDeleteMdPreset(preset.preset_id);
@@ -225,8 +227,8 @@ export function TemplatePresetSettings() {
                       </button>
                       <button
                         type="button"
-                        aria-label={`重命名母版 ${preset.name}`}
-                        title="重命名"
+                        aria-label={tr("mord.templates.renameAria", { name: preset.name })}
+                        title={tr("explorer.rename")}
                         onClick={(e) => {
                           e.stopPropagation();
                           startRenamePreset(preset);

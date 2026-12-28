@@ -1496,7 +1496,7 @@ fn build_workspace_tree_rec(
                 .extension()
                 .and_then(|e| e.to_str())
                 .map(|s| s.to_lowercase());
-            if matches!(ext.as_deref(), Some("md") | Some("markdown"))
+            if matches!(ext.as_deref(), Some("md" | "markdown" | "pdf"))
                 || ext.as_ref().is_some_and(|e| viewer_extensions.contains(e))
             {
                 files_vec.push(WorkspaceNode {
@@ -2249,7 +2249,7 @@ pub fn run() {
 
 #[cfg(test)]
 #[tokio::test]
-async fn workspace_tree_includes_only_registered_viewers_and_markdown() {
+async fn workspace_tree_includes_markdown_pdf_and_registered_viewers() {
     let dir = tempfile::tempdir().unwrap();
     let nested = dir.path().join("nested");
     std::fs::create_dir(&nested).unwrap();
@@ -2267,9 +2267,9 @@ async fn workspace_tree_includes_only_registered_viewers_and_markdown() {
                 .collect::<Vec<_>>()
         }
     };
-    assert_eq!(names(None).await, ["a.md", "b.MARKDOWN"]);
+    assert_eq!(names(None).await, ["a.md", "b.MARKDOWN", "c.PDF"]);
     assert_eq!(names(Some(vec!["pdf".into()])).await, ["a.md", "b.MARKDOWN", "c.PDF"]);
-    assert_eq!(names(Some(vec!["demo".into()])).await, ["a.md", "b.MARKDOWN", "d.demo"]);
+    assert_eq!(names(Some(vec!["demo".into()])).await, ["a.md", "b.MARKDOWN", "c.PDF", "d.demo"]);
 }
 
 #[cfg(test)]

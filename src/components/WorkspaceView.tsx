@@ -49,6 +49,7 @@ import { useWorkspaceDocuments } from "../documents/workspaceDocuments";
 import { PluginDomHost } from "./PluginDomHost";
 import { closeWorkspaceWindow, detachedGroupHost, DetachedWorkspaceWindow, DockedWorkspaceContent, openWorkspaceWindow, withoutGroupTab, WORKSPACE_DOCK_SIDES, WorkspaceDockStrip, workspaceWindowLabel, type DetachedTabDrag, type DetachedWorkspaceGroups, type WorkspaceDockSide } from "./WorkspaceDock";
 import type { EditorPanelContribution, WorkspaceMenuItem, EditorSection, EditorToolContext, EditorToolContribution, EditorToolRequest, WorkspaceEditorSurface, WorkspaceTabContribution, WorkspaceTabViews } from "../plugins/workspaceTabs";
+import { useI18n } from "../i18n";
 import { RuleRibbon } from "./RuleRibbon";
 
 interface WorkspaceViewProps {
@@ -113,6 +114,7 @@ function SortablePreviewTab({ id, label, domId, panelId, selected, side, onSelec
   onDetach: (event: React.MouseEvent) => void;
   onTrackPointer: (event: React.PointerEvent) => void;
 }) {
+  const { t } = useI18n();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, data: { side } });
   return (
     <div
@@ -158,8 +160,8 @@ function SortablePreviewTab({ id, label, domId, panelId, selected, side, onSelec
           type="button"
           data-tab-close
           tabIndex={-1}
-          title="关闭"
-          aria-label={`关闭 ${label}`}
+          title={t("common.close")}
+          aria-label={`${t("common.close")} ${label}`}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
@@ -197,6 +199,7 @@ const SortableEditorTab: React.FC<SortableEditorTabProps> = ({
   onDetach,
   onTrackPointer,
 }) => {
+  const { t } = useI18n();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: dockKey,
     data: { side },
@@ -252,7 +255,7 @@ const SortableEditorTab: React.FC<SortableEditorTabProps> = ({
       <span className="text-[12px] truncate flex-1">{tab.name}</span>
       <button
         type="button"
-        title={isActive ? "关闭 (Ctrl+W)" : "关闭"}
+        title={isActive ? t("dock.closeActiveTab") : t("common.close")}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
@@ -396,6 +399,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
   pluginEditorExtensions = [],
   pluginEditorCompletionSources,
 }) => {
+  const { t, locale } = useI18n();
   const { tabs, active: activeDoc, open: onOpenFilePath } = useWorkspaceDocuments();
   const activeTabId = activeDoc?.id || "";
   const sourceMarkdown = activeDoc?.content ?? "";
@@ -465,7 +469,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       key: editorDockKey(editor), label: editor.name, editor, contribution: documentContribution,
     })) : []),
     ...previewTabs.map((tab) => ({ key: previewDockKey(tab.id), label: tab.label, preview: tab.id, contribution: tab })),
-  ], [tabs, previewTabs, documentContribution]);
+  ], [tabs, previewTabs, documentContribution, locale]);
   const itemByKey = useMemo(() => new Map(allDockItems.map((item) => [item.key, item])), [allDockItems]);
   const detachedItems = useMemo(() => new Map(allDockItems.map((item) => [item.key, {
     key: item.key, label: item.label, kind: item.contribution.icon, dirty: item.editor?.dirty,
@@ -1129,7 +1133,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     const side = WORKSPACE_DOCK_SIDES.find((s) => availableDocks[s].some((entry) => entry.key === key)) ?? "left";
     const detached = openWorkspaceWindow(item.label, screenX, screenY);
     if (!detached) {
-      setDockNotice("无法打开独立窗口，标签仍保留在原面板。");
+      setDockNotice(t("dock.detachFailed"));
       return;
     }
     setDockNotice("");
@@ -1844,8 +1848,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     const items = availableDocks[side];
     const active = activeBySide[side];
     const scroll = tabScrollState[side];
-    const sideLabel = side === "left" ? "左侧标签组" : side === "middle" ? "中间标签组" : "右侧标签组";
-    const splitToggleTitle = panelCount === 3 ? "合并分栏" : panelCount === 2 ? "三分栏" : "左右分栏";
+    const sideLabel = side === "left" ? t("dock.group.left") : side === "middle" ? t("dock.group.middle") : t("dock.group.right");
+    const splitToggleTitle = panelCount === 3 ? t("dock.split.merge") : panelCount === 2 ? t("dock.split.three") : t("dock.split.two");
     const SplitToggleIcon = panelCount === 3 ? Square : panelCount === 2 ? Columns3 : Columns2;
     const isRightmostSide = (!panelSplit && side === "left") || (panelSplit && side === "right");
     return (
@@ -1855,7 +1859,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         tabs={<div
           ref={side === "left" ? setLeftTabBarRef : side === "middle" ? setMiddleTabBarRef : setRightTabBarRef}
           role="tablist"
-          aria-label={panelSplit ? sideLabel : "编辑器标签"}
+          aria-label={panelSplit ? sideLabel : t("dock.editorTabs")}
           onScroll={() => updateTabScrollState(side)}
           onWheel={(event) => {
             if (event.deltaY) event.currentTarget.scrollLeft += event.deltaY;
@@ -1913,7 +1917,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
           <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
-              title="向左滚动"
+              title={t("dock.scrollLeft")}
               disabled={!scroll.left}
               onClick={() => scrollTabBarBy(side, -180)}
               className="w-6.5 h-6.5 rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70 disabled:opacity-25 disabled:cursor-default cursor-pointer transition-colors"
@@ -1922,7 +1926,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
             </button>
             <button
               type="button"
-              title="向右滚动"
+              title={t("dock.scrollRight")}
               disabled={!scroll.right}
               onClick={() => scrollTabBarBy(side, 180)}
               className="w-6.5 h-6.5 rounded-full flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70 disabled:opacity-25 disabled:cursor-default cursor-pointer transition-colors"
@@ -1934,8 +1938,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
 
         <button
           type="button"
-          title="新建文档"
-          aria-label="新建 Markdown 文档"
+          title={t("dock.newDoc")}
+          aria-label={t("dock.newMarkdownDoc")}
           onClick={() => {
             setFocusedSide(side);
             onCreateNewTab();
@@ -1947,8 +1951,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         {panelSplit && items.length === 0 && (
           <button
             type="button"
-            title="关闭分栏"
-            aria-label="关闭此空分栏"
+            title={t("dock.closeSplit")}
+            aria-label={t("dock.closeEmptySplit")}
             onClick={() => collapseEmptyPane(side)}
             className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-zinc-400 dark:text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-[#2a2a2d] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 dark:focus-visible:ring-zinc-500"
           >
@@ -2002,15 +2006,10 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       : isThreePane
         ? <Columns3 className="w-5 h-5" />
         : <Columns2 className="w-5 h-5" />;
-    const label = side === "left"
-      ? "左侧空分栏"
-      : side === "middle"
-        ? "空分栏"
-        : "右侧空分栏";
     return (
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-zinc-400 dark:text-zinc-500 select-none">
         {icon}
-        <span className="text-xs">{label} · 拖入标签页或新建文档</span>
+        <span className="text-xs">{t("dock.emptyPane.hint")}</span>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -2020,7 +2019,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
             }}
             className="h-7 px-3 rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-[12px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] transition-colors cursor-pointer"
           >
-            新建文档
+            {t("dock.newDoc")}
           </button>
           {panelSplit && (
             <button
@@ -2028,7 +2027,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
               onClick={() => collapseEmptyPane(side)}
               className="h-7 px-3 rounded-md border border-transparent text-[12px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-[#2a2a2d] transition-colors cursor-pointer"
             >
-              关闭此栏
+              {t("dock.closeThisPane")}
             </button>
           )}
         </div>
@@ -2223,7 +2222,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         {panelSplit && (
           <div
             role="separator"
-            aria-label={isThreePane ? "调整左中分栏宽度" : "调整左右分栏宽度"}
+            aria-label={isThreePane ? t("dock.resizeLeftMiddle") : t("dock.resizeLeftRight")}
             aria-orientation="vertical"
             aria-valuemin={MIN_PANE_PCT}
             aria-valuemax={isThreePane ? Math.round(threePaneWidths[0] + threePaneWidths[1] - MIN_PANE_PCT) : 100 - MIN_PANE_PCT}
@@ -2251,7 +2250,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
               if (leftPaneRef.current) leftPaneRef.current.style.transitionProperty = "none";
               if (middlePaneRef.current) middlePaneRef.current.style.transitionProperty = "none";
             }}
-            title="调整宽度"
+            title={t("common.resizeWidth")}
             className="group relative z-10 w-px shrink-0 cursor-col-resize bg-zinc-200/80 dark:bg-[#2a2a2d] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-zinc-400/90 dark:hover:bg-zinc-500 active:bg-zinc-600 dark:active:bg-zinc-300 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-px before:-right-px before:bg-zinc-400/50 dark:before:bg-zinc-400/35 before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:inset-y-0 after:-left-[5px] after:-right-[5px] after:z-20 after:cursor-col-resize focus-visible:outline-none focus-visible:bg-zinc-500 dark:focus-visible:bg-zinc-400"
           />
         )}
@@ -2278,7 +2277,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         {isThreePane && (
           <div
             role="separator"
-            aria-label="调整中右分栏宽度"
+            aria-label={t("dock.resizeMiddleRight")}
             aria-orientation="vertical"
             aria-valuemin={Math.round(threePaneWidths[0] + MIN_PANE_PCT)}
             aria-valuemax={100 - MIN_PANE_PCT}
@@ -2300,7 +2299,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
               if (leftPaneRef.current) leftPaneRef.current.style.transitionProperty = "none";
               if (middlePaneRef.current) middlePaneRef.current.style.transitionProperty = "none";
             }}
-            title="调整宽度"
+            title={t("common.resizeWidth")}
             className="group relative z-10 w-px shrink-0 cursor-col-resize bg-zinc-200/80 dark:bg-[#2a2a2d] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-zinc-400/90 dark:hover:bg-zinc-500 active:bg-zinc-600 dark:active:bg-zinc-300 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-px before:-right-px before:bg-zinc-400/50 dark:before:bg-zinc-400/35 before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:inset-y-0 after:-left-[5px] after:-right-[5px] after:z-20 after:cursor-col-resize focus-visible:outline-none focus-visible:bg-zinc-500 dark:focus-visible:bg-zinc-400"
           />
         )}
@@ -2347,12 +2346,12 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
               )}
               <span className="rounded-md bg-white/90 px-2.5 py-1 text-xs font-medium text-zinc-800 shadow-sm dark:bg-[#2a2a2d] dark:text-zinc-100">
                 {dropPreview.kind === "split-right"
-                  ? panelCount === 2 ? "松开以拆分第 3 栏" : "松开以在右侧分栏"
+                  ? panelCount === 2 ? t("dock.drop.splitThird") : t("dock.drop.splitRight")
                   : dropPreview.side === "left"
-                    ? "松开以移动到左侧面板"
+                    ? t("dock.drop.moveLeft")
                     : dropPreview.side === "middle"
-                      ? "松开以移动到中间面板"
-                      : "松开以移动到右侧面板"}
+                      ? t("dock.drop.moveMiddle")
+                      : t("dock.drop.moveRight")}
               </span>
             </div>
           </div>
@@ -2371,7 +2370,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       {dockNotice && (
         <div role="status" className="absolute right-3 bottom-8 z-20 flex items-center gap-3 px-3 py-2 text-xs rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] shadow-lg">
           {dockNotice}
-          <button type="button" onClick={() => setDockNotice("")} aria-label="关闭提示" className="cursor-pointer">
+          <button type="button" onClick={() => setDockNotice("")} aria-label={t("dock.closeNotice")} className="cursor-pointer">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -2384,7 +2383,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
           <DetachedWorkspaceWindow
             key={id}
             id={id}
-            label={(active && itemByKey.get(active)?.label) || "工作台"}
+            label={(active && itemByKey.get(active)?.label) || t("dock.workspaceTitle")}
             dark={isDarkUi}
             detached={detached}
             items={detachedItems}
@@ -2491,7 +2490,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                   onClick={async () => {
                     setEditorCtxMenu(null);
                     try { await item.onClick(); }
-                    catch (error) { window.alert("操作失败，请尝试快捷键。"+String(error)); }
+                    catch (error) { window.alert(t("dock.actionFailed", { error: String(error) })); }
                   }}
                   className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-between gap-4 cursor-pointer"
                 >
@@ -2534,7 +2533,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                 }}
                 className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                关闭
+                {t("dock.ctx.close")}
               </button>
               <button
                 type="button"
@@ -2545,7 +2544,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                 }}
                 className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                关闭其他标签页
+                {t("dock.ctx.closeOthers")}
               </button>
               <button
                 type="button"
@@ -2556,7 +2555,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                 }}
                 className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                关闭右侧标签页
+                {t("dock.ctx.closeRight")}
               </button>
               <button
                 type="button"
@@ -2566,7 +2565,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                 }}
                 className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                关闭全部标签页
+                {t("dock.ctx.closeAll")}
               </button>
               {tabCtxMenu.tab.path && !tabCtxMenu.tab.isVirtual && (
                 <>
@@ -2580,7 +2579,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                     }}
                     className="w-full px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                   >
-                    在资源管理器中打开
+                    {t("common.revealInExplorer")}
                   </button>
                 </>
               )}

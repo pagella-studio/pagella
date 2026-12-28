@@ -2,9 +2,11 @@ import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
 import { WordFontSizePicker } from "../../../components/NumberStepper";
 import { MiniToggle, RibbonGroup } from "../../../components/RibbonControls";
 import { SelectMenu } from "../../../components/SelectMenu";
+import { useI18n } from "../../../i18n";
 import type { RibbonTabContext, WordMathRules } from "../../../types";
 
 export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resizeGroupWidth, availableMathFonts }: RibbonTabContext) {
+  const { t } = useI18n();
   const activeMath: WordMathRules = {
     inline_enabled: true,
     block_enabled: true,
@@ -36,7 +38,7 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
     <>
       <RibbonGroup
         groupKey="md_math_switch"
-        label="转换"
+        label={t("mord.ribbon.mathConvert")}
         minWidth={136}
         customWidth={groupWidths["md_math_switch"]}
         onResizeWidth={resizeGroupWidth}
@@ -44,15 +46,15 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
         <div className="flex w-full items-center gap-1.5">
           <MiniToggle
             stretch
-            label="行内"
-            title="行内公式 (OMML)"
+            label={t("mord.ribbon.mathInline")}
+            title={t("mord.ribbon.mathInlineTitle")}
             active={activeMath.inline_enabled}
             onClick={() => updateMath({ inline_enabled: !activeMath.inline_enabled })}
           />
           <MiniToggle
             stretch
-            label="单行"
-            title="块级公式 (OMML)"
+            label={t("mord.ribbon.mathBlock")}
+            title={t("mord.ribbon.mathBlockTitle")}
             active={activeMath.block_enabled}
             onClick={() => updateMath({ block_enabled: !activeMath.block_enabled })}
           />
@@ -61,7 +63,7 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
 
       <RibbonGroup
         groupKey="md_math_font"
-        label="公式字体"
+        label={t("mord.ribbon.mathFontGroup")}
         minWidth={172}
         maxWidth={280}
         grow
@@ -69,12 +71,12 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
         onResizeWidth={resizeGroupWidth}
       >
         <div className="flex w-full min-w-0 flex-col gap-1">
-          <span className="text-[11px] leading-none text-zinc-400">数学字体</span>
+          <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.mathFont")}</span>
           <SelectMenu
             value={selectedMathFont}
             options={mathFonts.map((f) => ({ value: f, label: f }))}
             onChange={(next) => updateMath({ font: next })}
-            ariaLabel="数学字体"
+            ariaLabel={t("mord.ribbon.mathFont")}
             className="h-8 w-full min-w-0 rounded-md border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
           />
         </div>
@@ -82,7 +84,7 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
 
       <RibbonGroup
         groupKey="md_math_block"
-        label="单行公式"
+        label={t("mord.ribbon.blockMathGroup")}
         minWidth={activeMath.block_follow_body_size ? 182 : 274}
         maxWidth={340}
         grow={!activeMath.block_follow_body_size}
@@ -91,8 +93,8 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
       >
         <div className="flex w-full min-w-0 items-center gap-1.5">
           <MiniToggle
-            label="同正文"
-            title="跟随正文字号"
+            label={t("mord.ribbon.followBodyShort")}
+            title={t("mord.ribbon.followBodySize")}
             active={activeMath.block_follow_body_size}
             onClick={() => {
               resizeGroupWidth("md_math_block", undefined);
@@ -110,18 +112,18 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
               />
             </div>
           )}
-          <div role="group" aria-label="单行公式对齐" className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center shrink-0">
+          <div role="group" aria-label={t("mord.ribbon.blockMathAlignAria")} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center shrink-0">
             {([
-              ["left", "左对齐", AlignLeft],
-              ["center", "居中", AlignCenter],
-              ["right", "右对齐", AlignRight],
+              ["left", t("mord.ribbon.alignLeft"), AlignLeft],
+              ["center", t("mord.ribbon.alignCenterShort"), AlignCenter],
+              ["right", t("mord.ribbon.alignRight"), AlignRight],
             ] as const).map(([val, title, Icon]) => {
               const pressed = activeMath.block_align === val;
               return (
                 <button
                   key={val}
                   type="button"
-                  aria-label={`单行公式${title}`}
+                  aria-label={t("mord.ribbon.blockMathAlignOptionAria", { align: title })}
                   aria-pressed={pressed}
                   title={title}
                   onClick={() => updateMath({ block_align: val })}

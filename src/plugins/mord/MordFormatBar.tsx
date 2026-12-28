@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronUp, Pin } from "lucide-react";
 import { RibbonLayoutContext } from "../../components/RibbonControls";
+import { useI18n, type MessageKey } from "../../i18n";
 import type { MdToWordRules, RibbonTabContext } from "../../types";
 import { BodyRibbon } from "./ribbons/BodyRibbon";
 import { CaptionRibbon, type CaptionKind } from "./ribbons/CaptionRibbon";
@@ -26,14 +27,14 @@ const FALLBACK_FONTS = [
 
 type MordFormatTabId = "body" | "heading" | "table" | "image" | "caption" | "math" | "page";
 
-const MORD_FORMAT_TABS: Array<{ id: MordFormatTabId; label: string }> = [
-  { id: "body", label: "正文" },
-  { id: "heading", label: "标题" },
-  { id: "table", label: "表格" },
-  { id: "image", label: "图片" },
-  { id: "caption", label: "题注" },
-  { id: "math", label: "公式" },
-  { id: "page", label: "页面" },
+const MORD_FORMAT_TABS: Array<{ id: MordFormatTabId; labelKey: MessageKey }> = [
+  { id: "body", labelKey: "mord.format.tab.body" },
+  { id: "heading", labelKey: "mord.format.tab.heading" },
+  { id: "table", labelKey: "mord.format.tab.table" },
+  { id: "image", labelKey: "mord.format.tab.image" },
+  { id: "caption", labelKey: "mord.format.tab.caption" },
+  { id: "math", labelKey: "mord.format.tab.math" },
+  { id: "page", labelKey: "mord.format.tab.page" },
 ];
 
 const hasNativeFocusGroup = () =>
@@ -102,6 +103,7 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
   onUpdateMdPreset,
   onResizeRibbonGroup,
 }) => {
+  const { t } = useI18n();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const anchorName = `--mord-tab-${uid}`;
   const [activeTabId, setActiveTabId] = useState<MordFormatTabId>("body");
@@ -234,7 +236,7 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
           <div
             ref={tablistRef}
             role="tablist"
-            aria-label="Word 排版分类"
+            aria-label={t("mord.format.tablistAria")}
             onWheel={handleHorizontalWheel}
             onKeyDown={handleTabKeyDown}
             {...({ focusgroup: "tablist nomemory" } as Record<string, string>)}
@@ -267,7 +269,7 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
                   }}
                   className="mord-format-tab relative shrink-0 h-full px-2.5 text-[12px] font-medium whitespace-nowrap cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400/70 dark:focus-visible:ring-zinc-500"
                 >
-                  {tab.label}
+                  {t(tab.labelKey)}
                 </button>
               );
             })}
@@ -276,9 +278,9 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
           <div className="flex items-center gap-0.5 shrink-0">
             <button
               type="button"
-              aria-label="锁定排版栏"
+              aria-label={t("mord.format.lockAria")}
               aria-pressed={locked}
-              title={locked ? "取消锁定" : "锁定"}
+              title={locked ? t("mord.format.unlock") : t("mord.format.lock")}
               onClick={() => onLockedChange(!locked)}
               className={`min-w-6 min-h-6 w-6.5 h-6.5 rounded-md flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
                 locked
@@ -290,8 +292,8 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
             </button>
             <button
               type="button"
-              aria-label="收起排版栏"
-              title={locked ? "已锁定" : "收起"}
+              aria-label={t("mord.format.collapseAria")}
+              title={locked ? t("mord.format.locked") : t("mord.format.collapse")}
               aria-disabled={locked}
               onClick={() => {
                 if (!locked) onRequestClose();

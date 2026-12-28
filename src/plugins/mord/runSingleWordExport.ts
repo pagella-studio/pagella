@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { WordExport } from "../../conversion/wordExport";
+import { t } from "../../i18n";
 import { buildSvgPngFallbackMap } from "../../utils/workspaceImages";
 import { emitAppEvent } from "../pluginManager";
 
@@ -13,9 +14,9 @@ export const runSingleWordExport: WordExport = async ({
   let outputPath: string | null;
   try {
     outputPath = await saveDialog({
-      title: "导出 Word 文档",
+      title: t("mord.export.singleDialogTitle"),
       defaultPath: document.outputPath || `${document.stem}.docx`,
-      filters: [{ name: "Word 文档", extensions: ["docx"] }],
+      filters: [{ name: t("mord.export.wordFilter"), extensions: ["docx"] }],
     });
   } catch (error) {
     job.fail(error);
@@ -35,7 +36,7 @@ export const runSingleWordExport: WordExport = async ({
     presetName: engine.rules.name,
   };
   emitAppEvent("export:before", { mode: "single", inputPath: document.path, outputPath });
-  job.begin("正在准备图片资源...");
+  job.begin(t("mord.export.preparingImages"));
   try {
     const svgPngMap = await buildSvgPngFallbackMap(docs, engine.workspace_folders);
     const result = await invoke<{ output_path: string; engine?: string }>("run_conversion", {

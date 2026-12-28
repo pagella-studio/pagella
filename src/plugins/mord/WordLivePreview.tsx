@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import katex from "katex";
 import type { MdToWordRules, PreviewRenderStats } from "../../types";
+import { t, useI18n } from "../../i18n";
 import { isTransparentColor } from "../../components/RgbColorPicker";
 import { extractImageRefsFromMarkdown, resolveAndLoadImage, standaloneMarkdownImage } from "../../utils/workspaceImages";
 import { stripHtmlCommentsPreserveLayout } from "../../utils/markdownComments";
@@ -133,19 +134,39 @@ function findSafeSplitPoints(text: string): number[] {
   return pts;
 }
 
-const SAMPLE_PREVIEW_MD = `# 文档排版实时效果预览
+const SAMPLE_PREVIEW_MD = `# 排版示例
 
-Pagella 将中文字体与西文字体分别写入 Word OOXML 节点，使中文正文与 English Text 按各自字体规则独立显示。
+中西文排版示例 · Typography
 
-## 表格与引用块样式
+## 表格与引用
 
-| 转换能力 | 处理工具 | 说明 |
-| --- | --- | --- |
-| 正文排版 | Pandoc + python-docx | 中西文字体分离 / 程序生成母版 |
-| 公式与编号 | OMML + STYLEREF / SEQ | 行内与单行公式 / 交叉引用 |
-| 表格与元素 | OOXML 样式后处理 | 三线表 / 题注 / 空格清理 |
+| 样式 | 示例 |
+| --- | --- |
+| 正文 | 宋体 / Times New Roman |
+| 表格 | 三线表 |
+| 公式 | 行内与单行 |
 
-> 所有页面尺寸、字体、标题层级、表格边框与清洗规则均通过参数显式定义并可保存复用。
+> 这是引用块的排版示例。
+
+\`\`\`python
+def transform(src: Path, rules: Rules) -> Path:
+    return compile_document(src, rules)
+\`\`\`
+`;
+
+const SAMPLE_PREVIEW_MD_EN = `# Layout sample
+
+Typography sample for body text.
+
+## Tables and quotes
+
+| Style | Sample |
+| --- | --- |
+| Body | Serif text |
+| Table | Three-line table |
+| Math | Inline and display |
+
+> This is a blockquote sample.
 
 \`\`\`python
 def transform(src: Path, rules: Rules) -> Path:
@@ -428,7 +449,7 @@ const MAX_INLINE_HTML_CACHE = 4000;
  * Render inline Markdown for Word preview:
  * - Converts inline $...$ via KaTeX when rules.math.inline_enabled is active (inheriting exact surrounding font size & color)
  * - Keep Markdown emphasis distinct from semantic references
- * - Preserves inline code, italic, and links
+ * - Preserves inline code, emphasis, and links
  */
 function renderInlineHtml(
   text: string,
@@ -451,8 +472,8 @@ function renderInlineHtml(
       const seg = parts[pi];
       if (!seg) continue;
       parts[pi] = seg.replace(/[ \t\u00a0]+/g, (match, offset: number, full: string) => {
-        const left = full.slice(0, offset);
-        const right = full.slice(offset + match.length);
+        const left = full.slice(0, offset).replace(/\u0000[Bb]$/g, "");
+        const right = full.slice(offset + match.length).replace(/^\u0000[Bb]/g, "");
         if (!left || !right) return "";
         if (/(?:[A-Za-z]|[A-Za-z][.,;:])$/.test(left) && /^[A-Za-z]/.test(right)) {
           return " ";
@@ -496,7 +517,7 @@ function renderInlineHtml(
     return out;
   };
 
-  // Pre-stash code & math so bold markers spanning them are stripped cleanly.
+  // Stash code and math before matching emphasis that can wrap either.
   const stashTokens: string[] = [];
   const stashed = text.replace(
     /(`[^`]+`|\$\$[\s\S]+?\$\$|\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$)/g,
@@ -506,9 +527,11 @@ function renderInlineHtml(
       return `\u0000TOK${idx}\u0000`;
     }
   );
+  const wrapBold = (content: string) => preserveCaptionSpace ? content : `\u0000B${content}\u0000b`;
   const formatted = stashed
-    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
-    .replace(/(?<![A-Za-z0-9_])__(?=\S)(.+?)(?<=\S)__(?![A-Za-z0-9_])/g, "$1");
+    .replace(/(?<![\\*])\*\*\*(?=\S)(.+?)(?<=\S)(?<!\\)\*\*\*(?!\*)/g, (_, content) => wrapBold(`*${content}*`))
+    .replace(/(?<![\\*])\*\*(?=\S)(.+?)(?<=\S)(?<!\\)\*\*(?!\*)/g, (_, content) => wrapBold(content))
+    .replace(/(?<![\\A-Za-z0-9_])__(?=\S)(.+?)(?<=\S)(?<!\\)__(?![A-Za-z0-9_])/g, (_, content) => wrapBold(content));
   const restored = formatted.replace(/\u0000TOK(\d+)\u0000/g, (_, idx) => stashTokens[Number(idx)] || "");
 
   const parts = restored.split(/(`[^`]+`|\$\$[\s\S]+?\$\$|\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$)/g);
@@ -553,7 +576,9 @@ function renderInlineHtml(
       );
       return out;
     })
-    .join("");
+    .join("")
+    .replaceAll("\u0000B", "<strong>")
+    .replaceAll("\u0000b", "</strong>");
 
   if (inlineHtmlCache.size >= MAX_INLINE_HTML_CACHE) {
     const oldest = inlineHtmlCache.keys().next().value;
@@ -1037,7 +1062,7 @@ function renderSingleBlock(
               textAlign: "center",
             }}
           >
-            未找到图片：{blk.rawPath}
+            {t("mord.preview.missingImage", { path: blk.rawPath })}
           </div>
         )}
         {showAltCaption && (
@@ -1668,6 +1693,7 @@ const PaginatedWordSheets = React.memo<{
   activeSourceLine: number | null;
   onStatsChange?: (stats: PreviewRenderStats) => void;
 }>(({ rules, sourceMarkdown, docPath = "", workspaceFolders = [], fileName, referenceProvider, paperTheme, paperBgColor, viewportWidth, zoom, activeSourceLine, onStatsChange }) => {
+  const { t: tr, locale } = useI18n();
   const hasCustomPaperBg = Boolean(paperBgColor && paperBgColor.trim() && !isTransparentColor(paperBgColor));
   const darkPaper = hasCustomPaperBg ? isDarkHexColor(paperBgColor) : paperTheme === "dark";
   const { page, fonts, body, header_footer } = rules;
@@ -1694,7 +1720,9 @@ const PaginatedWordSheets = React.memo<{
   const contentWidthPx = Math.max(220, pageWidthPx - padLeft - padRight);
   const contentMaxHeightPx = Math.max(240, pageHeightPx - padTop - padBottom);
 
-  const effectiveMd = sourceMarkdown && sourceMarkdown.trim() ? sourceMarkdown : SAMPLE_PREVIEW_MD;
+  const effectiveMd = sourceMarkdown && sourceMarkdown.trim()
+    ? sourceMarkdown
+    : (locale === "en" ? SAMPLE_PREVIEW_MD_EN : SAMPLE_PREVIEW_MD);
   const blocks = useMemo(() => {
     const parsed = parseMarkdownForPreview(effectiveMd, rules, referenceProvider);
     const section = fileName.match(/^(\d+\.\d+)[_ -]+(.+)$/);
@@ -2244,7 +2272,7 @@ const PaginatedWordSheets = React.memo<{
 
   const formatPageNum = (pageNum: number, total: number) => {
     if (header_footer.page_number_format === "of_total") {
-      return `第 ${pageNum} 页 / 共 ${total} 页`;
+      return tr("mord.preview.pageOfTotal", { page: pageNum, total });
     }
     if (header_footer.page_number_format === "dash") {
       return `— ${pageNum} —`;
@@ -2446,20 +2474,25 @@ const PaginatedWordSheets = React.memo<{
       </div>
 
       <div className="mt-3 mb-2 flex items-center gap-2 text-[11.5px] text-zinc-400 dark:text-zinc-500">
-        <span>共 {totalPages} 页</span>
+        <span>{tr("mord.preview.totalPages", { count: totalPages })}</span>
         {gridCols > 1 && (
           <>
             <span>·</span>
-            <span>{gridCols} 页并排</span>
+            <span>{tr("mord.preview.gridCols", { cols: gridCols })}</span>
           </>
         )}
         <span>·</span>
         <span>
-          {page.size} {page.orientation === "portrait" ? "纵向" : "横向"}
+          {page.size} {page.orientation === "portrait" ? tr("mord.ribbon.portrait") : tr("mord.ribbon.landscape")}
         </span>
         <span>·</span>
         <span>
-          边距 {page.margin_top_cm}/{page.margin_bottom_cm}/{page.margin_left_cm}/{page.margin_right_cm} cm
+          {tr("mord.preview.margins", {
+            top: page.margin_top_cm,
+            bottom: page.margin_bottom_cm,
+            left: page.margin_left_cm,
+            right: page.margin_right_cm,
+          })}
         </span>
       </div>
     </div>
@@ -2472,7 +2505,7 @@ export const WordLivePreview: React.FC<WordLivePreviewProps> = React.memo(
     sourceMarkdown,
     docPath = "",
     workspaceFolders = [],
-    fileName = "示例文档",
+    fileName,
     referenceProvider = null,
     zoom = 1,
     paperTheme = "light",
@@ -2481,6 +2514,8 @@ export const WordLivePreview: React.FC<WordLivePreviewProps> = React.memo(
     activeSourceLine = null,
     onStatsChange,
   }) => {
+    const { t: tr } = useI18n();
+    const resolvedFileName = fileName ?? tr("mord.preview.sampleFileName");
     return (
       <div data-word-zoom-stage="true" className="inline-flex flex-col items-center min-w-full py-3">
         <PaginatedWordSheets
@@ -2488,7 +2523,7 @@ export const WordLivePreview: React.FC<WordLivePreviewProps> = React.memo(
           sourceMarkdown={sourceMarkdown}
           docPath={docPath}
           workspaceFolders={workspaceFolders}
-          fileName={fileName}
+          fileName={resolvedFileName}
           referenceProvider={referenceProvider}
           paperTheme={paperTheme}
           paperBgColor={paperBgColor}

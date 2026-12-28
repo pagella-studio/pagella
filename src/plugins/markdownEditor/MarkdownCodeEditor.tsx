@@ -37,6 +37,7 @@ import {
   unregisterEditorReviewCompartment,
 } from "./editorReview";
 import { clearInlineDiff, inlineDiffExtension } from "../editorDiff/inlineDiffExtension";
+import { useLocale } from "../../i18n";
 
 interface MarkdownCodeEditorProps {
   tabKey?: string;
@@ -480,6 +481,8 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   const activeTabKeyRef = useRef(tabKey);
   const tabSnapshotsRef = useRef<Map<string, { state: EditorState; scrollTop: number }>>(new Map());
 
+  const locale = useLocale();
+  const phrasesComp = useRef(new Compartment());
   const lineNumbersComp = useRef(new Compartment());
   const fontComp = useRef(new Compartment());
   const pluginExtComp = useRef(new Compartment());
@@ -625,7 +628,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     return EditorState.create({
       doc: docText,
       extensions: [
-        EditorState.phrases.of(ZH_CM_PHRASES),
+        phrasesComp.current.of(EditorState.phrases.of(locale === "zh-CN" ? ZH_CM_PHRASES : {})),
         lineNumbersComp.current.of(
           showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []
         ),
@@ -852,6 +855,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     if (saved) {
       view.setState(saved.state);
       const effects = [
+        phrasesComp.current.reconfigure(EditorState.phrases.of(locale === "zh-CN" ? ZH_CM_PHRASES : {})),
         lineNumbersComp.current.reconfigure(
           showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []
         ),
@@ -894,6 +898,16 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     onCursorLineRef.current?.(lineIdx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabKey]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: phrasesComp.current.reconfigure(
+        EditorState.phrases.of(locale === "zh-CN" ? ZH_CM_PHRASES : {})
+      ),
+    });
+  }, [locale]);
 
   useEffect(() => {
     const view = viewRef.current;

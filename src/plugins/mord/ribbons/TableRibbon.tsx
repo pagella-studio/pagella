@@ -3,26 +3,28 @@ import { WordFontSizePicker } from "../../../components/NumberStepper";
 import { RgbColorPicker } from "../../../components/RgbColorPicker";
 import { RibbonGroup } from "../../../components/RibbonControls";
 import { SelectMenu } from "../../../components/SelectMenu";
+import { useI18n } from "../../../i18n";
 import type { MdToWordRules, RibbonTabContext } from "../../../types";
 
 export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPreset, resizeGroupWidth }: RibbonTabContext) {
+  const { t } = useI18n();
   return (
     <>
       <RibbonGroup
         groupKey="md_tbl"
-        label="表格样式"
+        label={t("mord.ribbon.tableStyleGroup")}
         minWidth={164}
         customWidth={groupWidths["md_tbl"]}
         onResizeWidth={resizeGroupWidth}
       >
         <div className="flex w-full min-w-0 items-center gap-1.5">
           <div className="flex flex-1 min-w-0 flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">风格</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.style")}</span>
             <SelectMenu
               value={activeMdPreset.table.style === "grid" ? "grid" : "three_line"}
               options={[
-                { value: "three_line", label: "三线" },
-                { value: "grid", label: "全框" },
+                { value: "three_line", label: t("mord.ribbon.threeLine") },
+                { value: "grid", label: t("mord.ribbon.grid") },
               ]}
               onChange={(next) =>
                 onUpdateMdPreset({
@@ -33,14 +35,14 @@ export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPres
                   },
                 })
               }
-              ariaLabel="表格风格"
+              ariaLabel={t("mord.ribbon.tableStyleAria")}
               className="h-8 w-full min-w-0 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
             />
           </div>
           <div className="flex flex-col items-center gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">表头</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.tableHeader")}</span>
             <RgbColorPicker
-              title="表头底色"
+              title={t("mord.ribbon.tableHeaderBgTitle")}
               sizeClass="w-7.5 h-8"
               value={activeMdPreset.table.header_bg}
               onChange={(hex) =>
@@ -52,9 +54,9 @@ export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPres
             />
           </div>
           <div className="flex flex-col items-center gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">边框</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.border")}</span>
             <RgbColorPicker
-              title="表格边框色"
+              title={t("mord.ribbon.tableBorderColorTitle")}
               sizeClass="w-7.5 h-8"
               value={activeMdPreset.table.border_color}
               onChange={(hex) =>
@@ -70,7 +72,7 @@ export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPres
 
       <RibbonGroup
         groupKey="md_tbl_font"
-        label="表格内容"
+        label={t("mord.ribbon.tableContentGroup")}
         minWidth={304}
         maxWidth={500}
         grow
@@ -79,8 +81,8 @@ export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPres
       >
         <div className="flex w-full min-w-0 items-center gap-1.5">
           {([
-            ["cn_font", "中文", activeMdPreset.fonts.cn_font],
-            ["en_font", "西文", activeMdPreset.fonts.en_font],
+            ["cn_font", t("mord.ribbon.cn"), activeMdPreset.fonts.cn_font],
+            ["en_font", t("mord.ribbon.en"), activeMdPreset.fonts.en_font],
           ] as const).map(([field, label, fallback]) => {
             const val = activeMdPreset.table[field] || fallback;
             return (
@@ -98,14 +100,14 @@ export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPres
                       table: { ...activeMdPreset.table, [field]: next },
                     })
                   }
-                  ariaLabel={`${label}字体`}
+                  ariaLabel={t("mord.ribbon.fontAria", { lang: label })}
                   className="h-8 w-full min-w-0 rounded-md border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
                 />
               </div>
             );
           })}
           <div className="flex flex-1 min-w-[78px] flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">字号</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.fontSize")}</span>
             <WordFontSizePicker
               value={activeMdPreset.table.font_size_pt}
               showStepButtons={false}
@@ -118,12 +120,12 @@ export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPres
             />
           </div>
           <div className="flex flex-col gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">对齐</span>
-            <div role="group" aria-label="表格对齐" className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center">
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.align")}</span>
+            <div role="group" aria-label={t("mord.ribbon.tableAlignAria")} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center">
               {([
-                ["left", "左对齐", AlignLeft],
-                ["center", "居中", AlignCenter],
-                ["right", "右对齐", AlignRight],
+                ["left", t("mord.ribbon.alignLeft"), AlignLeft],
+                ["center", t("mord.ribbon.alignCenterShort"), AlignCenter],
+                ["right", t("mord.ribbon.alignRight"), AlignRight],
               ] as const).map(([val, title, Icon]) => {
                 const curAlign = activeMdPreset.table.align || "center";
                 const pressed = curAlign === val;
@@ -131,7 +133,7 @@ export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPres
                   <button
                     key={val}
                     type="button"
-                    aria-label={`表格${title}`}
+                    aria-label={t("mord.ribbon.tableAlignOptionAria", { align: title })}
                     aria-pressed={pressed}
                     title={title}
                     onClick={() =>
@@ -157,16 +159,16 @@ export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPres
 
       <RibbonGroup
         groupKey="md_quote"
-        label="引用"
+        label={t("mord.ribbon.quoteGroup")}
         minWidth={102}
         customWidth={groupWidths["md_quote"]}
         onResizeWidth={resizeGroupWidth}
       >
         <div className="flex w-full min-w-0 items-center justify-center gap-1.5">
           <div className="flex flex-col items-center gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">竖线</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.quoteBar")}</span>
             <RgbColorPicker
-              title="引用竖线色"
+              title={t("mord.ribbon.quoteBarTitle")}
               sizeClass="w-7.5 h-8"
               value={activeMdPreset.blockquote.border_color}
               onChange={(hex) =>
@@ -178,9 +180,9 @@ export function TableRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPres
             />
           </div>
           <div className="flex flex-col items-center gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">底色</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.quoteBg")}</span>
             <RgbColorPicker
-              title="引用底色"
+              title={t("mord.ribbon.quoteBgTitle")}
               sizeClass="w-7.5 h-8"
               value={activeMdPreset.blockquote.bg}
               onChange={(hex) =>

@@ -1,5 +1,6 @@
 import { Layers } from "lucide-react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
+import { t } from "../../i18n";
 import type { MergeExportOptions } from "../../types";
 import type { CorePluginApi, CorePluginDialogProps } from "../pluginManager";
 import { MergeExportModal } from "./MergeExportModal";
@@ -42,21 +43,21 @@ export function activateMord(api: CorePluginApi) {
   });
   api.registerCommand({
     id: "merge-export",
-    label: "合并导出",
-    category: "导出",
+    get label() { return t("mord.contrib.mergeExport"); },
+    get category() { return t("mord.contrib.exportCategory"); },
     run: openMerge,
   });
   api.registerPreviewAction({
     id: "merge-export",
-    label: "合并导出",
-    title: "将多个章节合并导出为单个 Word 文档",
+    get label() { return t("mord.contrib.mergeExport"); },
+    get title() { return t("mord.contrib.mergeExportTitle"); },
     Icon: Layers,
     run: openMerge,
   });
   api.registerSettingsPage({
     id: "templates",
-    label: "母版与预设",
-    keywords: "母版 模板 预设 默认母版 程序生成 样式 新建 删除 template preset mord",
+    get label() { return t("mord.contrib.templatesLabel"); },
+    get keywords() { return t("mord.contrib.templatesKeywords"); },
     before: "general",
     render: () => <TemplatePresetSettings />,
   });

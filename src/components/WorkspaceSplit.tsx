@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { useI18n } from "../i18n";
 
 const clampPct = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
@@ -17,6 +18,7 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
   third?: ReactNode;
   sideBySide?: boolean;
 }) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const minPct = sideBySide ? 15 : 20;
   const [size, setSize] = useState(50);
@@ -125,7 +127,7 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
       <AnimatePresence initial={false}>
         {hasSecond && !hasThird && renderSeparator(
           "split-two-sep",
-          sideBySide ? "调整左右视图宽度" : "调整上下编辑视图高度",
+          sideBySide ? t("split.resizeLeftRight") : t("split.resizeTopBottom"),
           size,
           minPct,
           100 - minPct,
@@ -150,7 +152,7 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
       {hasThird && <>
         {renderSeparator(
           "split-three-sep-1",
-          sideBySide ? "调整左中视图宽度" : "调整上中视图高度",
+          sideBySide ? t("split.resizeLeftMiddle") : t("split.resizeTopMiddle"),
           threeSizes[0],
           minPct,
           threeSizes[0] + threeSizes[1] - minPct,
@@ -162,7 +164,7 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
         </div>
         {renderSeparator(
           "split-three-sep-2",
-          sideBySide ? "调整中右视图宽度" : "调整中下视图高度",
+          sideBySide ? t("split.resizeMiddleRight") : t("split.resizeMiddleBottom"),
           threeSizes[0] + threeSizes[1],
           threeSizes[0] + minPct,
           100 - minPct,

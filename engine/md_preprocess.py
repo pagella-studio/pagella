@@ -103,6 +103,10 @@ def _strip_table_cell_spaces_strict(cell: str) -> str:
                 return " "
             if re.search(r"[0-9]$", left) and re.match(r"^\x00MATH\d+\x00", right):
                 return " "
+            # Emphasis delimiters depend on surrounding whitespace. Clean these
+            # boundaries after Pandoc creates separate formatted Word runs.
+            if left.endswith(("**", "__")) or right.startswith(("**", "__")):
+                return " "
             if _EN_WORD_END_RE.search(left) and _EN_WORD_START_RE.match(right):
                 return " "
             return ""
@@ -233,6 +237,7 @@ def _transform_inline_non_code(
     strip_cjk_spaces: bool = True,
     syntax=None,
     show_image_caption: bool = True,
+    strip_bold: bool = False,
 ) -> str:
     """
     Outside inline code spans:
@@ -287,12 +292,10 @@ def _transform_inline_non_code(
     if syntax:
         stashed = "\n".join(syntax.expand_lines(stashed.split("\n"), show_image_caption))
 
-    # Captions/references have already been recognized and expanded above.
-    # Remove Markdown bold markers from all remaining text outside code/math
-    # tokens so only headings, captions and table headers carry emphasis.
-    stashed = BOLD_ITALIC_STAR_RE.sub(r"*\1*", stashed)
-    stashed = BOLD_STAR_RE.sub(r"\1", stashed)
-    stashed = BOLD_UNDER_RE.sub(r"\1", stashed)
+    if strip_bold:
+        stashed = BOLD_ITALIC_STAR_RE.sub(r"*\1*", stashed)
+        stashed = BOLD_STAR_RE.sub(r"\1", stashed)
+        stashed = BOLD_UNDER_RE.sub(r"\1", stashed)
 
     # 3. Clean Markdown spaces (strict in tables, CJK-adjacent in body prose)
     if strip_cjk_spaces:
@@ -308,7 +311,7 @@ def _transform_inline_non_code(
 def _strip_bold_markers(text: str) -> str:
     """Remove Markdown **bold** and __bold__ markers outside inline code and math spans."""
     return _transform_inline_non_code(
-        text, escape_inline_math=False, escape_block_math=False, strip_cjk_spaces=False
+        text, escape_inline_math=False, escape_block_math=False, strip_cjk_spaces=False, strip_bold=True
     )
 
 
@@ -632,7 +635,6 @@ def preprocess_markdown(
     Preprocess standard Markdown before passing to Pandoc for Word export:
     - Strip YAML frontmatter (extracting title if present)
     - Strip existing numeric heading prefixes (e.g. '1.1.1 ', '2.2.1 ')
-    - Strip Markdown **bold** markers so Word does not bold body spans
     - Extract display equation \\tag{...} numbers into meta["eq_tags"] for native Word numbering & cross-refs
     - Strip redundant CJK-adjacent Markdown spaces (strict mode in tables)
     - Resolve local & workspace images (Markdown + Obsidian wikilinks), substitute SVG PNG fallbacks,
@@ -759,7 +761,7 @@ def preprocess_markdown(
                 heading_cleaned_lines.append(line)
         chunk = "\n".join(heading_cleaned_lines)
 
-        # 2. Process math (including extracting \tag{...}), strip **bold**, and clean CJK-adjacent Markdown spaces
+        # 2. Process math and clean CJK-adjacent Markdown spaces
         chunk = _transform_inline_non_code(
             chunk,
             escape_inline_math=not inline_math_enabled,

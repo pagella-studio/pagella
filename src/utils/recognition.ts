@@ -1,4 +1,5 @@
 import defaults from "../../engine/recognition.json";
+import { t, type MessageKey } from "../i18n/index.ts";
 import { stripHtmlCommentsPreserveLayout } from "./markdownComments";
 import { standaloneMarkdownImage } from "./workspaceImages";
 
@@ -45,49 +46,59 @@ export function resolveRecognition(config?: Recognition): Recognition {
   return validationError(current) ? defaults : current;
 }
 
+const GROUP_LABEL_KEY: Record<(typeof groups)[number][0], MessageKey> = {
+  references: "editor.recognition.groupReferences",
+  figureCaptions: "editor.recognition.groupFigureCaptions",
+  tableCaptions: "editor.recognition.groupTableCaptions",
+};
+
 export function validationError(c: Recognition) {
   const labels = [c.figures,c.tables,c.equations].map(s => words(s.toLowerCase()));
-  if (labels.some(a => !a.length || a.some(x => !/^\p{L}+\.?$/u.test(x)))) return "标签请用文字和可选的末尾句点，以空格分开";
-  if (new Set([...labels.flat(),"节"]).size !== labels.flat().length+1) return "各类型的标签不能重复，“节”已用于章节";
-  if (!c.separators || /[^\-—–.．·:：/、_~]/.test(c.separators)) return "编号分隔符可选 -—–.．·:：/、_~";
-  for (const [field,name,slot] of groups) {
+  if (labels.some(a => !a.length || a.some(x => !/^\p{L}+\.?$/u.test(x)))) return t("editor.recognition.errLabelsFormat");
+  if (new Set([...labels.flat(),"节"]).size !== labels.flat().length+1) return t("editor.recognition.errLabelsDup");
+  if (!c.separators || /[^\-—–.．·:：/、_~]/.test(c.separators)) return t("editor.recognition.errSeparators");
+  for (const [field,_name,slot] of groups) {
+    const name = t(GROUP_LABEL_KEY[field]);
     const seen = new Set<string>();
     for (const tpl of c[field]) {
       const tokens = tpl.match(/\{[^{}]*\}/g) || [];
       if (tokens.join("") !== slot+(field==="references"?"":"{标题}") || /[{}]/.test(tpl.replace(/\{[^{}]*\}/g,"")))
-        return name+"模板应依次包含 "+slot+(field==="references"?"":" 和 {标题}");
+        return t("editor.recognition.errTemplateSlots", {
+          name,
+          slots: field==="references" ? slot : t("editor.recognition.errTemplateSlotsAndTitle", { slot, titleSlot: "{标题}" }),
+        });
       const id = tpl.replace(/ +/g," ").toLowerCase();
-      if (seen.has(id)) return name+"模板重复";
+      if (seen.has(id)) return t("editor.recognition.errTemplateDup", { name });
       seen.add(id);
       if (field==="tableCaptions" && !(tpl.startsWith("![") && tpl.endsWith("]"))) {
-        return "表题模板需要写在 ![…] 内";
+        return t("editor.recognition.errTableCaptionWrap");
       }
       const body = field==="tableCaptions" ? tpl.slice(2,-1) : tpl;
       const [prefix,rest] = body.split(slot);
       const [middle,end] = field==="references" ? ["",rest] : rest.split("{标题}");
-      if (field!=="references" && !middle) return "编号和标题之间需要空格或分隔符";
-      if (field==="references" && (!prefix || !end)) return "引用需要明确的起止标记，以免匹配普通正文";
+      if (field!=="references" && !middle) return t("editor.recognition.errMiddleRequired");
+      if (field==="references" && (!prefix || !end)) return t("editor.recognition.errRefDelimiters");
       if (prefix==="[@" || /^ *[!#>|~\x60$<\\]/.test(prefix) || /[\x60$<>\\]|!\[|\]\(|\]\[|\[\^|\[\[/.test(prefix+middle+end) ||
           (prefix.startsWith("[@") && !prefix.startsWith("[@ ")) ||
           (field!=="references" && prefix.startsWith("[@")) ||
           (prefix.includes("*") && !(prefix==="**" && (end==="**" || middle.startsWith("** ")))))
-        return name+"可能与 Markdown 或文献引用冲突，请换用成对标记";
+        return t("editor.recognition.errConflict", { name });
     }
   }
   const bibliography = (c.bibliographyReference ?? defaults.bibliographyReference).split(bibliographySlot);
   if (bibliography.length !== 2 || bibliography.some(part => !part.trim() || /[{}\r\n]/.test(part))) {
-    return "参考文献模板需要用起止标记包围 {参考文献序号}";
+    return t("editor.recognition.errBibRefWrap", { slot: bibliographySlot });
   }
   if (c.references.some(template =>
     template.replace("{引用}", "").trim() === bibliography.join("").trim()
-  )) return "参考文献引用与题注引用需要使用不同的标记";
+  )) return t("editor.recognition.errBibRefConflict");
   const definition = c.bibliographyDefinition ?? defaults.bibliographyDefinition;
   if (definition.match(/\{[^{}]*\}/g)?.join("") !== bibliographyNumberSlot + bibliographyContentSlot ||
       /[{}\r\n]/.test(definition.replace(bibliographyNumberSlot, "").replace(bibliographyContentSlot, ""))) {
-    return "参考文献格式应依次包含 {序号} 和 {引用内容}";
+    return t("editor.recognition.errBibDefSlots", { numSlot: bibliographyNumberSlot, contentSlot: bibliographyContentSlot });
   }
   if (!definition.split(bibliographyNumberSlot)[1].split(bibliographyContentSlot)[0]) {
-    return "参考文献序号和引用内容之间需要分隔符";
+    return t("editor.recognition.errBibDefSep");
   }
   return "";
 }
@@ -254,13 +265,15 @@ export function recognition(config?: Recognition, source="") {
   }
   function trial(s:string) {
     const definition = bibliographyDefinition(s);
-    if (definition) return "参考文献条目 · [" + definition.number + "] " + definition.content;
+    if (definition) return t("editor.recognition.trialBibEntry", { number: definition.number, content: definition.content });
     const cap = caption(s);
-    if (cap) return cap.kind+"题 · "+cap.text;
+    if (cap) return t(cap.kind === "图" ? "editor.recognition.trialFigCaption" : "editor.recognition.trialTabCaption", { text: cap.text });
     let hit=false;
     const display=transform(s,()=>{hit=true});
-    if (hit) return "引用 · "+display;
-    return referenceTokens(s).some(token => token.bibliography) ? "参考文献引用 · " + s : "普通 Markdown";
+    if (hit) return t("editor.recognition.trialRef", { text: display });
+    return referenceTokens(s).some(token => token.bibliography)
+      ? t("editor.recognition.trialBibRef", { text: s })
+      : t("editor.recognition.trialPlain");
   }
   return {caption,figureGroup,bibliographyDefinition,normalize:(s:string)=>transform(s),transform,referenceTokens,trial};
 }
@@ -277,7 +290,7 @@ export function referenceIssues(docs:{docPath:string;markdown:string}[], config?
     let fence="", display=false, hasHeading=false, front=/^---\r?\n/.test(source);
     const add=(id:string,issue:Issue)=>targets.set(id,[...(targets.get(id)||[]),issue]);
     source.split(/\r?\n/).forEach((raw,i)=>{
-      const s=raw.trim(), issue={path,line:i+1,raw:s,reason:"目标编号重复"};
+      const s=raw.trim(), issue={path,line:i+1,raw:s,reason:t("editor.recognition.issueDupTarget")};
       if (front) { if (i && /^(---|\.\.\.)$/.test(s)) front=false; return; }
       const delim=s.match(/^(\x60{3,}|~{3,})/)?.[0];
       if (fence) { if (s.startsWith(fence)) fence=""; return; }
@@ -298,12 +311,12 @@ export function referenceIssues(docs:{docPath:string;markdown:string}[], config?
         } else if (cap.kind === "图") exactFigures.add(cap.key);
         return;
       }
-      syntax.transform(raw,(id,token)=>refs.push([id,{...issue,raw:token,reason:"未找到目标或目标在导出范围外"}]));
+      syntax.transform(raw,(id,token)=>refs.push([id,{...issue,raw:token,reason:t("editor.recognition.issueMissingTarget")}]));
     });
     for (const [group, issue] of figureGroups) {
       if (!exactFigures.has(group)) add(group, issue);
     }
-    if (fileNum && !hasHeading) add("节"+fileNum,{path,line:1,raw:fileNum,reason:"文件节号重复"});
+    if (fileNum && !hasHeading) add("节"+fileNum,{path,line:1,raw:fileNum,reason:t("editor.recognition.issueDupFileSection")});
   }
   const issues=Array.from(targets.values()).filter(a=>a.length>1).flat();
   const splitFigureGroups = new Set(Array.from(targets.keys(), figureGroupKey));
@@ -311,7 +324,7 @@ export function referenceIssues(docs:{docPath:string;markdown:string}[], config?
     const group = figureGroupKey(id);
     const fallback = group && !splitFigureGroups.has(group) ? targets.get(group) : undefined;
     const count=(targets.get(id) ?? fallback)?.length||0;
-    if (count!==1) issues.push(count ? {...issue,reason:"存在多个同编号目标"} : issue);
+    if (count!==1) issues.push(count ? {...issue,reason:t("editor.recognition.issueMultipleTargets")} : issue);
   }
   return issues;
 }

@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 
 export type ConversionDirection = "md_to_docx";
 export type ThemeMode = "system" | "light" | "dark";
+export type LocaleMode = "system" | "zh-CN" | "en";
+export type ResolvedLocale = "zh-CN" | "en";
 export type NavTab = "workspace" | "settings" | `plugin:${string}`;
 export type ViewMode = "stacked" | "editor";
 export type WorkspacePaneCount = 1 | 2 | 3;
@@ -206,6 +208,7 @@ export interface EngineHealth {
 
 export interface AppSettings {
   theme: ThemeMode;
+  locale?: LocaleMode;
   showLineNumbers?: boolean;
   autoSave?: boolean;
   defaultEditorFontSize?: number;
@@ -507,6 +510,7 @@ export type AppEventName =
   | "tab:change"
   | "rules:change"
   | "theme:change"
+  | "locale:change"
   | "workspace:change"
   | "workspace:refresh"
   | "export:before"

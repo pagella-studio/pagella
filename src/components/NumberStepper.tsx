@@ -1,6 +1,7 @@
 import React from "react";
 import { ChevronUp, ChevronDown } from "lucide-react";
 import { SelectMenu } from "./SelectMenu";
+import { useI18n, type MessageKey } from "../i18n";
 
 interface NumberStepperProps {
   value: number;
@@ -80,6 +81,7 @@ export const NumberStepper: React.FC<NumberStepperProps> = ({
 };
 
 export interface WordFontSizeOption {
+  labelKey?: MessageKey;
   label: string;
   pt: number;
 }
@@ -88,22 +90,22 @@ export interface WordFontSizeOption {
  * Standard Chinese Microsoft Word font sizes (中文字号 + 常用磅值)
  */
 export const WORD_FONT_SIZES: WordFontSizeOption[] = [
-  { label: "初号 (42)", pt: 42 },
-  { label: "小初 (36)", pt: 36 },
-  { label: "一号 (26)", pt: 26 },
-  { label: "小一 (24)", pt: 24 },
-  { label: "二号 (22)", pt: 22 },
-  { label: "小二 (18)", pt: 18 },
-  { label: "三号 (16)", pt: 16 },
-  { label: "小三 (15)", pt: 15 },
-  { label: "四号 (14)", pt: 14 },
-  { label: "小四 (12)", pt: 12 },
-  { label: "五号 (10.5)", pt: 10.5 },
-  { label: "小五 (9)", pt: 9 },
-  { label: "六号 (7.5)", pt: 7.5 },
-  { label: "小六 (6.5)", pt: 6.5 },
-  { label: "七号 (5.5)", pt: 5.5 },
-  { label: "八号 (5)", pt: 5 },
+  { labelKey: "fontSize.word.42", label: "42 pt", pt: 42 },
+  { labelKey: "fontSize.word.36", label: "36 pt", pt: 36 },
+  { labelKey: "fontSize.word.26", label: "26 pt", pt: 26 },
+  { labelKey: "fontSize.word.24", label: "24 pt", pt: 24 },
+  { labelKey: "fontSize.word.22", label: "22 pt", pt: 22 },
+  { labelKey: "fontSize.word.18", label: "18 pt", pt: 18 },
+  { labelKey: "fontSize.word.16", label: "16 pt", pt: 16 },
+  { labelKey: "fontSize.word.15", label: "15 pt", pt: 15 },
+  { labelKey: "fontSize.word.14", label: "14 pt", pt: 14 },
+  { labelKey: "fontSize.word.12", label: "12 pt", pt: 12 },
+  { labelKey: "fontSize.word.10.5", label: "10.5 pt", pt: 10.5 },
+  { labelKey: "fontSize.word.9", label: "9 pt", pt: 9 },
+  { labelKey: "fontSize.word.7.5", label: "7.5 pt", pt: 7.5 },
+  { labelKey: "fontSize.word.6.5", label: "6.5 pt", pt: 6.5 },
+  { labelKey: "fontSize.word.5.5", label: "5.5 pt", pt: 5.5 },
+  { labelKey: "fontSize.word.5", label: "5 pt", pt: 5 },
   { label: "8 pt", pt: 8 },
   { label: "10 pt", pt: 10 },
   { label: "11 pt", pt: 11 },
@@ -127,10 +129,14 @@ export const WordFontSizePicker: React.FC<WordFontSizePickerProps> = ({
   onChange,
   showStepButtons = true,
 }) => {
+  const { t } = useI18n();
   const hasExact = WORD_FONT_SIZES.some((opt) => Math.abs(opt.pt - value) < 0.01);
   const sizeOptions = [
     ...(!hasExact ? [{ value: String(value), label: `${value} pt` }] : []),
-    ...WORD_FONT_SIZES.map((opt) => ({ value: String(opt.pt), label: opt.label })),
+    ...WORD_FONT_SIZES.map((opt) => ({
+      value: String(opt.pt),
+      label: opt.labelKey ? t(opt.labelKey) : opt.label,
+    })),
   ];
 
   const stepSize = (dir: 1 | -1) => {
@@ -149,14 +155,14 @@ export const WordFontSizePicker: React.FC<WordFontSizePickerProps> = ({
         value={String(value)}
         options={sizeOptions}
         onChange={(next) => onChange(parseFloat(next) || 10.5)}
-        ariaLabel="字号"
+        ariaLabel={t("fontSize.ariaLabel")}
         className="h-8 flex-1 min-w-0 w-full rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] px-2 text-[12px] text-zinc-800 dark:text-[#f9fafb] focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
       />
       {showStepButtons && (
         <div className="inline-flex shrink-0 items-center rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] overflow-hidden h-8">
           <button
             type="button"
-            title="减小字号"
+            title={t("fontSize.decrease")}
             onClick={() => stepSize(-1)}
             className="px-2 h-full text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] cursor-pointer"
           >
@@ -165,7 +171,7 @@ export const WordFontSizePicker: React.FC<WordFontSizePickerProps> = ({
           <div className="w-px h-4 bg-zinc-200 dark:bg-[#353638]" />
           <button
             type="button"
-            title="增大字号"
+            title={t("fontSize.increase")}
             onClick={() => stepSize(1)}
             className="px-2 h-full text-[12px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] cursor-pointer"
           >

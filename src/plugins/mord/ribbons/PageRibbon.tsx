@@ -2,14 +2,16 @@ import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
 import { NumberStepper } from "../../../components/NumberStepper";
 import { MiniToggle, RibbonGroup } from "../../../components/RibbonControls";
 import { SelectMenu } from "../../../components/SelectMenu";
+import { useI18n } from "../../../i18n";
 import type { MdToWordRules, RibbonTabContext } from "../../../types";
 
 export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resizeGroupWidth }: RibbonTabContext) {
+  const { t } = useI18n();
   return (
     <>
       <RibbonGroup
         groupKey="md_paper"
-        label="纸张"
+        label={t("mord.ribbon.paper")}
         minWidth={144}
         customWidth={groupWidths["md_paper"]}
         onResizeWidth={resizeGroupWidth}
@@ -31,12 +33,12 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
                 },
               })
             }
-            ariaLabel="纸张大小"
+            ariaLabel={t("mord.ribbon.paperSizeAria")}
             className="h-8 flex-1 min-w-[64px] rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-[12.5px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
           />
           <MiniToggle
             stretch
-            label={activeMdPreset.page.orientation === "portrait" ? "纵向" : "横向"}
+            label={activeMdPreset.page.orientation === "portrait" ? t("mord.ribbon.portrait") : t("mord.ribbon.landscape")}
             active={activeMdPreset.page.orientation === "landscape"}
             onClick={() =>
               onUpdateMdPreset({
@@ -56,7 +58,7 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
 
       <RibbonGroup
         groupKey="md_margins"
-        label="页边距 (cm)"
+        label={t("mord.ribbon.marginsGroup")}
         minWidth={268}
         maxWidth={380}
         grow
@@ -65,10 +67,10 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
       >
         <div className="flex w-full items-center gap-2">
           {([
-            ["margin_top_cm", "上"],
-            ["margin_bottom_cm", "下"],
-            ["margin_left_cm", "左"],
-            ["margin_right_cm", "右"],
+            ["margin_top_cm", t("mord.ribbon.marginTop")],
+            ["margin_bottom_cm", t("mord.ribbon.marginBottom")],
+            ["margin_left_cm", t("mord.ribbon.marginLeft")],
+            ["margin_right_cm", t("mord.ribbon.marginRight")],
           ] as const).map(([field, label]) => (
             <div key={field} className="flex flex-1 min-w-[56px] flex-col gap-1">
               <span className="text-[11px] leading-none text-zinc-400">{label}</span>
@@ -92,7 +94,7 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
 
       <RibbonGroup
         groupKey="md_hf"
-        label="页眉与页码"
+        label={t("mord.ribbon.headerFooterGroup")}
         minWidth={
           activeMdPreset.header_footer.show_header ||
           activeMdPreset.header_footer.show_page_number
@@ -112,7 +114,7 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
               !activeMdPreset.header_footer.show_header &&
               !activeMdPreset.header_footer.show_page_number
             }
-            label="页眉"
+            label={t("mord.ribbon.header")}
             active={activeMdPreset.header_footer.show_header}
             onClick={() => {
               resizeGroupWidth("md_hf", undefined);
@@ -129,7 +131,7 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
             <>
               <input
                 type="text"
-                aria-label="页眉文字"
+                aria-label={t("mord.ribbon.headerTextAria")}
                 value={activeMdPreset.header_footer.header_text}
                 onChange={(e) =>
                   onUpdateMdPreset({
@@ -143,11 +145,11 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
                 placeholder="{title} {date}"
                 className="h-8 flex-1 min-w-[78px] rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-[12px]"
               />
-              <div role="group" aria-label="页眉对齐" className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center shrink-0">
+              <div role="group" aria-label={t("mord.ribbon.headerAlignAria")} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center shrink-0">
                 {([
-                  ["left", "页眉左对齐", AlignLeft],
-                  ["center", "页眉居中", AlignCenter],
-                  ["right", "页眉右对齐", AlignRight],
+                  ["left", t("mord.ribbon.headerAlignLeft"), AlignLeft],
+                  ["center", t("mord.ribbon.headerAlignCenter"), AlignCenter],
+                  ["right", t("mord.ribbon.headerAlignRight"), AlignRight],
                 ] as const).map(([val, title, Icon]) => {
                   const curAlign = activeMdPreset.header_footer.header_align || "right";
                   const pressed = curAlign === val;
@@ -185,7 +187,7 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
               !activeMdPreset.header_footer.show_header &&
               !activeMdPreset.header_footer.show_page_number
             }
-            label="页码"
+            label={t("mord.ribbon.pageNumber")}
             active={activeMdPreset.header_footer.show_page_number}
             onClick={() => {
               resizeGroupWidth("md_hf", undefined);
@@ -203,7 +205,7 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
               <SelectMenu
                 value={activeMdPreset.header_footer.page_number_format}
                 options={[
-                  { value: "of_total", label: "第 1 页 / 共 N 页" },
+                  { value: "of_total", label: t("mord.ribbon.pageNumberOfTotal") },
                   { value: "dash", label: "— 1 —" },
                   { value: "simple", label: "1" },
                 ]}
@@ -216,14 +218,14 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
                     },
                   })
                 }
-                ariaLabel="页码格式"
+                ariaLabel={t("mord.ribbon.pageNumberFormatAria")}
                 className="h-8 flex-1 min-w-[78px] rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
               />
-              <div role="group" aria-label="页码对齐" className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center shrink-0">
+              <div role="group" aria-label={t("mord.ribbon.pageNumberAlignAria")} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center shrink-0">
                 {([
-                  ["left", "页码左对齐", AlignLeft],
-                  ["center", "页码居中", AlignCenter],
-                  ["right", "页码右对齐", AlignRight],
+                  ["left", t("mord.ribbon.pageNumberAlignLeft"), AlignLeft],
+                  ["center", t("mord.ribbon.pageNumberAlignCenter"), AlignCenter],
+                  ["right", t("mord.ribbon.pageNumberAlignRight"), AlignRight],
                 ] as const).map(([val, title, Icon]) => {
                   const curAlign = activeMdPreset.header_footer.page_number_align || "center";
                   const pressed = curAlign === val;
@@ -261,8 +263,8 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
               !activeMdPreset.header_footer.show_header &&
               !activeMdPreset.header_footer.show_page_number
             }
-            label="首页不同"
-            title="首页隐藏页眉页码"
+            label={t("mord.ribbon.differentFirstPage")}
+            title={t("mord.ribbon.differentFirstPageTitle")}
             active={activeMdPreset.header_footer.different_first_page}
             onClick={() =>
               onUpdateMdPreset({

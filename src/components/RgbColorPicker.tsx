@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy } from "lucide-react";
+import { useI18n } from "../i18n";
 
 interface RgbColorPickerProps {
   value: string;
@@ -156,6 +157,7 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
   title,
   sizeClass = "w-8 h-8",
 }) => {
+  const { t } = useI18n();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const svBoxRef = useRef<HTMLDivElement>(null);
@@ -325,7 +327,7 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
   };
 
   const hueColor = `hsl(${hsv.h}, 100%, 50%)`;
-  const tooltipColor = displayTransparent ? "透明" : `rgb(${formatRgbText(displayRgb)})`;
+  const tooltipColor = displayTransparent ? t("colorPicker.transparent") : `rgb(${formatRgbText(displayRgb)})`;
 
   return (
     <>
@@ -464,7 +466,7 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
               <button
                 type="button"
                 onClick={handleCopyRgb}
-                title="复制 RGB"
+                title={t("colorPicker.copyRgb")}
                 className="w-8 h-8 shrink-0 rounded-lg border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-500 hover:text-zinc-900 dark:hover:text-[#f9fafb] hover:bg-zinc-50 dark:hover:bg-[#2d2d2e] flex items-center justify-center cursor-pointer"
               >
                 {copied ? (
@@ -480,14 +482,14 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
                   setRgbText("transparent");
                   setInvalid(false);
                 }}
-                title="设为透明"
+                title={t("colorPicker.setTransparent")}
                 className={`h-8 px-2 shrink-0 rounded-lg border text-[11.5px] font-medium cursor-pointer transition-colors ${
                   transparent
                     ? "border-zinc-900 dark:border-[#f9fafb] bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
                     : "border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-[#2d2d2e]"
                 }`}
               >
-                透明
+                {t("colorPicker.transparent")}
               </button>
             </div>
 
@@ -502,7 +504,7 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
                   <button
                     key={c}
                     type="button"
-                    title={isTrans ? "透明" : `rgb(${formatRgbText(hexToRgb(c))})`}
+                    title={isTrans ? t("colorPicker.transparent") : `rgb(${formatRgbText(hexToRgb(c))})`}
                     onClick={() => {
                       onChange(c);
                       setRgbText(isTrans ? "transparent" : formatRgbText(hexToRgb(c)));

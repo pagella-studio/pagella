@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import type { EditorTab, ScannedFile } from "../types";
 import { folderKey } from "../utils/workspaceSelection";
+import { t } from "../i18n";
 
 export function documentPathKey(path: string) {
   return folderKey(path.trim());
@@ -54,7 +55,7 @@ export const WorkspaceDocumentsContext = createContext<WorkspaceDocuments | null
 
 export function useWorkspaceDocuments() {
   const documents = useContext(WorkspaceDocumentsContext);
-  if (!documents) throw new Error("缺少工作区文档服务");
+  if (!documents) throw new Error(t("docs.missingDocService"));
   return documents;
 }
 
@@ -181,7 +182,7 @@ export function useDocumentStore(onChanged: DocumentChanged) {
       if (!latest) return null;
       const savedContent = latest.content;
       const nextId = needsPath ? documentPathKey(path) : tab.id;
-      const name = needsPath ? path.split(/[\\/]/).pop() || "未命名.md" : tab.name;
+      const name = needsPath ? path.split(/[\\/]/).pop() || t("common.untitledMd") : tab.name;
       const stem = needsPath ? name.replace(/\.[^.]+$/, "") : tab.stem;
       const ext = needsPath ? (/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() || "md") : tab.ext;
 

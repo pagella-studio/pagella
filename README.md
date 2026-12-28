@@ -33,10 +33,10 @@ Markdown remains the sole source of truth. Page dimensions, typography, headings
 ## Features
 
 - **Editor and preview (`mord`)** — CodeMirror 6 source editor with math syntax highlighting, document outline, and inline diff view. `mord` renders live paginated pages with synchronized scrolling across light and dark paper.
-- **Formatting and export** — Separate CJK and Latin font rules, line spacing, margins, three-line tables, figure grids, and running headers stored as reusable presets. Inline and display equations export as editable native Word math (OMML) with numbered `\tag` alignment.
+- **Formatting and export** — Separate CJK and Latin font rules, line spacing, margins, three-line tables, figure grids, and running headers stored as reusable presets. Inline and display equations export as editable native Word math (OMML) with numbered `\tag` alignment. Inline bold exports as native Word formatting.
 - **Multi-chapter export** — Assemble multiple chapter files with optional section headings into a single `.docx`, keeping figure, table, equation, and citation numbering linked across files.
 - **Cross-references** — Cross-file completion, inline ghost suggestions (`Tab` to accept), unresolved reference diagnostics, and `Ctrl+Click` bi-directional navigation.
-- **Workspace** — Multi-root folders, three-pane docking, detached windows, built-in `PDFView` reader, live document statistics, and an integrated Git panel with commit graph.
+- **Workspace** — Multi-root folders, three-pane docking, detached windows, PDF browsing in the workspace explorer, built-in `PDFView` reader, live document statistics, and an integrated Git panel with commit graph.
 - **Runtime** — The Windows installer bundles an isolated Pandoc and embeddable Python 3.12 runtime with required packages.
 
 ---

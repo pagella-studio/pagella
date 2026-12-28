@@ -1,3 +1,4 @@
+import { getLocale, subscribeLocale, t, type MessageKey } from "../../i18n";
 import type { PreviewContentStats } from "../../types";
 import type { CorePluginApi } from "../pluginManager";
 import "./contentStats.css";
@@ -6,22 +7,20 @@ export const CONTENT_STATS_PLUGIN_ID = "core.content-stats";
 
 const METRICS: ReadonlyArray<{
   key: keyof Pick<PreviewContentStats, "pages" | "words" | "images" | "tables" | "formulas">;
-  full: string;
-  short: string;
+  fullKey: MessageKey;
+  shortKey: MessageKey;
 }> = [
-  { key: "pages", full: "总页数", short: "页" },
-  { key: "words", full: "字数", short: "字" },
-  { key: "images", full: "图数", short: "图" },
-  { key: "tables", full: "表数", short: "表" },
-  { key: "formulas", full: "公式数", short: "式" },
+  { key: "pages", fullKey: "stats.pages.full", shortKey: "stats.pages.short" },
+  { key: "words", fullKey: "stats.words.full", shortKey: "stats.words.short" },
+  { key: "images", fullKey: "stats.images.full", shortKey: "stats.images.short" },
+  { key: "tables", fullKey: "stats.tables.full", shortKey: "stats.tables.short" },
+  { key: "formulas", fullKey: "stats.formulas.full", shortKey: "stats.formulas.short" },
 ];
 
 export function activateContentStats(api: CorePluginApi): void {
-  const formatter = new Intl.NumberFormat("zh-CN");
-
   function formatNumber(value: number): string {
     const n = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
-    return formatter.format(n);
+    return new Intl.NumberFormat(getLocale()).format(n);
   }
 
   api.registerPreviewToolbarItem({
@@ -37,7 +36,9 @@ export function activateContentStats(api: CorePluginApi): void {
       let lastSignature = "";
 
       function renderStats(stats: PreviewContentStats) {
+        const locale = getLocale();
         const signature = [
+          locale,
           Boolean(stats.hasDocument),
           stats.pages,
           stats.words,
@@ -53,9 +54,9 @@ export function activateContentStats(api: CorePluginApi): void {
           root.dataset.empty = "true";
           const empty = document.createElement("span");
           empty.className = "mdx-empty";
-          empty.textContent = "未打开文档";
+          empty.textContent = t("stats.noDocument");
           root.appendChild(empty);
-          root.title = "文档统计";
+          root.title = t("stats.title");
           root.setAttribute("aria-label", root.title);
           return;
         }
@@ -74,11 +75,11 @@ export function activateContentStats(api: CorePluginApi): void {
 
           const labelFull = document.createElement("span");
           labelFull.className = "mdx-label-full";
-          labelFull.textContent = metric.full;
+          labelFull.textContent = t(metric.fullKey);
 
           const labelShort = document.createElement("span");
           labelShort.className = "mdx-label-short";
-          labelShort.textContent = metric.short;
+          labelShort.textContent = t(metric.shortKey);
           labelShort.setAttribute("aria-hidden", "true");
 
           label.append(labelFull, labelShort);
@@ -93,20 +94,23 @@ export function activateContentStats(api: CorePluginApi): void {
         }
 
         root.appendChild(list);
-        root.title =
-          "总页数：" + formatNumber(stats.pages) +
-          "　字数：" + formatNumber(stats.words) +
-          "　图数：" + formatNumber(stats.images) +
-          "　公式数：" + formatNumber(stats.formulas) +
-          "　表数：" + formatNumber(stats.tables);
+        root.title = t("stats.summary", {
+          pages: formatNumber(stats.pages),
+          words: formatNumber(stats.words),
+          images: formatNumber(stats.images),
+          formulas: formatNumber(stats.formulas),
+          tables: formatNumber(stats.tables),
+        });
         root.setAttribute("aria-label", root.title);
       }
 
       renderStats(api.preview.getStats());
       const unsubscribe = api.preview.subscribeStats(renderStats);
+      const unsubscribeLocale = subscribeLocale(() => renderStats(api.preview.getStats()));
 
       return function cleanup() {
         unsubscribe();
+        unsubscribeLocale();
         root.remove();
       };
     },

@@ -1,6 +1,7 @@
 import type { EditorView } from "@codemirror/view";
 import type { PluginEditorCommand } from "../types";
 import { recognition, resolveRecognition, type Recognition } from "../utils/recognition";
+import { t } from "../i18n";
 
 const MOD_ORDER = ["Ctrl", "Alt", "Shift", "Meta"] as const;
 
@@ -394,7 +395,7 @@ export function insertImage(view: EditorView): boolean {
   const sel = state.selection.main;
   const selected = state.doc.sliceString(sel.from, sel.to);
   const placeholderUrl = "image.png";
-  const label = selected || "图片描述";
+  const label = selected || t("shortcuts.imageAlt");
   const insert = `![${label}](${placeholderUrl})`;
   const urlStart = sel.from + 2 + label.length + 2;
 
@@ -452,7 +453,7 @@ export function insertCaption(
   const markdown = state.doc.toString();
   const config = resolveRecognition(recognitionConfig);
   const selectedTitle = markdown.slice(sel.from, sel.to).trim();
-  const title = selectedTitle || "标题";
+  const title = selectedTitle || t("shortcuts.captionTitle");
   const label = firstConfigWord(kind === "figure" ? config.figures : config.tables, kind === "figure" ? "图" : "表");
   const number = nextCaptionNumber(kind, config, markdown, docPath);
   const template = (kind === "figure" ? config.figureCaptions[0] : config.tableCaptions[0]) || "";
@@ -498,14 +499,18 @@ export function insertMarkdownTable(view: EditorView): boolean {
   const sel = state.selection.main;
   const line = state.doc.lineAt(sel.from);
   const leadNl = sel.from > line.from ? "\n\n" : "";
+  const col1 = t("shortcuts.tableCol1");
+  const col2 = t("shortcuts.tableCol2");
+  const col3 = t("shortcuts.tableCol3");
+  const cell = t("shortcuts.tableCell");
   const snippet =
-    `${leadNl}| 列1 | 列2 | 列3 |\n` +
+    `${leadNl}| ${col1} | ${col2} | ${col3} |\n` +
     `| --- | --- | --- |\n` +
-    `| 内容 | 内容 | 内容 |\n`;
+    `| ${cell} | ${cell} | ${cell} |\n`;
   const firstCellStart = sel.from + leadNl.length + 2;
   view.dispatch({
     changes: { from: sel.from, to: sel.to, insert: snippet },
-    selection: { anchor: firstCellStart, head: firstCellStart + 2 },
+    selection: { anchor: firstCellStart, head: firstCellStart + col1.length },
   });
   view.focus();
   return true;

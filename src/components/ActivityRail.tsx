@@ -17,6 +17,7 @@ import type {
 import type { CoreRailContent } from "../plugins/pluginManager";
 import { PluginDomHost } from "./PluginDomHost";
 import { CanvasFrameIcon, ColumbiaTabIcon } from "./WorkspaceDock";
+import { useI18n } from "../i18n";
 
 interface ActivityRailProps {
   activeTab: NavTab;
@@ -92,6 +93,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
   onSetDrawerOpen,
   onChangeSidebarWidth,
 }) => {
+  const { t } = useI18n();
   const shellRef = useRef<HTMLDivElement>(null);
   const asideRef = useRef<HTMLElement>(null);
   const [openView, setOpenView] = useState<RailViewKey>("workspace");
@@ -311,7 +313,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
 
   const envReady = Boolean(health?.ok && health?.pandoc_path);
   const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
-  const themeLabel = theme === "light" ? "浅色" : theme === "dark" ? "深色" : "跟随系统";
+  const themeLabel = theme === "light" ? t("rail.theme.light") : theme === "dark" ? t("rail.theme.dark") : t("rail.theme.system");
 
   const cycleTheme = () => {
     const order: ThemeMode[] = ["system", "light", "dark"];
@@ -328,10 +330,10 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
 
   const statusTooltip =
     health === null
-      ? "检测中"
+      ? t("rail.env.checking")
       : envReady
-        ? `环境就绪 (${health.pandoc_version} · Python ${health.python_version})`
-        : "环境需检查";
+        ? t("rail.env.ready", { pandoc: health.pandoc_version, python: health.python_version })
+        : t("rail.env.needsCheck");
 
   const paneSuppressed = activeTab === "settings";
   const workspaceOpen = !paneSuppressed && drawerOpen && openView === "workspace";
@@ -339,7 +341,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
     openView === "workspace"
       ? null
       : pluginTabs.find((pt) => `plugin:${pt.id}` === openView) ?? null;
-  const activeViewLabel = activePluginTab?.label ?? "资源管理器";
+  const activeViewLabel = activePluginTab?.label ?? t("rail.explorer");
 
   const renderedPaneWidth = paneSuppressed
     ? 0
@@ -373,15 +375,16 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
         }`}
       >
         <nav
-          aria-label="功能导航"
+          data-activity-rail="true"
+          aria-label={t("rail.nav")}
           className="flex h-full w-12 shrink-0 flex-col items-center justify-between border-r border-zinc-200/90 bg-[#f3f3f4] dark:border-[#29292c] dark:bg-[#18181a]"
         >
           <div className="flex flex-col items-center pt-1">
             <button
               type="button"
               data-activity-id="workspace"
-              title="工作区"
-              aria-label="工作区"
+              title={t("rail.workspace")}
+              aria-label={t("rail.workspace")}
               aria-expanded={workspaceOpen}
               aria-controls="activity-sidebar"
               onClick={handleWorkspaceClick}
@@ -443,8 +446,8 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
               <button
                 type="button"
                 data-activity-id="plugins-settings"
-                title="插件"
-                aria-label="插件"
+                title={t("rail.plugins")}
+                aria-label={t("rail.plugins")}
                 onClick={() => onOpenSettingsPage("plugins")}
                 className={activityButtonClass(false)}
               >
@@ -455,8 +458,8 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
             <button
               type="button"
               data-activity-id="theme"
-              title={`外观 · ${themeLabel}`}
-              aria-label={`切换外观，当前为${themeLabel}`}
+              title={t("rail.theme.tooltip", { theme: themeLabel })}
+              aria-label={t("rail.theme.aria", { theme: themeLabel })}
               onClick={cycleTheme}
               className={activityButtonClass(false)}
             >
@@ -466,8 +469,8 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
             <button
               type="button"
               data-activity-id="settings"
-              title={envReady ? "设置" : `设置 · ${statusTooltip}`}
-              aria-label="环境与设置"
+              title={envReady ? t("rail.settings") : t("rail.settings.tooltipWithStatus", { status: statusTooltip })}
+              aria-label={t("rail.settings.aria")}
               aria-current={activeTab === "settings" ? "page" : undefined}
               onClick={() => onSelectTab("settings")}
               className={activityButtonClass(activeTab === "settings")}
@@ -489,7 +492,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
             id="activity-sidebar"
             ref={asideRef}
             style={{ width: `${renderedPaneWidth}px` }}
-            aria-label={`${activeViewLabel}侧栏`}
+            aria-label={t("rail.sidebar.aria", { label: activeViewLabel })}
             aria-hidden={paneSuppressed || !drawerOpen}
             inert={paneSuppressed || !drawerOpen}
             className={`${paneSuppressed ? "hidden" : "flex"} h-full flex-col border-r border-zinc-200/90 bg-[#f8f8f9] dark:border-[#2c2c2e] dark:bg-[#1e1e20]`}
@@ -507,7 +510,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
               {mountedViews.has("workspace") && (
                 <section
                   data-rail-view="workspace"
-                  aria-label="资源管理器内容"
+                  aria-label={t("rail.explorerContent")}
                   className={`absolute inset-0 min-h-0 flex-col ${
                     workspaceViewVisible ? "flex" : "hidden"
                   }`}
@@ -526,7 +529,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
                     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
                       <Files aria-hidden="true" className="h-5 w-5 text-zinc-400 dark:text-zinc-500" />
                       <span className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                        暂无侧栏面板
+                        {t("rail.noSidebar")}
                       </span>
                     </div>
                   )}
@@ -541,7 +544,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
                   <section
                     key={pt.id}
                     data-rail-view={tabKey}
-                    aria-label={`${pt.label}内容`}
+                    aria-label={t("rail.pluginContent", { label: pt.label })}
                     className={`absolute inset-0 min-h-0 flex-col ${
                       visible ? "flex" : "hidden"
                     }`}
@@ -562,13 +565,13 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="调整侧边栏宽度"
+          aria-label={t("rail.resizeSidebar")}
           aria-valuemin={0}
           aria-valuemax={MAX_SIDEBAR_WIDTH}
           aria-valuenow={drawerOpen ? clampedWidth : 0}
-          aria-valuetext={drawerOpen ? `${clampedWidth} 像素` : "已收起"}
+          aria-valuetext={drawerOpen ? t("rail.sidebarPixels", { px: clampedWidth }) : t("rail.sidebarCollapsed")}
           tabIndex={0}
-          title="调整宽度"
+          title={t("common.resizeWidth")}
           onPointerDown={handleResizePointerDown}
           onPointerMove={handleResizePointerMove}
           onPointerUp={finishResize}

@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { SelectMenu } from "../../components/SelectMenu";
+import { useI18n } from "../../i18n";
 import type { EditorTab, WorkspaceNode } from "../../types";
 import {
   collectWorkspaceMarkdownFiles,
@@ -107,6 +108,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
   onOpenWorkspaceResult,
   onClose,
 }) => {
+  const { t } = useI18n();
   const bootRef = useRef<{ query: string; anchor: number } | null>(null);
   if (!bootRef.current) {
     const view = viewRef.current;
@@ -295,7 +297,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
         if (!cancelled) {
           setDiskContents({ ...nextCache });
           setWorkspaceProgress({ done: completed, total: pending.length });
-          if (failed > 0) setWorkspaceLoadError(`${failed} 个文件读取失败`);
+          if (failed > 0) setWorkspaceLoadError(t("editor.search.failedFiles", { count: failed }));
         }
       }
     };
@@ -307,7 +309,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
       workspaceCacheRef.current = nextCache;
       setDiskContents(nextCache);
       setWorkspaceIndexing(false);
-      setWorkspaceLoadError(failed > 0 ? `${failed} 个文件读取失败` : "");
+      setWorkspaceLoadError(failed > 0 ? t("editor.search.failedFiles", { count: failed }) : "");
     });
     return () => {
       cancelled = true;
@@ -461,7 +463,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
   if (scope === "document") {
     if (!query) counterLabel = "0/0";
     else if (documentHasMatches) counterLabel = `${status.index + 1}/${status.total}`;
-    else counterLabel = "无结果";
+    else counterLabel = t("editor.search.noResults");
   } else if (!query) {
     counterLabel = "0/0";
   } else if (workspaceIndexing && workspaceResults.length === 0) {
@@ -471,7 +473,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
       workspaceSearch.truncated ? "+" : ""
     }`;
   } else {
-    counterLabel = "无结果";
+    counterLabel = t("editor.search.noResults");
   }
 
   const showWorkspacePanel =
@@ -480,15 +482,15 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
       workspaceTrees.length === 0 ||
       (!workspaceIndexing && workspaceFiles.length === 0));
   const showWorkspaceFooter = workspaceResults.length > 0 && !workspaceIndexing;
-  const navTitlePrev = "上一个 (Shift+Enter)";
-  const navTitleNext = "下一个 (Enter)";
+  const navTitlePrev = t("editor.search.prevTitle");
+  const navTitleNext = t("editor.search.nextTitle");
 
   return (
     <motion.div
       id="editor-search-panel"
       data-editor-search="true"
       role="search"
-      aria-label={scope === "document" ? "在当前 Markdown 文档中搜索" : "在工作区中搜索"}
+      aria-label={scope === "document" ? t("editor.search.ariaDocument") : t("editor.search.ariaWorkspace")}
       initial={{ opacity: 0, y: -8, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.98, pointerEvents: "none" }}
@@ -509,12 +511,12 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
               });
             }}
             options={[
-              { value: "document", label: "当前文档" },
-              { value: "workspace", label: "工作区" },
+              { value: "document", label: t("editor.search.scopeDocument") },
+              { value: "workspace", label: t("editor.search.scopeWorkspace") },
             ]}
-            ariaLabel="搜索范围"
-            title="搜索范围"
-            className="h-6.5 max-w-[96px] rounded-md bg-transparent pl-2 pr-1.5 text-[11.5px] font-medium text-zinc-600 outline-none transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-1 focus-visible:ring-zinc-400 dark:text-zinc-300 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100"
+            ariaLabel={t("editor.search.scopeAria")}
+            title={t("editor.search.scopeAria")}
+            className="h-6.5 max-w-[108px] rounded-md bg-transparent pl-2 pr-1.5 text-[11.5px] font-medium text-zinc-600 outline-none transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-1 focus-visible:ring-zinc-400 dark:text-zinc-300 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100"
           />
         </div>
         <span className="mx-0.5 h-4 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700" />
@@ -542,9 +544,9 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
             }
           }}
           placeholder={
-            scope === "document" ? "在当前文档中搜索..." : "搜索工作区 Markdown..."
+            scope === "document" ? t("editor.search.placeholderDocument") : t("editor.search.placeholderWorkspace")
           }
-          aria-label="搜索内容"
+          aria-label={t("editor.search.inputAria")}
           spellCheck={false}
           autoComplete="off"
           autoCorrect="off"
@@ -554,8 +556,8 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
         <button
           type="button"
           onClick={() => setCaseSensitive((value) => !value)}
-          title={caseSensitive ? "区分大小写：开" : "区分大小写：关"}
-          aria-label="区分大小写"
+          title={caseSensitive ? t("editor.search.caseOn") : t("editor.search.caseOff")}
+          aria-label={t("editor.search.caseAria")}
           aria-pressed={caseSensitive}
           className={`h-6.5 w-6 shrink-0 cursor-pointer rounded-md text-[11px] font-semibold leading-none tracking-tight transition-colors ${
             caseSensitive
@@ -582,7 +584,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           onClick={() => stepActive(-1)}
           disabled={!hasMatches}
           title={navTitlePrev}
-          aria-label={scope === "workspace" ? "上一个结果" : "上一个匹配"}
+          aria-label={scope === "workspace" ? t("editor.search.prevResult") : t("editor.search.prevMatch")}
           className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 dark:text-zinc-400 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100 dark:disabled:hover:bg-transparent dark:disabled:hover:text-zinc-400"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -592,7 +594,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           onClick={() => stepActive(1)}
           disabled={!hasMatches}
           title={navTitleNext}
-          aria-label={scope === "workspace" ? "下一个结果" : "下一个匹配"}
+          aria-label={scope === "workspace" ? t("editor.search.nextResult") : t("editor.search.nextMatch")}
           className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 dark:text-zinc-400 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100 dark:disabled:hover:bg-transparent dark:disabled:hover:text-zinc-400"
         >
           <ChevronRight className="h-3.5 w-3.5" />
@@ -600,8 +602,8 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
         <button
           type="button"
           onClick={closeSearch}
-          title="关闭 (Esc)"
-          aria-label="关闭搜索"
+          title={t("editor.search.closeTitle")}
+          aria-label={t("editor.search.close")}
           className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100"
         >
           <X className="h-3.5 w-3.5" />
@@ -622,7 +624,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
             <div className="flex h-7 items-center gap-1.5 border-b border-zinc-200/70 px-3 text-[10.5px] text-zinc-400 dark:border-[#343538] dark:text-zinc-500">
               <Loader2 className="h-3 w-3 animate-spin" />
               <span>
-                正在读取工作区文档 {workspaceProgress.done}/{workspaceProgress.total}
+                {t("editor.search.readingProgress", { done: workspaceProgress.done, total: workspaceProgress.total })}
               </span>
             </div>
           )}
@@ -631,19 +633,19 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
             workspaceTrees.length === 0 || (!workspaceIndexing && workspaceFiles.length === 0) ? (
               <div className="px-3 py-6 text-center text-[12px] text-zinc-400 dark:text-zinc-500">
                 {workspaceTrees.length === 0
-                  ? "尚未添加工作区文件夹"
-                  : "工作区中没有 Markdown 文档"}
+                  ? t("editor.search.noWorkspaceFolder")
+                  : t("editor.search.noMarkdownFiles")}
               </div>
             ) : null
           ) : workspaceResults.length === 0 ? (
             <div className="px-3 py-6 text-center text-[12px] text-zinc-400 dark:text-zinc-500">
-              {workspaceIndexing ? "正在读取工作区文档…" : "工作区中没有匹配项"}
+              {workspaceIndexing ? t("editor.search.readingWorkspace") : t("editor.search.noWorkspaceMatches")}
             </div>
           ) : (
             <div
               ref={workspaceListRef}
               role="listbox"
-              aria-label="工作区搜索结果"
+              aria-label={t("editor.search.resultsAria")}
               className="max-h-[292px] overflow-y-auto scroll-py-1.5 p-1"
             >
               {workspaceResults.map((result, index) => {
@@ -699,11 +701,11 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
 
           {showWorkspaceFooter && (
             <div className="flex h-7 items-center justify-between gap-2 border-t border-zinc-200/80 px-3 text-[10.5px] text-zinc-400 dark:border-[#343538] dark:text-zinc-500">
-              <span className="truncate">↑↓ 选择 · Enter 打开 · Esc 关闭</span>
+              <span className="truncate">{t("editor.search.footerHints")}</span>
               <span className="shrink-0">
                 {workspaceSearch.truncated
-                  ? "仅显示前 200 行匹配"
-                  : `${workspaceResults.length} 行匹配`}
+                  ? t("editor.search.truncatedMatches")
+                  : t("editor.search.matchCount", { count: workspaceResults.length })}
               </span>
             </div>
           )}

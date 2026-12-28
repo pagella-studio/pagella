@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 import { bibliographySlot, defaults, figureGroupKey, recognition, resolveRecognition, type Recognition } from "./recognition";
 import { stripHtmlCommentsPreserveLayout } from "./markdownComments";
 
@@ -33,6 +34,14 @@ const KIND_SEARCH_LABEL: Record<ReferenceTargetKind, string> = {
   equation: "式",
   section: "节",
   bibliography: "文献",
+};
+
+const KIND_SEARCH_ALIASES: Record<ReferenceTargetKind, string> = {
+  figure: "图 figure fig",
+  table: "表 table tab",
+  equation: "式 equation eq",
+  section: "节 section sec",
+  bibliography: "文献 reference ref citation bibliography",
 };
 
 function compactSearchText(value: string): string {
@@ -90,7 +99,7 @@ export function searchReferenceTargets<T extends SearchableReferenceTarget>(
   pool.forEach((target, index) => {
     const title = compactSearchText(target.title);
     const number = compactNumber(target.number);
-    const kind = `${KIND_SEARCH_LABEL[target.kind]} ${target.kindLabel}`
+    const kind = `${KIND_SEARCH_ALIASES[target.kind]} ${target.kindLabel}`
       .toLowerCase()
       .replace(/\s+/g, " ");
     const reference = compactSearchText(target.reference);
@@ -295,7 +304,7 @@ export function extractReferenceTargets(
     if (inMath) {
       for (const match of trimmed.matchAll(/\\tag\*?\{([^{}]+)\}/g)) {
         const number = match[1].replace(/[()（）]/g, "").trim();
-        if (number) pushTarget("equation", "式", number, "编号公式", line);
+        if (number) pushTarget("equation", t("editor.crossRef.kind.equation"), number, t("editor.crossRef.numberedEquation"), line);
       }
       return;
     }
@@ -308,7 +317,7 @@ export function extractReferenceTargets(
     }
     const definition = syntax.bibliographyDefinition(raw);
     if (definition) {
-      pushTarget("bibliography", "参考文献", definition.number, definition.content, line);
+      pushTarget("bibliography", t("editor.crossRef.bibliography"), definition.number, definition.content, line);
       return;
     }
     const entry = raw.match(/^ {0,3}\[\^([0-9]+)\]:[ \t]*(.*)$/) ||
@@ -317,7 +326,7 @@ export function extractReferenceTargets(
         : null);
     if (entry) {
       const number = entry[1] || entry[2] || entry[3];
-      pushTarget("bibliography", "参考文献", number, entry.at(-1)?.trim() || `参考文献 ${number}`, line);
+      pushTarget("bibliography", t("editor.crossRef.bibliography"), number, entry.at(-1)?.trim() || t("editor.crossRef.bibliographyItem", { number }), line);
       return;
     }
 
@@ -332,7 +341,7 @@ export function extractReferenceTargets(
         .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
         .replace(/[*_`~]/g, "")
         .trim();
-      pushTarget("section", "节", number, title || "章节", line);
+      pushTarget("section", t("editor.crossRef.kind.section"), number, title || t("editor.crossRef.section"), line);
       return;
     }
 
@@ -345,7 +354,7 @@ export function extractReferenceTargets(
           const group = syntax.figureGroup(sourceLines, line - 1);
           figureGroups.set(number, {
             number: caption.groupNumber,
-            title: group?.title || "整组插图",
+            title: group?.title || t("editor.crossRef.figureGroup"),
             line: group?.title ? group.end + 1 : line,
           });
         }
@@ -367,8 +376,8 @@ export function extractReferenceTargets(
 
   if (fileNumber && !hasMatchingHeading) {
     const stem = fileName.replace(/\.(?:md|markdown)$/i, "").replace(/^\d+\.\d+[_ -]+/, "");
-    const title = stem.replace(/[_-]+/g, " ").trim() || "章节";
-    pushTarget("section", "节", fileNumber, title, 1);
+    const title = stem.replace(/[_-]+/g, " ").trim() || t("editor.crossRef.section");
+    pushTarget("section", t("editor.crossRef.kind.section"), fileNumber, title, 1);
   }
 
   return targets;

@@ -1,6 +1,7 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent } from "react";
 import { AnimatePresence, motion, useMotionValue } from "motion/react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useI18n } from "../../i18n";
 import { extractMarkdownHeadings, getCurrentHeading } from "../../utils/markdownHeadings";
 import type { CorePluginApi } from "../pluginManager";
 import type { EditorPanelContext } from "../workspaceTabs";
@@ -31,12 +32,13 @@ function clampOutlineWidth(width: number) {
 }
 
 function OutlineToggle({ active }: EditorPanelContext) {
+  const { t } = useI18n();
   const showOutline = useSyncExternalStore(subscribe, getExpanded);
   if (!active) return null;
   return (
     <button
       type="button"
-      title="大纲"
+      title={t("editor.outline.title")}
       aria-expanded={showOutline}
       onClick={() => setShowOutline(!showOutline)}
       className={`w-7 h-6.5 shrink-0 rounded-md border flex items-center justify-center transition-colors cursor-pointer ${
@@ -55,6 +57,7 @@ function OutlineToggle({ active }: EditorPanelContext) {
 }
 
 function DocumentOutline({ document, active, activeSourceLine, width, onResize, onNavigate }: EditorPanelContext) {
+  const { t } = useI18n();
   const showOutline = useSyncExternalStore(subscribe, getExpanded);
   const deferredContent = useDeferredValue(document.content);
   const outlineHeadings = useMemo(
@@ -103,7 +106,7 @@ function DocumentOutline({ document, active, activeSourceLine, width, onResize, 
         {active && showOutline && (
           <motion.aside
             key="outline-panel"
-            aria-label="文档大纲"
+            aria-label={t("editor.outline.aria")}
             initial={{ "--outline-open": 0, opacity: 0 }}
             animate={{ "--outline-open": 1, opacity: 1 }}
             exit={{ "--outline-open": 0, opacity: 0 }}
@@ -117,7 +120,7 @@ function DocumentOutline({ document, active, activeSourceLine, width, onResize, 
             >
               <div className="h-8 px-2.5 border-b border-zinc-200/70 dark:border-[#2c2c2e] flex items-center justify-between text-[11.5px] font-medium text-zinc-600 dark:text-zinc-300 shrink-0">
                 <span className="truncate">
-                  大纲
+                  {t("editor.outline.title")}
                   {outlineHeadings.length > 0 && (
                     <span className="ml-1 text-[10.5px] font-mono text-zinc-400 dark:text-zinc-500">
                       {outlineHeadings.length}
@@ -126,8 +129,8 @@ function DocumentOutline({ document, active, activeSourceLine, width, onResize, 
                 </span>
                 <button
                   type="button"
-                  title="收起"
-                  aria-label="向内收起大纲"
+                  title={t("editor.outline.collapse")}
+                  aria-label={t("editor.outline.collapseAria")}
                   onClick={() => setShowOutline(false)}
                   className="w-5 h-5 rounded flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 cursor-pointer"
                 >
@@ -137,7 +140,7 @@ function DocumentOutline({ document, active, activeSourceLine, width, onResize, 
               <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
                 {outlineHeadings.length === 0 ? (
                   <div className="py-8 text-center text-[11.5px] text-zinc-400 dark:text-zinc-500">
-                    暂无标题
+                    {t("editor.outline.empty")}
                   </div>
                 ) : (
                   outlineHeadings.map((h) => {
@@ -179,7 +182,7 @@ function DocumentOutline({ document, active, activeSourceLine, width, onResize, 
             onPointerUp={handleOutlineResizeEnd}
             onPointerCancel={handleOutlineResizeEnd}
             onLostPointerCapture={handleOutlineResizeEnd}
-            title="调整宽度"
+            title={t("editor.outline.resize")}
             className="relative z-10 shrink-0 touch-none cursor-col-resize bg-zinc-200/80 dark:bg-[#2a2a2d] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-zinc-400/90 dark:hover:bg-zinc-500 active:bg-zinc-600 dark:active:bg-zinc-300 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-px before:-right-px before:bg-zinc-400/50 dark:before:bg-zinc-400/35 before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:inset-y-0 after:-left-[5px] after:-right-[5px] after:z-20 after:cursor-col-resize"
           />
         )}

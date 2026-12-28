@@ -1,3 +1,4 @@
+import { getLocale, t, type ResolvedLocale } from "../i18n";
 import { registerFileViewer, type FileViewer, type RegisteredFileViewer } from "./fileViewers";
 import katex from "katex";
 import type { Extension } from "@codemirror/state";
@@ -244,6 +245,7 @@ export interface PluginApi {
   updateRules: (patch: Partial<MdToWordRules>) => void;
   getSettings: () => Record<string, unknown>;
   setSettings: (patch: Record<string, unknown>) => void;
+  getLocale: () => ResolvedLocale;
   notify: (message: string) => void;
   onUnload: (fn: () => void) => void;
   // Structured microkernel namespaces
@@ -599,8 +601,26 @@ export function activateEnabledPlugins(
 
   const disabledCoreSet = new Set(disabledCoreIds);
   const enabledCoreIds = new Set<string>();
-  const enabledExternalSet = new Set(enabledExternalIds);
+  const enabledExternalSet = new Set<string>(enabledExternalIds);
   const loadedIds: string[] = [];
+
+  const copyLocalizedField = <T extends object, K extends keyof T>(
+    source: Partial<Pick<T, K>>,
+    target: T,
+    key: K,
+    fallback: T[K],
+  ) => {
+    const desc = Object.getOwnPropertyDescriptor(source, key);
+    if (desc?.get) {
+      Object.defineProperty(target, key, {
+        enumerable: true,
+        configurable: true,
+        get: () => desc.get!.call(source) || fallback,
+      });
+    } else {
+      target[key] = (source[key] ?? fallback) as T[K];
+    }
+  };
 
 const createPluginApi = (
   pluginId: string,
@@ -614,7 +634,7 @@ const createPluginApi = (
         fn();
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        bridge.notify(`插件 [${manifest.name}] ${label} 异常: ${msg}`);
+        bridge.notify(t("pluginMgr.errorPrefix", { name: manifest.name, label, error: msg }));
       }
     };
 
@@ -630,16 +650,18 @@ const createPluginApi = (
       const entry: PluginEditorCommand = {
         pluginId,
         id: fullId,
-        label: cmd.label || cmd.id,
-        category: cmd.category || manifest.name,
+        label: cmd.id,
+        category: manifest.name,
         defaultShortcut: defShortcut || undefined,
         shortcut: resolvedShortcut || undefined,
         showInEditorMenu: cmd.showInEditorMenu,
-        run: (view) => safeRun(`命令 ${cmd.label || cmd.id}`, () => {
+        run: (view) => safeRun(t("pluginMgr.cmdLabel", { label: entry.label || cmd.id }), () => {
           if (builtin) cmd.run(view);
           else cmd.run();
         }),
       };
+      copyLocalizedField(cmd, entry, "label", cmd.id);
+      copyLocalizedField(cmd, entry, "category", manifest.name);
       editorCommands.push(entry);
       commandRegistry.set(fullId, entry);
       if (builtin && cmd.fallbackShortcut) conditionalShortcuts.set(entry, cmd.fallbackShortcut);
@@ -663,11 +685,12 @@ const createPluginApi = (
       if (!tab?.id) return;
       const id = builtin ? tab.id : `${pluginId}:${tab.id}`;
       if (workspaceTabs.some((entry) => entry.id === id)) return;
-      const label = tab.label || manifest.name;
       const defaultSide = tab.defaultSide === "left" || tab.defaultSide === "middle" ? tab.defaultSide : "right";
       if ("renderView" in tab) {
         if (!builtin || typeof tab.renderView !== "function") return;
-        workspaceTabs.push({ ...tab, pluginId, id, label, defaultSide });
+        const entry: WorkspaceTabContribution = { ...tab, pluginId, id, label: manifest.name, defaultSide };
+        copyLocalizedField(tab, entry, "label", manifest.name);
+        workspaceTabs.push(entry);
         return;
       }
       if (typeof tab.render !== "function") return;
@@ -677,16 +700,18 @@ const createPluginApi = (
         } catch (err) {
           const message = container.ownerDocument.createElement("p");
           message.className = "p-3 text-sm text-rose-600 dark:text-rose-400";
-          message.textContent = `插件面板渲染异常：${err instanceof Error ? err.message : String(err)}`;
+          message.textContent = t("pluginMgr.panelRenderError", { error: err instanceof Error ? err.message : String(err) });
           container.replaceChildren(message);
         }
       };
-      workspaceTabs.push({
-        pluginId, id, label, defaultSide, scope: "singleton", icon: "plugin",
+      const entry: WorkspaceTabContribution = {
+        pluginId, id, label: manifest.name, defaultSide, scope: "singleton", icon: "plugin",
         openOnDemand: Boolean(tab.openOnDemand),
         railIcon: typeof tab.railIcon === "string" ? tab.railIcon : undefined,
         renderView: (_context, views) => views.dom(render),
-      });
+      };
+      copyLocalizedField(tab, entry, "label", manifest.name);
+      workspaceTabs.push(entry);
     };
 
     const showDialog = (id: string, toggle = false) => {
@@ -709,6 +734,7 @@ const createPluginApi = (
       updateRules: (patch: Partial<MdToWordRules>) => bridge.updateMdRules(patch),
       getSettings: getSettingsFn,
       setSettings: (patch: Record<string, unknown>) => bridge.setPluginSettings(pluginId, patch),
+      getLocale: () => getLocale(),
       notify: (message: string) => bridge.notify(message),
       onUnload: (fn: () => void) => {
         if (typeof fn === "function") activeCleanups.push(fn);
@@ -735,7 +761,7 @@ const createPluginApi = (
           const picked = await openDialog({
             multiple: options?.multiple ?? true,
             directory: false,
-            title: options?.title || "选择文件",
+            title: options?.title || t("pluginMgr.pickFilesTitle"),
             defaultPath: options?.defaultPath || undefined,
           });
           if (!picked) return [];
@@ -815,7 +841,7 @@ const createPluginApi = (
           }
         },
         spawn: async (options: PluginProcessSpawnOptions) => {
-          if (!options?.file || !options.file.trim()) throw new Error("缺少可执行文件路径");
+          if (!options?.file || !options.file.trim()) throw new Error(t("pluginMgr.execNoCommand"));
           const channel = new Channel<PluginProcessEvent>();
           let processId = "";
           channel.onmessage = (event) => {
@@ -823,7 +849,7 @@ const createPluginApi = (
             try {
               options.onEvent?.(event);
             } catch (error) {
-              console.error(`[Plugin ${pluginId}] 进程事件处理异常:`, error);
+              console.error(`[Plugin ${pluginId}] process event handler error:`, error);
             }
           };
           processId = await invoke<string>("plugin_process_spawn", {
@@ -878,7 +904,7 @@ const createPluginApi = (
             try {
               onProgress?.(progress);
             } catch (err) {
-              console.error(`[Plugin ${pluginId}] 资源包进度回调异常:`, err);
+              console.error(`[Plugin ${pluginId}] asset bundle progress callback error:`, err);
             }
           };
           const mirrorPrefix = bridge.getAppSettings().downloadMirrorPrefix?.trim() || null;
@@ -915,43 +941,46 @@ const createPluginApi = (
           id: `${pluginId}:${btn.id}`,
           label: btn.label || manifest.name,
           title: btn.title || btn.label,
-          onClick: () => safeRun(`按钮 ${btn.label}`, btn.onClick),
+          onClick: () => safeRun(t("pluginMgr.btnLabel", { label: btn.label }), btn.onClick),
         });
       },
       registerRibbonTab: (tab) => {
         if (!tab?.id) return;
         const id = `${pluginId}:${tab.id}`;
         if (ribbonTabs.some((entry) => entry.id === id)) return;
-        const label = tab.label || manifest.name;
         const order = tab.order ?? 100;
         if ("renderView" in tab) {
           if (builtin && typeof tab.renderView === "function") {
-            ribbonTabs.push({ pluginId, id, label, order, renderView: tab.renderView });
+            const entry: PluginRibbonTab = { pluginId, id, label: manifest.name, order, renderView: tab.renderView };
+            copyLocalizedField(tab, entry, "label", manifest.name);
+            ribbonTabs.push(entry);
           }
           return;
         }
         if (typeof tab.render !== "function") return;
-        ribbonTabs.push({
+        const entry: PluginRibbonTab = {
           pluginId,
           id,
-          label,
+          label: manifest.name,
           order,
           render: (container) => {
             try {
               return tab.render(container);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:8px;color:#ef4444;font-size:12px;">工具栏渲染异常：${msg}</div>`;
+              container.innerHTML = `<div style="padding:8px;color:#ef4444;font-size:12px;">${t("pluginMgr.ribbonRenderError", { error: msg })}</div>`;
             }
           },
-        });
+        };
+        copyLocalizedField(tab, entry, "label", manifest.name);
+        ribbonTabs.push(entry);
       },
       registerSidebarTab: (tab) => {
         if (!tab || !tab.id || typeof tab.render !== "function") return;
-        sidebarTabs.push({
+        const entry: PluginSidebarTab = {
           pluginId,
           id: `${pluginId}:${tab.id}`,
-          label: tab.label || manifest.name,
+          label: manifest.name,
           placement: tab.placement === "rail" ? "rail" : undefined,
           icon: tab.icon === "git-branch" ? "git-branch" : undefined,
           render: (container) => {
@@ -959,10 +988,12 @@ const createPluginApi = (
               return tab.render(container);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:24px;color:#ef4444;font-size:13px;">插件页面渲染异常：${msg}</div>`;
+              container.innerHTML = `<div style="padding:24px;color:#ef4444;font-size:13px;">${t("pluginMgr.sidebarRenderError", { error: msg })}</div>`;
             }
           },
-        });
+        };
+        copyLocalizedField(tab, entry, "label", manifest.name);
+        sidebarTabs.push(entry);
       },
       registerRailContent: (content) => {
         if (!builtin || !content?.id || typeof content.render !== "function") return;
@@ -977,7 +1008,7 @@ const createPluginApi = (
           label: item.label || item.id,
           shortcut: item.shortcut ? normalizeShortcut(item.shortcut) : undefined,
           target: item.target,
-          onClick: (ctx) => safeRun(`菜单 ${item.label}`, () => item.onClick(ctx)),
+          onClick: (ctx) => safeRun(t("pluginMgr.menuLabel", { label: item.label }), () => item.onClick(ctx)),
         };
         if (item.target === "file-tree") fileTreeMenuItems.push(entry);
         else editorMenuItems.push(entry);
@@ -990,11 +1021,11 @@ const createPluginApi = (
           text: item.text || "",
           title: item.title,
           align: item.align || "left",
-          onClick: item.onClick ? () => safeRun(`状态栏 ${item.text}`, item.onClick!) : undefined,
+          onClick: item.onClick ? () => safeRun(t("pluginMgr.statusBarLabel", { label: item.text }), item.onClick!) : undefined,
         });
       },
       registerFileViewer: (viewer) => {
-        if (!builtin) throw new Error("仅内置插件可注册文件查看器");
+        if (!builtin) throw new Error(t("pluginMgr.viewerBuiltinOnly"));
         registerFileViewer(fileViewers, pluginId, viewer);
       },
       registerWorkspaceTab,
@@ -1017,7 +1048,10 @@ const createPluginApi = (
         if (!builtin || !action?.id || typeof action.run !== "function") return;
         const id = `${pluginId}:${action.id}`;
         if (previewActions.some((entry) => entry.id === id)) return;
-        previewActions.push({ ...action, id, run: () => safeRun(action.label, action.run) });
+        const entry: PreviewAction = { ...action, id, label: action.id, run: () => safeRun(entry.label, action.run) };
+        copyLocalizedField(action, entry, "label", action.id);
+        copyLocalizedField(action, entry, "title", undefined);
+        previewActions.push(entry);
       },
       registerWordExport: (run) => {
         if (builtin && typeof run === "function") wordExport ??= run;
@@ -1046,7 +1080,7 @@ const createPluginApi = (
               return item.render(container);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:4px 8px;color:#ef4444;font-size:11px;">预览工具栏渲染异常：${msg}</div>`;
+              container.innerHTML = `<div style="padding:4px 8px;color:#ef4444;font-size:11px;">${t("pluginMgr.previewToolbarError", { error: msg })}</div>`;
             }
           },
         });
@@ -1069,7 +1103,7 @@ const createPluginApi = (
               return item.render(container, context);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:2px 6px;color:#ef4444;font-size:11px;">工具栏渲染异常：${msg}</div>`;
+              container.innerHTML = `<div style="padding:2px 6px;color:#ef4444;font-size:11px;">${t("pluginMgr.viewerToolbarError", { error: msg })}</div>`;
             }
           },
         });
@@ -1079,17 +1113,23 @@ const createPluginApi = (
         const id = `${pluginId}:${page.id}`;
         if (settingsPages.some((entry) => entry.id === id)) return;
         if (builtin) {
-          settingsPages.push({ ...(page as CoreSettingsPage), id });
+          const corePage = page as CoreSettingsPage;
+          const entry: CoreSettingsPage = { ...corePage, id, label: manifest.name };
+          copyLocalizedField(corePage, entry, "label", manifest.name);
+          copyLocalizedField(corePage, entry, "keywords", undefined);
+          settingsPages.push(entry);
         } else {
           const domPage = page as DomSettingsPage;
-          settingsPages.push({
+          const entry: CoreSettingsPage = {
             id,
-            label: domPage.label || manifest.name,
+            label: manifest.name,
             keywords: domPage.keywords,
             before: domPage.before,
             after: domPage.after,
             domRender: domPage.render,
-          });
+          };
+          copyLocalizedField(domPage, entry, "label", manifest.name);
+          settingsPages.push(entry);
         }
       },
       registerSettingsSection: (sec) => {
@@ -1103,7 +1143,7 @@ const createPluginApi = (
               return sec.render(container);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:12px;color:#ef4444;font-size:12px;">设置面板异常：${msg}</div>`;
+              container.innerHTML = `<div style="padding:12px;color:#ef4444;font-size:12px;">${t("pluginMgr.settingsPanelError", { error: msg })}</div>`;
             }
           },
         });
@@ -1153,7 +1193,7 @@ const createPluginApi = (
               await exp.run(ctx);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              bridge.notify(`导出器 [${exp.label}] 异常: ${msg}`);
+              bridge.notify(t("pluginMgr.exporterError", { label: exp.label, error: msg }));
             }
           },
         });

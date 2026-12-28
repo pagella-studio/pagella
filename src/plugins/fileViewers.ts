@@ -1,5 +1,6 @@
 import type { WorkspaceTabContext, WorkspaceTabViews } from "./workspaceTabs";
 import type { ReactNode } from "react";
+import { t } from "../i18n/index.ts";
 
 export interface FileViewer {
   label: string;
@@ -20,12 +21,12 @@ export function fileExtension(path: string) {
 export function registerFileViewer(viewers: RegisteredFileViewer[], pluginId: string, viewer: FileViewer) {
   const extensions = [...new Set(viewer.extensions.map(ext => ext.trim().toLowerCase().replace(/^\./, "")))];
   if (!viewer.label.trim() || !extensions.length || typeof viewer.render !== "function") {
-    throw new Error("文件查看器缺少名称、扩展名或渲染函数");
+    throw new Error(t("pluginMgr.fileViewerMissing"));
   }
   for (const ext of extensions) {
-    if (!/^[a-z0-9][a-z0-9_+-]*$/.test(ext)) throw new Error(`无效的文件扩展名：${ext}`);
+    if (!/^[a-z0-9][a-z0-9_+-]*$/.test(ext)) throw new Error(t("pluginMgr.fileViewerInvalidExt", { ext }));
     if (markdownExtensions.includes(ext) || viewers.some(v => v.extensions.includes(ext))) {
-      throw new Error(`文件扩展名已被占用：${ext}`);
+      throw new Error(t("pluginMgr.fileViewerDuplicateExt", { ext }));
     }
   }
   viewers.push({ ...viewer, extensions, pluginId });

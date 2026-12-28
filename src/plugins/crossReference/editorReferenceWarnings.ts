@@ -1,21 +1,21 @@
 import { StateEffect, StateField, type EditorState } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { getLocale, subscribeLocale, t } from "../../i18n";
 import type { ReferenceWarning, ReferenceWarnings } from "../../utils/crossReferences";
 
-const warningTitle = {
-  placeholder: "引用占位尚未填写",
-  missing: "未找到引用目标",
-};
+function getWarningTitle(kind: ReferenceWarning["kind"]): string {
+  return kind === "placeholder"
+    ? t("editor.crossRef.warnPlaceholder")
+    : t("editor.crossRef.warnMissing");
+}
 
-const lineDecoration = {
-  placeholder: Decoration.line({ class: "cm-reference-warning", attributes: { title: warningTitle.placeholder } }),
-  missing: Decoration.line({ class: "cm-reference-warning", attributes: { title: warningTitle.missing } }),
-};
+function getLineDecoration(kind: ReferenceWarning["kind"]) {
+  return Decoration.line({ class: "cm-reference-warning", attributes: { title: getWarningTitle(kind) } });
+}
 
-const textDecoration = {
-  placeholder: Decoration.mark({ class: "cm-reference-warning-text", attributes: { title: warningTitle.placeholder } }),
-  missing: Decoration.mark({ class: "cm-reference-warning-text", attributes: { title: warningTitle.missing } }),
-};
+function getTextDecoration(kind: ReferenceWarning["kind"]) {
+  return Decoration.mark({ class: "cm-reference-warning-text", attributes: { title: getWarningTitle(kind) } });
+}
 
 type WarningLine = {
   number: number;
@@ -62,13 +62,14 @@ const currentWarningLines = StateField.define<WarningLine[]>({
 
 const warningDecorations = EditorView.decorations.compute([currentWarningLines], state =>
   Decoration.set(state.field(currentWarningLines).flatMap(line => [
-    lineDecoration[line.kind].range(line.from),
-    ...line.ranges.map(issue => textDecoration[issue.kind].range(line.from + issue.from, line.from + issue.to)),
+    getLineDecoration(line.kind).range(line.from),
+    ...line.ranges.map(issue => getTextDecoration(issue.kind).range(line.from + issue.from, line.from + issue.to)),
   ]), true)
 );
 
 const warningOverview = ViewPlugin.fromClass(class {
   private readonly track: HTMLDivElement;
+  private readonly unsubscribeLocale: () => void;
   private previousLayout = "";
 
   constructor(view: EditorView) {
@@ -76,8 +77,13 @@ const warningOverview = ViewPlugin.fromClass(class {
     this.track.className = "cm-reference-overview";
     this.track.hidden = true;
     this.track.setAttribute("role", "group");
-    this.track.setAttribute("aria-label", "引用问题定位");
+    this.track.setAttribute("aria-label", t("editor.crossRef.warnOverviewAria"));
     view.dom.appendChild(this.track);
+    this.unsubscribeLocale = subscribeLocale(() => {
+      this.track.setAttribute("aria-label", t("editor.crossRef.warnOverviewAria"));
+      this.previousLayout = "";
+      this.measure(view);
+    });
     this.measure(view);
   }
 
@@ -89,6 +95,7 @@ const warningOverview = ViewPlugin.fromClass(class {
   }
 
   destroy() {
+    this.unsubscribeLocale();
     this.track.remove();
   }
 
@@ -126,7 +133,7 @@ const warningOverview = ViewPlugin.fromClass(class {
           return;
         }
         const { top, right, height, markers } = layout;
-        const signature = `${top}/${right}/${height}:${[...markers].map(([y, line]) => `${y}/${line.number}/${line.kind}`).join(",")}`;
+        const signature = `${getLocale()}:${top}/${right}/${height}:${[...markers].map(([y, line]) => `${y}/${line.number}/${line.kind}`).join(",")}`;
         if (signature === this.previousLayout) return;
         this.previousLayout = signature;
         this.track.style.top = `${top}px`;
@@ -135,7 +142,7 @@ const warningOverview = ViewPlugin.fromClass(class {
         this.track.hidden = false;
         this.track.replaceChildren(...[...markers].map(([y, line]) => {
           const button = this.track.ownerDocument.createElement("button");
-          const label = `第 ${line.number} 行 · ${warningTitle[line.kind]}`;
+          const label = t("editor.crossRef.warnLineLabel", { line: line.number, reason: getWarningTitle(line.kind) });
           button.type = "button";
           button.tabIndex = -1;
           button.className = "cm-reference-overview-marker";

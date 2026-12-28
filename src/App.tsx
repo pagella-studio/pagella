@@ -39,6 +39,15 @@ import {
   normalizePersistedMdToWordPresets,
 } from "./presets";
 import { PresetCatalogContext, type PresetCatalog } from "./presetCatalog";
+import {
+  formatBackendError,
+  getLocale,
+  normalizeLocaleMode,
+  setLocaleMode,
+  syncSystemLocale,
+  t as tr,
+  useI18n,
+} from "./i18n";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { TitleBar } from "./components/TitleBar";
 import { ActivityRail } from "./components/ActivityRail";
@@ -155,6 +164,7 @@ const SettingsView = lazy(() =>
 );
 
 export default function App() {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<NavTab>("workspace");
   const [presetCatalog, setPresetCatalog] = useState<PresetCatalog>(() => ({
     presets: BUILTIN_MD_TO_WORD_PRESETS.map((preset) => ({ ...preset })),
@@ -262,13 +272,13 @@ export default function App() {
         }));
 
         if (!appResult.ok) {
-          if (!silent) setUpdateError(appResult.error);
+          if (!silent) setUpdateError(formatBackendError(appResult.error));
         } else {
           setUpdateError(null);
-          setUpdateLastCheckedAt(new Date().toLocaleTimeString("zh-CN", { hour12: false }));
+          setUpdateLastCheckedAt(new Date().toLocaleTimeString(getLocale(), { hour12: false }));
         }
       } catch (err) {
-        if (!silent) setUpdateError(err instanceof Error ? err.message : String(err));
+        if (!silent) setUpdateError(formatBackendError(err));
       } finally {
         setCheckingUpdate(false);
       }
@@ -543,14 +553,14 @@ export default function App() {
     applyRangeEdit: (edit) => {
       const view = editorViewRef.current;
       const doc = activeEditorTabRef.current;
-      if (!view || !doc) return { ok: false, reason: "没有活动的 Markdown 编辑器" };
-      if (edit.docId && doc.id !== edit.docId) return { ok: false, reason: "当前活动文档已切换" };
+      if (!view || !doc) return { ok: false, reason: tr("app.noActiveEditor") };
+      if (edit.docId && doc.id !== edit.docId) return { ok: false, reason: tr("app.activeDocSwitched") };
       const length = view.state.doc.length;
       if (edit.from < 0 || edit.to < edit.from || edit.to > length) {
-        return { ok: false, reason: "编辑范围无效" };
+        return { ok: false, reason: tr("app.invalidEditRange") };
       }
       if (view.state.sliceDoc(edit.from, edit.to) !== edit.expectedText) {
-        return { ok: false, reason: "原文已发生变化，请重新生成或复制结果" };
+        return { ok: false, reason: tr("app.sourceChangedRetry") };
       }
       cancelEditorReview(view);
       view.dispatch({
@@ -564,9 +574,9 @@ export default function App() {
     startEditorReview: (review) => {
       const view = editorViewRef.current;
       const doc = activeEditorTabRef.current;
-      if (!view || !doc) return { started: false, reason: "没有活动的 Markdown 编辑器" };
+      if (!view || !doc) return { started: false, reason: tr("app.noActiveEditor") };
       if (review.docId && doc.id !== review.docId) {
-        return { started: false, reason: "当前活动文档已切换，无法预览本次改动" };
+        return { started: false, reason: tr("app.activeDocSwitchedPreview") };
       }
       return openEditorReview(view, review);
     },
@@ -582,7 +592,7 @@ export default function App() {
     getWorkspaceFolders: () => workspaceFoldersRef.current,
     runWorkspaceGit: (folder: string, request: GitRequest) => {
       const root = workspaceFoldersRef.current.find((path) => folderKey(path) === folderKey(folder));
-      if (!root) return Promise.reject(new Error("该目录已不在当前工作区"));
+      if (!root) return Promise.reject(new Error(tr("app.folderNotInWorkspace")));
       return invoke("workspace_git", { folder: root, request });
     },
     refreshWorkspaceTrees: refreshWorkspaces,
@@ -597,11 +607,11 @@ export default function App() {
       const docPath = activeEditorTabRef.current?.path;
       if (!allowed && (workspaceFoldersRef.current.length || !docPath ||
         folderKey(docPath.replace(/[\\/][^\\/]+$/, "")) !== folderKey(root))) {
-        throw new Error("工作区已变更，停止恢复");
+        throw new Error(tr("app.workspaceChangedAbort"));
       }
       const paths = new Set(changes.map(({ path }) => normPathKey(path)));
       if (tabsRef.current.some((tab) => tab.path && paths.has(normPathKey(tab.path)) && (tab.dirty || tab.loading))) {
-        throw new Error("目标文稿正在加载或有未保存修改");
+        throw new Error(tr("app.targetDocBusyOrDirty"));
       }
       const written = new Map<string, string>();
       const removed = new Set<string>();
@@ -701,7 +711,7 @@ export default function App() {
       if (!markdownExtensions.includes(fileExtension(filePath))) {
         const id = openViewer(filePath);
         if (!id) {
-          showPluginToast("没有已启用的查看器支持此文件类型");
+          showPluginToast(tr("app.noViewerForFile"));
           return;
         }
         if (activate) {
@@ -818,6 +828,7 @@ export default function App() {
               ...DEFAULT_SETTINGS,
               ...ps,
               theme: ps.theme ?? DEFAULT_SETTINGS.theme,
+              locale: normalizeLocaleMode(ps.locale ?? DEFAULT_SETTINGS.locale),
               showLineNumbers: ps.showLineNumbers ?? DEFAULT_SETTINGS.showLineNumbers,
               autoSave: ps.autoSave ?? DEFAULT_SETTINGS.autoSave,
               defaultEditorFontSize:
@@ -953,6 +964,20 @@ export default function App() {
     settings,
   ]);
 
+  // Locale application (follow system by default, switchable live without restart)
+  useEffect(() => {
+    const mode = normalizeLocaleMode(settings.locale ?? DEFAULT_SETTINGS.locale);
+    const apply = () => {
+      const resolved = mode === "system" ? syncSystemLocale() : setLocaleMode(mode);
+      emitAppEvent("locale:change", { locale: mode, resolved });
+    };
+    const initial = setLocaleMode(mode);
+    emitAppEvent("locale:change", { locale: mode, resolved: initial });
+    if (mode !== "system") return;
+    window.addEventListener("languagechange", apply);
+    return () => window.removeEventListener("languagechange", apply);
+  }, [settings.locale]);
+
   // Theme application (UI animations are always enabled)
   useEffect(() => {
     document.documentElement.dataset.motion = "on";
@@ -1046,7 +1071,7 @@ export default function App() {
             if (externalConflictRef.current[latest.id] !== diskText) {
               externalConflictRef.current[latest.id] = diskText;
               showPluginToast(
-                `检测到「${latest.name}」已在外部修改，但当前有未保存内容，未自动覆盖`
+                tr("app.externalChangeConflict", { name: latest.name })
               );
             }
             continue;
@@ -1123,7 +1148,7 @@ export default function App() {
       const picked = await openDialog({
         directory: true,
         multiple: true,
-        title: "添加文件夹到当前工作区",
+        title: tr("app.dialog.addFolder"),
       });
       if (!picked) return;
       const folders = Array.isArray(picked) ? picked : [picked];
@@ -1138,7 +1163,7 @@ export default function App() {
 
   const handleOpenWorkspaceFolder = useCallback(async () => {
     try {
-      const picked = await openDialog({ directory: true, multiple: false, title: "打开文件夹作为工作区" });
+      const picked = await openDialog({ directory: true, multiple: false, title: tr("app.dialog.openWorkspace") });
       if (typeof picked !== "string") return;
       setDrawerOpen(true);
       await applyWorkspaceSelection(openWorkspace(workspaceSelectionRef.current, picked));
@@ -1154,7 +1179,7 @@ export default function App() {
   const handlePickSingleFile = useCallback(async () => {
     const picked = await openDialog({
       multiple: true,
-      title: "打开文档",
+      title: tr("app.dialog.openDocument"),
       filters,
     });
     if (!picked) return;
@@ -1234,9 +1259,9 @@ export default function App() {
     pickPath: (tab) => {
       const folder = workspaceFoldersRef.current[0];
       return saveDialog({
-        title: "保存 Markdown 文档",
+        title: tr("app.dialog.saveMarkdown"),
         defaultPath: folder ? folder + "\\" + tab.stem + ".md" : tab.stem + ".md",
-        filters: [{ name: "Markdown 文档", extensions: ["md", "markdown"] }],
+        filters: [{ name: tr("app.filter.markdown"), extensions: ["md", "markdown"] }],
       });
     },
     write: writeTextFile,
@@ -1283,10 +1308,11 @@ export default function App() {
   // Create a new Markdown tab from the tab strip.
   const handleCreateNewTab = useCallback(() => {
     let idx = 1;
+    const prefix = tr("app.untitledPrefix");
     const existingNames = new Set(tabsRef.current.map((t) => t.name.toLowerCase()));
-    while (existingNames.has(`未命名-${idx}.md`)) idx++;
-    const name = `未命名-${idx}.md`;
-    const stem = `未命名-${idx}`;
+    while (existingNames.has(`${prefix}-${idx}.md`.toLowerCase())) idx++;
+    const name = `${prefix}-${idx}.md`;
+    const stem = `${prefix}-${idx}`;
     const id = `virtual:${Date.now()}_${idx}`;
     const newTab: EditorTab = {
       id,
@@ -1356,7 +1382,7 @@ export default function App() {
       if (workspaceSelectionRef.current.activeId === workspaceId) removeWorkspaceFolder(root);
       setPendingWorkspaceRemoval(null);
     } catch (error) {
-      setWorkspaceRemovalError(`无法保存文件：${String(error)}`);
+      setWorkspaceRemovalError(tr("app.cannotSaveFile", { error: String(error) }));
     } finally {
       setRemovingWorkspace(false);
     }
@@ -1680,7 +1706,7 @@ export default function App() {
         });
       } catch (error) {
         job.fail(error);
-        showPluginToast(`合并导出失败：${String(error)}`);
+        showPluginToast(tr("app.mergeExportFailed", { error: String(error) }));
         return false;
       }
     })) ?? false;
@@ -1904,7 +1930,7 @@ export default function App() {
 
             {activeTab === "settings" && (
               <PresetCatalogContext.Provider value={presetCatalogService}>
-                <Suspense fallback={<div role="status" className="p-4 text-sm">正在加载设置…</div>}>
+                <Suspense fallback={<div role="status" className="p-4 text-sm">{t("app.loadingSettings")}</div>}>
                   <SettingsView
                     health={health}
                     checkingHealth={checkingHealth}
@@ -1955,19 +1981,19 @@ export default function App() {
       </WorkspaceDocumentsContext.Provider>
 
       {review && <div className="fixed inset-0 z-[10001] bg-black/50 flex items-center justify-center p-6">
-        <section role="dialog" aria-modal="true" aria-label="检查交叉引用" className="w-full max-w-xl max-h-[80vh] bg-white dark:bg-zinc-900 dark:text-zinc-100 rounded-xl shadow-xl p-5 flex flex-col gap-3 text-sm">
-          <h2 className="font-semibold">检查交叉引用（{review.issues.length}）</h2>
-          <p className="text-xs text-zinc-500">点击条目返回源码。继续导出时，未包含的目标显示为普通文字，重复目标的引用保留原标记，均不创建引用域。</p>
+        <section role="dialog" aria-modal="true" aria-label={t("app.reviewRef.title")} className="w-full max-w-xl max-h-[80vh] bg-white dark:bg-zinc-900 dark:text-zinc-100 rounded-xl shadow-xl p-5 flex flex-col gap-3 text-sm">
+          <h2 className="font-semibold">{t("app.reviewRef.heading", { count: review.issues.length })}</h2>
+          <p className="text-xs text-zinc-500">{t("app.reviewRef.desc")}</p>
           <div className="overflow-y-auto min-h-0">
             {review.issues.map((issue,i)=><button key={i} title={issue.path} onClick={()=>showIssue(issue)}
               className="block w-full text-left p-2 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
-              <span className="block truncate">{issue.path.split(/[\\/]/).pop() || "当前文档"} · 第 {issue.line} 行 · {issue.raw}</span>
+              <span className="block truncate">{issue.path.split(/[\\/]/).pop() || t("app.reviewRef.currentDoc")} · {t("app.reviewRef.line", { line: issue.line })} · {issue.raw}</span>
               <span className="text-xs text-amber-600 dark:text-amber-400">{issue.reason}</span>
             </button>)}
           </div>
           <div className="flex justify-end gap-3">
-            <button className="cursor-pointer" onClick={()=>review.finish(false)}>取消</button>
-            <button className="rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-3 py-1.5 cursor-pointer" onClick={()=>review.finish(true)}>继续导出</button>
+            <button className="cursor-pointer" onClick={()=>review.finish(false)}>{t("common.cancel")}</button>
+            <button className="rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-3 py-1.5 cursor-pointer" onClick={()=>review.finish(true)}>{t("app.reviewRef.continueExport")}</button>
           </div>
         </section>
       </div>}
@@ -2001,7 +2027,7 @@ export default function App() {
                 </span>
                 <button
                   type="button"
-                  aria-label="关闭插件窗口"
+                  aria-label={t("app.closePluginModal")}
                   onClick={() => setPluginModal(null)}
                   className="w-6.5 h-6.5 shrink-0 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] cursor-pointer"
                 >
@@ -2044,10 +2070,10 @@ export default function App() {
             >
               <div className="px-5 pt-4 pb-3.5 space-y-1.5">
                 <h3 id="workspace-close-title" className="text-[13.5px] font-semibold text-zinc-900 dark:text-[#f9fafb]">
-                  {pendingWorkspaceRemoval ? "移除工作目录前保存更改？" : `保存对「${currentPendingClose?.name}」的更改？`}
+                  {pendingWorkspaceRemoval ? t("app.closeConfirm.removeWorkspaceTitle") : t("app.closeConfirm.saveDocTitle", { name: currentPendingClose?.name ?? "" })}
                 </h3>
                 <p className="text-[12px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  如果不保存，本次未写入磁盘的修改将会丢失。
+                  {t("app.closeConfirm.unsavedWarning")}
                 </p>
                 {pendingWorkspaceRemoval && (
                   <ul className="max-h-32 overflow-y-auto text-xs text-zinc-600 dark:text-zinc-300">
@@ -2069,7 +2095,7 @@ export default function App() {
                     : setPendingCloseQueue((prev) => prev.slice(1))}
                   className="h-7.5 px-3 rounded-md border border-zinc-200 dark:border-[#353638] text-[12px] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] cursor-pointer transition-colors"
                 >
-                  取消
+                  {t("common.cancel")}
                 </button>
                 <button
                   type="button"
@@ -2086,7 +2112,7 @@ export default function App() {
                   }}
                   className="h-7.5 px-3 rounded-md border border-zinc-200 dark:border-[#353638] text-[12px] text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/30 cursor-pointer transition-colors"
                 >
-                  {pendingWorkspaceRemoval ? "不保存并移除" : "不保存"}
+                  {pendingWorkspaceRemoval ? t("app.closeConfirm.discardAndRemove") : t("app.closeConfirm.discard")}
                 </button>
                 <button
                   type="button"
@@ -2106,7 +2132,7 @@ export default function App() {
                   }}
                   className="h-7.5 px-3 rounded-md bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] hover:bg-zinc-800 dark:hover:bg-white text-[12px] font-medium cursor-pointer transition-colors"
                 >
-                  {pendingWorkspaceRemoval ? "保存并移除" : "保存并关闭"}
+                  {pendingWorkspaceRemoval ? t("app.closeConfirm.saveAndRemove") : t("app.closeConfirm.saveAndClose")}
                 </button>
               </div>
             </motion.div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
+import { useI18n } from "../i18n";
 
 type PaperTheme = "light" | "dark";
 
@@ -15,11 +16,12 @@ export function PaperThemeSwitch({ theme, onChange }: {
   theme: PaperTheme;
   onChange: (theme: PaperTheme) => void;
 }) {
+  const { t } = useI18n();
   return (
-    <div role="group" aria-label="纸张明暗"
+    <div role="group" aria-label={t("paperTheme.group")}
       className="inline-flex rounded-md border border-zinc-200 dark:border-zinc-700 p-0.5 bg-zinc-100 dark:bg-zinc-900">
       {(["light", "dark"] as const).map(value => {
-        const label = value === "light" ? "白底黑字" : "黑底白字";
+        const label = value === "light" ? t("paperTheme.light") : t("paperTheme.dark");
         const Icon = value === "light" ? Sun : Moon;
         return (
           <button key={value} type="button" aria-label={label} title={label}

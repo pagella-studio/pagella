@@ -3,6 +3,7 @@ import { WordFontSizePicker } from "../../../components/NumberStepper";
 import { RgbColorPicker } from "../../../components/RgbColorPicker";
 import { RibbonGroup, SpacingField } from "../../../components/RibbonControls";
 import { SelectMenu } from "../../../components/SelectMenu";
+import { useI18n } from "../../../i18n";
 import type { RibbonTabContext, TableCaptionStyle } from "../../../types";
 
 export type CaptionKind = "figure" | "table";
@@ -21,6 +22,7 @@ export function CaptionRibbon({
   selectedKind,
   onSelectKind,
 }: CaptionRibbonProps) {
+  const { t } = useI18n();
   const isFigure = selectedKind === "figure";
   const caption: TableCaptionStyle = isFigure
     ? activeMdPreset.figure_caption || {
@@ -58,21 +60,21 @@ export function CaptionRibbon({
     });
   };
 
-  const kindLabel = isFigure ? "图题注" : "表题注";
+  const kindLabel = isFigure ? t("mord.ribbon.figureCaption") : t("mord.ribbon.tableCaption");
 
   return (
     <>
       <RibbonGroup
         groupKey="md_caption_kind"
-        label="题注对象"
+        label={t("mord.ribbon.captionTarget")}
         minWidth={128}
         customWidth={groupWidths["md_caption_kind"]}
         onResizeWidth={resizeGroupWidth}
       >
-        <div role="group" aria-label="题注对象" className="flex w-full items-center gap-1">
+        <div role="group" aria-label={t("mord.ribbon.captionTarget")} className="flex w-full items-center gap-1">
           {([
-            ["figure", "图注"],
-            ["table", "表注"],
+            ["figure", t("mord.ribbon.figureCaptionShort")],
+            ["table", t("mord.ribbon.tableCaptionShort")],
           ] as const).map(([kind, label]) => {
             const pressed = selectedKind === kind;
             return (
@@ -96,7 +98,7 @@ export function CaptionRibbon({
 
       <RibbonGroup
         groupKey="md_caption_font"
-        label={`${kindLabel}字体`}
+        label={t("mord.ribbon.captionFont", { kind: kindLabel })}
         minWidth={264}
         maxWidth={440}
         grow
@@ -105,8 +107,8 @@ export function CaptionRibbon({
       >
         <div className="flex w-full min-w-0 items-center gap-1.5">
           {([
-            ["cn_font", "中文"],
-            ["en_font", "西文"],
+            ["cn_font", t("mord.ribbon.cn")],
+            ["en_font", t("mord.ribbon.en")],
           ] as const).map(([field, label]) => {
             const val = caption[field] || activeMdPreset.fonts[field];
             return (
@@ -119,14 +121,14 @@ export function CaptionRibbon({
                     ...fonts.map((f) => ({ value: f, label: f })),
                   ]}
                   onChange={(next) => updateCaption({ [field]: next })}
-                  ariaLabel={`${kindLabel}${label}字体`}
+                  ariaLabel={t("mord.ribbon.captionFontAria", { kind: kindLabel, lang: label })}
                   className="h-8 w-full min-w-0 rounded-md border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
                 />
               </div>
             );
           })}
           <div className="flex flex-1 min-w-[78px] flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">字号</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.fontSize")}</span>
             <WordFontSizePicker
               value={caption.font_size_pt}
               showStepButtons={false}
@@ -138,7 +140,7 @@ export function CaptionRibbon({
 
       <RibbonGroup
         groupKey="md_caption_style"
-        label={`${kindLabel}间距与对齐`}
+        label={t("mord.ribbon.captionSpacingAlign", { kind: kindLabel })}
         minWidth={308}
         maxWidth={460}
         grow
@@ -147,7 +149,7 @@ export function CaptionRibbon({
       >
         <div className="flex w-full min-w-0 items-center gap-1.5">
           <SpacingField
-            label="段前"
+            label={t("mord.ribbon.spaceBefore")}
             ptValue={caption.space_before_pt ?? (isFigure ? 4 : 6)}
             unit={caption.space_before_unit || "lines"}
             linesValue={caption.space_before_lines ?? 0.5}
@@ -158,7 +160,7 @@ export function CaptionRibbon({
             onChangeUnit={(unit) => updateCaption({ space_before_unit: unit })}
           />
           <SpacingField
-            label="段后"
+            label={t("mord.ribbon.spaceAfter")}
             ptValue={caption.space_after_pt ?? (isFigure ? 8 : 4)}
             unit={caption.space_after_unit || "lines"}
             linesValue={caption.space_after_lines ?? 0.5}
@@ -169,28 +171,28 @@ export function CaptionRibbon({
             onChangeUnit={(unit) => updateCaption({ space_after_unit: unit })}
           />
           <div className="flex flex-col items-center gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">字色</span>
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.textColor")}</span>
             <RgbColorPicker
-              title={`${kindLabel}颜色`}
+              title={t("mord.ribbon.captionColorTitle", { kind: kindLabel })}
               sizeClass="w-7.5 h-8"
               value={caption.color}
               onChange={(hex) => updateCaption({ color: hex })}
             />
           </div>
           <div className="flex flex-col gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">对齐</span>
-            <div role="group" aria-label={`${kindLabel}对齐`} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center">
+            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.align")}</span>
+            <div role="group" aria-label={t("mord.ribbon.captionAlignAria", { kind: kindLabel })} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center">
               {([
-                ["left", "左对齐", AlignLeft],
-                ["center", "居中", AlignCenter],
-                ["right", "右对齐", AlignRight],
+                ["left", t("mord.ribbon.alignLeft"), AlignLeft],
+                ["center", t("mord.ribbon.alignCenterShort"), AlignCenter],
+                ["right", t("mord.ribbon.alignRight"), AlignRight],
               ] as const).map(([val, title, Icon]) => {
                 const pressed = caption.align === val;
                 return (
                   <button
                     key={val}
                     type="button"
-                    aria-label={`${kindLabel}${title}`}
+                    aria-label={t("mord.ribbon.captionAlignOptionAria", { kind: kindLabel, align: title })}
                     aria-pressed={pressed}
                     title={title}
                     onClick={() => updateCaption({ align: val })}

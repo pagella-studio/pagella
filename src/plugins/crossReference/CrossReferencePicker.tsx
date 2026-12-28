@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { motion } from "motion/react";
 import { BookMarked, X } from "lucide-react";
 import { SelectMenu } from "../../components/SelectMenu";
+import { useI18n, type MessageKey } from "../../i18n";
 import {
   searchReferenceTargets,
   type EmptyReferenceTemplate,
@@ -44,12 +45,12 @@ function isPlaceholderEntry(entry: PickerEntry): entry is PlaceholderPickerTarge
   return "isPlaceholder" in entry && entry.isPlaceholder;
 }
 
-const KIND_BADGE: Record<ReferenceTarget["kind"], string> = {
-  figure: "图",
-  table: "表",
-  equation: "式",
-  section: "节",
-  bibliography: "文",
+const KIND_BADGE_KEY: Record<ReferenceTarget["kind"], MessageKey> = {
+  figure: "editor.crossRef.kind.figure",
+  table: "editor.crossRef.kind.table",
+  equation: "editor.crossRef.kind.equation",
+  section: "editor.crossRef.kind.section",
+  bibliography: "editor.crossRef.kind.bibliography",
 };
 
 /**
@@ -70,9 +71,10 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
   onInsert,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(targets.length > 0 ? 1 : 0);
-  const label = mode === "bibliography" ? "参考文献引用" : "题注引用";
+  const label = mode === "bibliography" ? t("editor.crossRef.labelBib") : t("editor.crossRef.labelCaption");
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -105,7 +107,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
   }, [onClose, ownerDocument]);
 
   const currentName = currentDocPath.split(/[\\/]/).pop() || "";
-  const currentGroupLabel = `当前文档${currentName ? ` · ${currentName}` : ""}`;
+  const currentGroupLabel = `${t("editor.crossRef.currentDoc")}${currentName ? ` · ${currentName}` : ""}`;
   const currentTargets = useMemo<PickerTarget[]>(
     () =>
       targets.filter(target => (target.kind === "bibliography") === (mode === "bibliography")).map((target) => ({
@@ -134,11 +136,11 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
     () => ({
       pickerKey: "new-placeholder",
       isPlaceholder: true,
-      groupLabel: "新建引用",
+      groupLabel: t("editor.crossRef.newGroup"),
       reference: placeholderTemplate.text,
       cursorOffset: placeholderTemplate.cursorOffset,
     }),
-    [placeholderTemplate]
+    [placeholderTemplate, t]
   );
 
   const realFiltered = useMemo(
@@ -175,7 +177,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
       id="crossref-quick-picker"
       data-crossref-picker="true"
       role="dialog"
-      aria-label={`插入${label}`}
+      aria-label={t("editor.crossRef.dialogAria", { label })}
       initial={{ opacity: 0, y: -8, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.98, pointerEvents: "none" }}
@@ -187,11 +189,11 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
         <BookMarked className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
         <div className="relative shrink-0">
           <SelectMenu
-            ariaLabel="引用类型"
+            ariaLabel={t("editor.crossRef.typeAria")}
             value={mode}
             options={[
-              { value: "caption", label: "题注引用" },
-              { value: "bibliography", label: "文献引用" },
+              { value: "caption", label: t("editor.crossRef.typeCaption") },
+              { value: "bibliography", label: t("editor.crossRef.typeBib") },
             ]}
             onChange={(next) => onModeChange(next === "bibliography" ? "bibliography" : "caption")}
             className="h-6.5 rounded-md bg-transparent pl-2 pr-1.5 text-[11.5px] font-medium text-zinc-700 outline-none hover:bg-zinc-100 focus-visible:ring-1 focus-visible:ring-zinc-400 dark:text-zinc-200 dark:hover:bg-[#2d2d2e]"
@@ -227,9 +229,9 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
               setSelectedIndex((index) => (index + 1) % entries.length);
             }
           }}
-          placeholder="筛选编号、标题或类型..."
-          title="支持 file: 按文件筛选"
-          aria-label={`筛选${label}目标`}
+          placeholder={t("editor.crossRef.filterPlaceholder")}
+          title={t("editor.crossRef.filterTitle")}
+          aria-label={t("editor.crossRef.filterAria", { label })}
           aria-controls="crossref-quick-list"
           aria-activedescendant={
             entries[selectedIndex] ? `crossref-option-${selectedIndex}` : undefined
@@ -246,8 +248,8 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
         <button
           type="button"
           onClick={onClose}
-          title="关闭 (Esc)"
-          aria-label={`关闭${label}选择`}
+          title={t("editor.search.closeTitle")}
+          aria-label={t("editor.crossRef.closeAria", { label })}
           className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100"
         >
           <X className="h-3.5 w-3.5" />
@@ -258,17 +260,17 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
         ref={listRef}
         id="crossref-quick-list"
         role="listbox"
-        aria-label={`可用的${label}目标`}
+        aria-label={t("editor.crossRef.listAria", { label })}
         className="max-h-[284px] overflow-y-auto scroll-py-1.5 p-1"
       >
         {entries.map((entry, index) => {
           const selected = index === selectedIndex;
           const previous = entries[index - 1];
           const showGroup = !previous || previous.groupLabel !== entry.groupLabel;
-          const badge = isPlaceholderEntry(entry) ? "＋" : KIND_BADGE[entry.kind];
-          const numberText = isPlaceholderEntry(entry) ? "占位" : entry.number;
+          const badge = isPlaceholderEntry(entry) ? "+" : t(KIND_BADGE_KEY[entry.kind]);
+          const numberText = isPlaceholderEntry(entry) ? t("editor.crossRef.placeholderBadge") : entry.number;
           const titleText = isPlaceholderEntry(entry)
-            ? "新建占位（手动填写引用内容）"
+            ? t("editor.crossRef.placeholderTitle")
             : entry.title;
           return (
             <React.Fragment key={entry.pickerKey}>
@@ -303,7 +305,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
                 }`}
               >
                 <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-semibold ${
+                  className={`flex h-5 min-w-6 px-1 shrink-0 items-center justify-center rounded text-[10px] font-semibold ${
                     selected
                       ? "bg-white text-zinc-800 shadow-[0_0_0_1px_rgba(24,24,27,0.10)] dark:bg-[#3a3b3f] dark:text-zinc-100 dark:shadow-none"
                       : "bg-zinc-100 text-zinc-500 dark:bg-[#2d2d2e] dark:text-zinc-400"
@@ -328,18 +330,18 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
         {realFiltered.length === 0 && (
           <div className="px-3 py-3 text-center text-[11.5px] text-zinc-400 dark:text-zinc-500">
             {indexing
-              ? "正在读取工作区文档…"
+              ? t("editor.search.readingWorkspace")
               : query
-                ? "没有匹配的引用目标"
+                ? t("editor.crossRef.noMatch")
                 : allTargets.length === 0
-                  ? "当前没有可引用目标，可插入占位后手动填写"
-                  : "暂无可引用目标"}
+                  ? t("editor.crossRef.noTargets")
+                  : t("editor.crossRef.empty")}
           </div>
         )}
       </div>
 
       <div className="flex h-7 items-center justify-between gap-2 border-t border-zinc-200/80 px-3 text-[10.5px] text-zinc-400 dark:border-[#343538] dark:text-zinc-500">
-        <span className="truncate">↑↓ 选择 · Enter 插入 · Esc 关闭</span>
+        <span className="truncate">{t("editor.crossRef.footerHints")}</span>
         {shortcutLabel ? (
           <span className="shrink-0 font-mono">{shortcutLabel}</span>
         ) : null}
