@@ -199,95 +199,88 @@ interface MathSpan {
  * This preserves exact document-start `$$` parity while keeping keystroke cost
  * proportional to the visible viewport instead of the entire document.
  */
-function findVisibleMathSpans(doc: Text, visFrom: number, visTo: number): MathSpan[] {
-  const spans: MathSpan[] = [];
+const INLINE_CODE_OR_MATH_RE = /(`+[^`]*?`+|\$\$[^\n]+?\$\$|\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$)/g;
+const mathBlockSpanCache = new WeakMap<Text, MathSpan[]>();
+
+function getDocMathBlockSpans(doc: Text): MathSpan[] {
+  const cached = mathBlockSpanCache.get(doc);
+  if (cached) return cached;
+  const blocks: MathSpan[] = [];
   let inMathBlock = false;
   let mathBlockStart = 0;
-
-  const inlineCodeOrMathRe = /(`+[^`]*?`+|\$\$[^\n]+?\$\$|\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$)/g;
-
   let offset = 0;
   for (const text of doc.iterLines()) {
     const from = offset;
-    const to = from + text.length;
-    offset = to + 1;
-
-    if (from > visTo && !inMathBlock) break;
-
-    if (to < visFrom) {
-      // Strictly above viewport: only track $$ block open/close parity.
-      if (!text.includes("$$")) continue;
-      const trimmed = text.trim();
-      if (trimmed === "$$") {
-        if (!inMathBlock) {
-          inMathBlock = true;
-          mathBlockStart = from + text.indexOf("$$");
-        } else {
-          inMathBlock = false;
-        }
-        continue;
-      }
-      if (inMathBlock) {
-        if (trimmed.endsWith("$$") && trimmed.length > 2) {
-          inMathBlock = false;
-        }
-        continue;
-      }
-      if (trimmed.startsWith("$$") && trimmed.length > 2 && !trimmed.endsWith("$$")) {
-        inMathBlock = true;
-        mathBlockStart = from + text.indexOf("$$");
-      }
-      continue;
-    }
-
-    if (!text.includes("$")) continue;
+    offset += text.length + 1;
+    if (!text.includes("$$")) continue;
     const trimmed = text.trim();
-
-    // Standalone $$ fence line (multi-line display equation)
     if (trimmed === "$$") {
       if (!inMathBlock) {
         inMathBlock = true;
         mathBlockStart = from + text.indexOf("$$");
       } else {
-        const endPos = from + text.indexOf("$$") + 2;
-        spans.push({ from: mathBlockStart, to: endPos, isBlock: true });
+        blocks.push({ from: mathBlockStart, to: from + text.indexOf("$$") + 2, isBlock: true });
         inMathBlock = false;
       }
       continue;
     }
-
     if (inMathBlock) {
-      // Handle closing $$ at end of a non-empty equation line
       if (trimmed.endsWith("$$") && trimmed.length > 2) {
-        const idx = text.lastIndexOf("$$");
-        spans.push({ from: mathBlockStart, to: from + idx + 2, isBlock: true });
+        blocks.push({ from: mathBlockStart, to: from + text.lastIndexOf("$$") + 2, isBlock: true });
         inMathBlock = false;
       }
       continue;
     }
-
-    // Handle opening $$ followed by content on the same line (without closing $$ on same line)
     if (trimmed.startsWith("$$") && trimmed.length > 2 && !trimmed.endsWith("$$")) {
       inMathBlock = true;
       mathBlockStart = from + text.indexOf("$$");
-      continue;
     }
+  }
+  mathBlockSpanCache.set(doc, blocks);
+  return blocks;
+}
 
-    // Single-line $$...$$ or inline $...$ spans outside inline `code`
-    inlineCodeOrMathRe.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = inlineCodeOrMathRe.exec(text)) !== null) {
-      const tok = m[0];
-      if (tok.startsWith("`")) continue;
-      const isBlock = tok.startsWith("$$") && tok.endsWith("$$") && tok.length >= 4;
-      spans.push({
-        from: from + m.index,
-        to: from + m.index + tok.length,
-        isBlock,
-      });
+function findVisibleMathSpans(doc: Text, visFrom: number, visTo: number): MathSpan[] {
+  const spans: MathSpan[] = [];
+  const blocks = getDocMathBlockSpans(doc);
+  // Collect display math blocks overlapping [visFrom, visTo]
+  const visibleBlocks: MathSpan[] = [];
+  for (const blk of blocks) {
+    if (blk.from > visTo) break;
+    if (blk.to >= visFrom) {
+      spans.push(blk);
+      visibleBlocks.push(blk);
     }
   }
 
+  let blockIdx = 0;
+  const startLine = doc.lineAt(Math.max(0, Math.min(doc.length, visFrom))).number;
+  const endLine = doc.lineAt(Math.max(0, Math.min(doc.length, visTo))).number;
+  for (let lineNo = startLine; lineNo <= endLine; lineNo++) {
+    const line = doc.line(lineNo);
+    while (blockIdx < visibleBlocks.length && visibleBlocks[blockIdx].to < line.from) {
+      blockIdx++;
+    }
+    const activeBlock = visibleBlocks[blockIdx];
+    if (activeBlock && activeBlock.from <= line.from && activeBlock.to >= line.to) {
+      continue;
+    }
+    const text = line.text;
+    if (!text.includes("$")) continue;
+    INLINE_CODE_OR_MATH_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = INLINE_CODE_OR_MATH_RE.exec(text)) !== null) {
+      const tok = m[0];
+      if (tok.startsWith("`")) continue;
+      const isBlock = tok.startsWith("$$") && tok.endsWith("$$") && tok.length >= 4;
+      const spanFrom = line.from + m.index;
+      const spanTo = spanFrom + tok.length;
+      if (activeBlock && spanFrom >= activeBlock.from && spanTo <= activeBlock.to) continue;
+      spans.push({ from: spanFrom, to: spanTo, isBlock });
+    }
+  }
+
+  spans.sort((a, b) => a.from - b.from);
   return spans;
 }
 

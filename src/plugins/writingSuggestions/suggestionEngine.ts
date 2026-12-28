@@ -129,7 +129,7 @@ export function computeWritingSuggestion(
     trimmedBefore.length >= 2 &&
     trimmedBefore !== "$$" &&
     !trimmedBefore.endsWith("$$") &&
-    (/[=\\^_{}+\-*/]|^[a-zA-Z0-9\s().,]+$/.test(trimmedBefore));
+    /[=\\^_{}+\-*/]/.test(trimmedBefore);
 
   // 1. Display math equation \tag{n} suggestion
   if (mightBeMathBlock && getDelim().displayMath) {

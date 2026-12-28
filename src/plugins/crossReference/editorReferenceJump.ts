@@ -185,13 +185,22 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
       }, 280);
     };
 
+    private hoverRaf: number | null = null;
+    private lastHoverPos: number | null = null;
+
     private readonly clearHover = () => {
       this.modifierHeld = false;
+      this.lastHoverPos = null;
+      if (this.hoverRaf !== null) {
+        window.cancelAnimationFrame(this.hoverRaf);
+        this.hoverRaf = null;
+      }
       this.setHover(null, false);
     };
 
-    private readonly refreshHover = () => {
+    private readonly refreshHover = (force = false) => {
       if (!this.pointerInside) {
+        this.lastHoverPos = null;
         this.setHover(null, false);
         return;
       }
@@ -202,9 +211,12 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
       }
       const pos = this.view.posAtCoords({ x: this.lastClientX, y: this.lastClientY });
       if (pos === null) {
+        this.lastHoverPos = null;
         this.setHover(null, false);
         return;
       }
+      if (!force && pos === this.lastHoverPos) return;
+      this.lastHoverPos = pos;
       const hit = handler.findAt(this.view, pos);
       this.setHover(hit, this.modifierHeld);
     };
@@ -214,18 +226,29 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
       this.lastClientX = event.clientX;
       this.lastClientY = event.clientY;
       this.modifierHeld = event.ctrlKey || event.metaKey;
-      this.refreshHover();
+      if (this.hoverRaf !== null) return;
+      const win = this.view.dom.ownerDocument.defaultView ?? window;
+      this.hoverRaf = win.requestAnimationFrame(() => {
+        this.hoverRaf = null;
+        this.refreshHover();
+      });
     };
 
     private readonly onMouseLeave = () => {
       this.pointerInside = false;
+      this.lastHoverPos = null;
+      if (this.hoverRaf !== null) {
+        const win = this.view.dom.ownerDocument.defaultView ?? window;
+        win.cancelAnimationFrame(this.hoverRaf);
+        this.hoverRaf = null;
+      }
       this.setHover(null, false);
     };
 
     private readonly onKeyChange = (event: KeyboardEvent) => {
       if (event.key !== "Control" && event.key !== "Meta") return;
       this.modifierHeld = event.ctrlKey || event.metaKey;
-      this.refreshHover();
+      this.refreshHover(true);
     };
 
     private readonly onMouseDown = (event: MouseEvent) => {
