@@ -16,6 +16,20 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.3.0",
+    date: "2026-12-28",
+    summary: "App 与 Runtime 分层增量更新、子图题注精简及多项编辑器与预览性能优化",
+    items: [
+      { tag: "feat", text: "支持 App 与 Runtime 分层增量更新：日常仅下载约 3 MB 的 win64-app.zip 原地静默替换并自动重启（失败自动回滚 .bak），运行时升级或缺失补丁时自动回退静默 NSIS（/S）" },
+      { tag: "feat", text: "build.ps1 支持 -PatchOnly 快速构建增量补丁，update.json 升级为 schemaVersion 2 并保留 installer 字段兼容旧版" },
+      { tag: "ui", text: "子图题注在实时预览与 Word 导出中隐藏「图 x-x」前缀（如显示为 (a) 标题），总图题与正文交叉引用保持完整编号" },
+      { tag: "ui", text: "移除设置中的「通用」页面、禁用 Ctrl+H 触发的 CodeMirror 原生查找/替换面板，并移除工具栏 Diff 图标右上角橙色圆点" },
+      { tag: "perf", text: "外部文件轮询增加窗口隐藏跳过与 mtime/size 指纹门控，去掉应用状态 JSON 缩进格式化，并延后图片回退查找中的 canonicalize" },
+      { tag: "perf", text: "预览右侧滚动同步与交叉引用悬停检测增加 rAF 节流，公式高亮缓存块公式范围并限定为视口扫描，收紧写作建议的块公式判定条件" },
+      { tag: "fix", text: "Word 实时预览自动刷新同路径替换的本地图片" },
+    ],
+  },
+  {
     version: "1.2.0",
     date: "2026-12-28",
     summary: "动态分栏与合成层舒展动效、编辑器撤销/重做按钮及跨面板拖拽性能优化",
