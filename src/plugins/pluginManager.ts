@@ -1,4 +1,5 @@
 import { registerFileViewer, type FileViewer, type RegisteredFileViewer } from "./fileViewers";
+import katex from "katex";
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { CompletionSource } from "@codemirror/autocomplete";
@@ -54,6 +55,32 @@ import type {
   ReferenceTarget,
   ReferenceWarnings,
 } from "../utils/crossReferences";
+
+const pluginMathCache = new Map<string, string>();
+function renderPluginMath(expr: string, displayMode: boolean): string {
+  const clean = String(expr || "").trim();
+  if (!clean) return "";
+  const key = `${displayMode ? "D" : "I"}:${clean}`;
+  const hit = pluginMathCache.get(key);
+  if (hit !== undefined) return hit;
+  let html = "";
+  try {
+    html = katex.renderToString(clean, {
+      displayMode,
+      output: "html",
+      throwOnError: false,
+      strict: false,
+    });
+  } catch {
+    html = clean.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  if (pluginMathCache.size > 2000) {
+    const firstKey = pluginMathCache.keys().next().value;
+    if (firstKey !== undefined) pluginMathCache.delete(firstKey);
+  }
+  pluginMathCache.set(key, html);
+  return html;
+}
 
 export interface PluginActiveDocInfo {
   path: string;
@@ -261,6 +288,8 @@ export interface PluginApi {
     openWorkspaceTab: (tabId: string) => void;
     openSettings: (pageId?: string) => void;
     openSelectMenu: (options: OpenAppSelectOptions) => void;
+    renderMath: (expr: string, displayMode?: boolean) => string;
+    openExternalUrl: (url: string) => Promise<void>;
     notify: (message: string) => void;
   };
   process: {
@@ -753,6 +782,18 @@ const createPluginApi = (
           bridge.openSettings(pageId ? (builtin ? pageId : `${pluginId}:${pageId}`) : undefined);
         },
         openSelectMenu: (options) => openAppSelectMenu(options),
+        renderMath: (expr: string, displayMode = false) => renderPluginMath(expr, Boolean(displayMode)),
+        openExternalUrl: async (url: string) => {
+          const raw = String(url || "").trim();
+          if (!raw) return;
+          try {
+            const parsed = new URL(raw);
+            if (parsed.protocol !== "http:" && parsed.protocol !== "https:" && parsed.protocol !== "mailto:") return;
+            await invoke("open_path_in_system", { path: parsed.href, revealInFolder: false });
+          } catch {
+            // Ignore malformed or unsupported URLs.
+          }
+        },
         notify: (message: string) => bridge.notify(message),
       },
       process: {
