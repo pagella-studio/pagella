@@ -44,13 +44,20 @@
   border-radius: 2px;
   transition: background-color 120ms ease, outline-color 120ms ease;
 }
+.pdf-link-layer a[data-hovered="true"] {
+  background: rgb(64 145 255 / 9%);
+}
 .pdf-view[data-ctrl="true"] .pdf-link-layer a {
   pointer-events: auto;
   cursor: pointer;
 }
-.pdf-view[data-ctrl="true"] .pdf-link-layer a:hover {
-  background: rgb(64 145 255 / 16%);
-  outline: 1px solid rgb(64 145 255 / 55%);
+.pdf-view[data-ctrl="true"] .pdf-link-layer a:hover,
+.pdf-view[data-ctrl="true"] .pdf-link-layer a[data-hovered="true"] {
+  background: rgb(64 145 255 / 18%);
+  outline: 1px solid rgb(64 145 255 / 60%);
+}
+.pdf-link-tooltip {
+  max-width: 360px;
 }
 .pdf-view[data-paper="dark"] :is([data-page], .pdf-thumbnail) { background: #1b1b1c; }
 .pdf-view[data-paper="dark"] :is([data-page], .pdf-thumbnail) canvas {

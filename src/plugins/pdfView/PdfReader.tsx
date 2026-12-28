@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ZoomIn, ZoomOut, Maximize2, PanelLeft } from "lucide-react";
@@ -226,13 +227,41 @@ function SelectableText({ pdf, number, width }: { pdf: PDFDocumentProxy; number:
 
 type PdfLinkItem = {
   key: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
   left: string;
   top: string;
   width: string;
   height: string;
   url?: string;
   dest?: string | unknown[];
+  resolvedPage?: number | null;
 };
+
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+const MOD_KEY_LABEL = IS_MAC ? "Cmd" : "Ctrl";
+
+async function resolvePdfDestinationPage(
+  pdf: PDFDocumentProxy,
+  dest: string | unknown[]
+): Promise<number | null> {
+  try {
+    const resolved = typeof dest === "string" ? await pdf.getDestination(dest) : dest;
+    const ref = Array.isArray(resolved) ? resolved[0] : null;
+    if (ref && typeof ref === "object") {
+      const pageIndex = await pdf.getPageIndex(ref as Parameters<PDFDocumentProxy["getPageIndex"]>[0]);
+      return pageIndex + 1;
+    }
+    if (typeof ref === "number") {
+      return ref + 1;
+    }
+  } catch (error) {
+    console.warn("无法解析 PDF 内部链接目标", error);
+  }
+  return null;
+}
 
 function sanitizePdfUrl(raw: unknown): string | undefined {
   if (typeof raw !== "string" || !raw.trim()) return undefined;
@@ -250,11 +279,13 @@ function sanitizePdfUrl(raw: unknown): string | undefined {
 function LinkLayer({
   pdf,
   number,
-  onJump,
+  hoveredLinkKey,
+  onLinksLoaded,
 }: {
   pdf: PDFDocumentProxy;
   number: number;
-  onJump: (page: number) => void;
+  hoveredLinkKey: string | null;
+  onLinksLoaded: (pageNumber: number, items: PdfLinkItem[]) => void;
 }) {
   const [links, setLinks] = useState<PdfLinkItem[]>([]);
 
@@ -286,18 +317,28 @@ function LinkLayer({
         const yMax = Math.max(vy1, vy2);
         if (xMax <= xMin || yMax <= yMin) return;
 
+        const x1 = xMin / viewport.width;
+        const y1 = yMin / viewport.height;
+        const x2 = xMax / viewport.width;
+        const y2 = yMax / viewport.height;
+
         items.push({
           key: String(ann.id ?? `${number}-${index}`),
-          left: `${(xMin / viewport.width) * 100}%`,
-          top: `${(yMin / viewport.height) * 100}%`,
-          width: `${((xMax - xMin) / viewport.width) * 100}%`,
-          height: `${((yMax - yMin) / viewport.height) * 100}%`,
+          x1,
+          y1,
+          x2,
+          y2,
+          left: `${x1 * 100}%`,
+          top: `${y1 * 100}%`,
+          width: `${(x2 - x1) * 100}%`,
+          height: `${(y2 - y1) * 100}%`,
           url,
           dest,
         });
       });
 
       setLinks(items);
+      onLinksLoaded(number, items);
     }
 
     load().catch((error) => {
@@ -305,38 +346,9 @@ function LinkLayer({
     });
     return () => {
       disposed = true;
+      onLinksLoaded(number, []);
     };
-  }, [pdf, number]);
-
-  const handleClick = async (event: React.MouseEvent<HTMLAnchorElement>, link: PdfLinkItem) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return;
-
-    if (link.url) {
-      void invoke("open_path_in_system", {
-        path: link.url,
-        revealInFolder: false,
-      });
-      return;
-    }
-
-    if (link.dest) {
-      try {
-        const resolved =
-          typeof link.dest === "string" ? await pdf.getDestination(link.dest) : link.dest;
-        const ref = Array.isArray(resolved) ? resolved[0] : null;
-        if (ref && typeof ref === "object") {
-          const pageIndex = await pdf.getPageIndex(ref as Parameters<PDFDocumentProxy["getPageIndex"]>[0]);
-          onJump(pageIndex + 1);
-        } else if (typeof ref === "number") {
-          onJump(ref + 1);
-        }
-      } catch (error) {
-        console.warn("无法解析 PDF 内部链接目标", error);
-      }
-    }
-  };
+  }, [pdf, number, onLinksLoaded]);
 
   if (links.length === 0) return null;
   return (
@@ -345,14 +357,18 @@ function LinkLayer({
         <a
           key={link.key}
           href={link.url || "#"}
+          data-hovered={hoveredLinkKey === link.key ? "true" : undefined}
           style={{
             left: link.left,
             top: link.top,
             width: link.width,
             height: link.height,
           }}
-          title={link.url ? `Ctrl + 单击打开：${link.url}` : "Ctrl + 单击跳转至文档内位置"}
-          onClick={(event) => void handleClick(event, link)}
+          onClick={(event) => {
+            // Navigation is handled once in pdf-scroll's Ctrl+mousedown capture handler.
+            event.preventDefault();
+            event.stopPropagation();
+          }}
         />
       ))}
     </div>
@@ -389,22 +405,129 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
   const [outline, setOutline] = useState(true);
   const [outlineWidth, setOutlineWidth] = useState(168);
   const [ctrlHeld, setCtrlHeld] = useState(false);
+  const ctrlHeldRef = useRef(false);
+  ctrlHeldRef.current = ctrlHeld;
 
-  useEffect(() => {
-    const updateModifier = (event: KeyboardEvent) => {
-      setCtrlHeld(event.ctrlKey || event.metaKey);
-    };
-    const clearModifier = () => setCtrlHeld(false);
-    window.addEventListener("keydown", updateModifier);
-    window.addEventListener("keyup", updateModifier);
-    window.addEventListener("blur", clearModifier);
-    return () => {
-      window.removeEventListener("keydown", updateModifier);
-      window.removeEventListener("keyup", updateModifier);
-      window.removeEventListener("blur", clearModifier);
+  const linksByPageRef = useRef<Map<number, PdfLinkItem[]>>(new Map());
+  const hoveredLinkRef = useRef<{ page: number; link: PdfLinkItem; x: number; y: number } | null>(null);
+  const tooltipTimerRef = useRef<number | null>(null);
+  const tooltipElRef = useRef<HTMLDivElement>(null);
+  const [hoveredLink, setHoveredLink] = useState<{ page: number; key: string } | null>(null);
+  const [tooltip, setTooltip] = useState<{
+    visible: boolean;
+    x: number;
+    y: number;
+    title: string;
+    subtitle: string;
+    linkKey: string;
+  } | null>(null);
+
+  const handleLinksLoaded = useCallback((pageNumber: number, items: PdfLinkItem[]) => {
+    if (items.length > 0) {
+      linksByPageRef.current.set(pageNumber, items);
+    } else {
+      linksByPageRef.current.delete(pageNumber);
+    }
+  }, []);
+
+  const hideLinkTooltip = useCallback(() => {
+    if (tooltipTimerRef.current !== null) {
+      window.clearTimeout(tooltipTimerRef.current);
+      tooltipTimerRef.current = null;
+    }
+    hoveredLinkRef.current = null;
+    setHoveredLink((prev) => (prev === null ? prev : null));
+    setTooltip((prev) => (prev && prev.visible ? { ...prev, visible: false } : prev));
+  }, []);
+
+  const buildTooltipContent = useCallback((link: PdfLinkItem) => {
+    if (link.url) {
+      return {
+        title: link.url,
+        subtitle: `${MOD_KEY_LABEL} + 点击打开链接`,
+      };
+    }
+    return {
+      title: link.resolvedPage ? `第 ${link.resolvedPage} 页` : "文档内位置",
+      subtitle: `${MOD_KEY_LABEL} + 点击跳转`,
     };
   }, []);
+
+  const showTooltipForLink = useCallback(
+    (link: PdfLinkItem, clientX: number, clientY: number) => {
+      const { title, subtitle } = buildTooltipContent(link);
+      setTooltip({
+        visible: true,
+        x: clientX,
+        y: clientY,
+        title,
+        subtitle,
+        linkKey: link.key,
+      });
+      if (!link.url && link.dest && link.resolvedPage === undefined) {
+        void resolvePdfDestinationPage(book.pdf, link.dest).then((pageNum) => {
+          link.resolvedPage = pageNum;
+          if (pageNum && hoveredLinkRef.current?.link.key === link.key) {
+            setTooltip((prev) =>
+              prev && prev.linkKey === link.key && prev.visible
+                ? { ...prev, title: `第 ${pageNum} 页` }
+                : prev
+            );
+          }
+        });
+      }
+    },
+    [book.pdf, buildTooltipContent]
+  );
+
   const { scroll, grid, near } = usePageVisibility(visible, book.pdf.numPages);
+
+  useEffect(() => {
+    const win = scroll.current?.ownerDocument.defaultView ?? window;
+    const updateModifier = (event: KeyboardEvent) => {
+      const held = event.ctrlKey || event.metaKey;
+      setCtrlHeld(held);
+      if (held && hoveredLinkRef.current) {
+        if (tooltipTimerRef.current !== null) {
+          window.clearTimeout(tooltipTimerRef.current);
+          tooltipTimerRef.current = null;
+        }
+        const cur = hoveredLinkRef.current;
+        showTooltipForLink(cur.link, cur.x, cur.y);
+      }
+    };
+    const clearModifier = () => {
+      setCtrlHeld(false);
+      hideLinkTooltip();
+    };
+    win.addEventListener("keydown", updateModifier);
+    win.addEventListener("keyup", updateModifier);
+    win.addEventListener("blur", clearModifier);
+    return () => {
+      win.removeEventListener("keydown", updateModifier);
+      win.removeEventListener("keyup", updateModifier);
+      win.removeEventListener("blur", clearModifier);
+    };
+  }, [hideLinkTooltip, scroll, showTooltipForLink]);
+
+  useEffect(() => {
+    if (!visible) hideLinkTooltip();
+    return () => hideLinkTooltip();
+  }, [visible, hideLinkTooltip]);
+
+  useLayoutEffect(() => {
+    const el = tooltipElRef.current;
+    if (!el || !tooltip?.visible) return;
+    const win = el.ownerDocument.defaultView ?? window;
+    const rect = el.getBoundingClientRect();
+    const left = Math.max(8, Math.min(tooltip.x + 12, win.innerWidth - rect.width - 8));
+    const top =
+      tooltip.y < rect.height + 18
+        ? tooltip.y + 18
+        : tooltip.y - rect.height - 10;
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(Math.max(8, top))}px`;
+  }, [tooltip]);
   const position = useRef({ top: 0, left: 0 });
   const jumpTop = useRef<number | null>(null);
   const anchor = useRef<{ index: number; x: number; y: number; left: number; top: number } | null>(null);
@@ -485,16 +608,128 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
     return () => node.removeEventListener("wheel", wheel);
   }, [changeZoom]);
 
-  function jump(n: number) {
+  const jump = useCallback((n: number) => {
     const page = clamp(Math.round(n) || current, 1, count);
     setCurrent(page);
     const target = grid.current!.children[page - 1] as HTMLElement;
     const node = scroll.current!;
     node.scrollTo({ top: target.offsetTop - GAP, left: target.offsetLeft - GAP });
     jumpTop.current = node.scrollTop;
-  }
+  }, [count, current, grid, scroll]);
+
+  const activatePdfLink = useCallback((link: PdfLinkItem) => {
+    hideLinkTooltip();
+    if (link.url) {
+      void invoke("open_path_in_system", {
+        path: link.url,
+        revealInFolder: false,
+      });
+      return;
+    }
+    if (link.dest) {
+      if (link.resolvedPage) {
+        jump(link.resolvedPage);
+        return;
+      }
+      void resolvePdfDestinationPage(book.pdf, link.dest).then((pageNum) => {
+        link.resolvedPage = pageNum;
+        if (pageNum) jump(pageNum);
+      });
+    }
+  }, [book.pdf, hideLinkTooltip, jump]);
+
+  const findLinkAtPointer = useCallback((target: EventTarget | null, clientX: number, clientY: number) => {
+    const el = target instanceof Element ? target : null;
+    const pageEl = el?.closest<HTMLElement>("[data-page]");
+    if (!pageEl) return null;
+    const pageNo = Number(pageEl.dataset.page);
+    const items = linksByPageRef.current.get(pageNo);
+    if (!items || items.length === 0) return null;
+    const rect = pageEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const nx = (clientX - rect.left) / rect.width;
+    const ny = (clientY - rect.top) / rect.height;
+    for (const item of items) {
+      if (nx >= item.x1 && nx <= item.x2 && ny >= item.y1 && ny <= item.y2) {
+        return { page: pageNo, link: item };
+      }
+    }
+    return null;
+  }, []);
+
+  const handleScrollPointerMove = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    const modHeld = event.ctrlKey || event.metaKey;
+    if (modHeld !== ctrlHeldRef.current) setCtrlHeld(modHeld);
+
+    // Do not show link tooltip while dragging to select text.
+    if (event.buttons !== 0) {
+      if (hoveredLinkRef.current) hideLinkTooltip();
+      return;
+    }
+
+    const hit = findLinkAtPointer(event.target, event.clientX, event.clientY);
+    if (!hit) {
+      if (hoveredLinkRef.current) hideLinkTooltip();
+      return;
+    }
+
+    const prevKey = hoveredLinkRef.current?.link.key;
+    hoveredLinkRef.current = { page: hit.page, link: hit.link, x: event.clientX, y: event.clientY };
+    setHoveredLink((prev) =>
+      prev && prev.page === hit.page && prev.key === hit.link.key
+        ? prev
+        : { page: hit.page, key: hit.link.key }
+    );
+
+    if (modHeld) {
+      if (tooltipTimerRef.current !== null) {
+        window.clearTimeout(tooltipTimerRef.current);
+        tooltipTimerRef.current = null;
+      }
+      showTooltipForLink(hit.link, event.clientX, event.clientY);
+      return;
+    }
+
+    if (prevKey === hit.link.key) {
+      setTooltip((prev) =>
+        prev && prev.visible && prev.linkKey === hit.link.key
+          ? { ...prev, x: event.clientX, y: event.clientY }
+          : prev
+      );
+      return;
+    }
+
+    if (tooltipTimerRef.current !== null) {
+      window.clearTimeout(tooltipTimerRef.current);
+      tooltipTimerRef.current = null;
+    }
+    setTooltip((prev) => (prev && prev.visible ? { ...prev, visible: false } : prev));
+    const win = event.currentTarget.ownerDocument.defaultView ?? window;
+    tooltipTimerRef.current = win.setTimeout(() => {
+      tooltipTimerRef.current = null;
+      const cur = hoveredLinkRef.current;
+      if (cur && cur.link.key === hit.link.key) {
+        showTooltipForLink(cur.link, cur.x, cur.y);
+      }
+    }, 180);
+  }, [findLinkAtPointer, hideLinkTooltip, showTooltipForLink]);
+
+  const handleScrollMouseDown = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    if (event.ctrlKey || event.metaKey) {
+      const hit = findLinkAtPointer(event.target, event.clientX, event.clientY);
+      if (hit) {
+        event.preventDefault();
+        event.stopPropagation();
+        activatePdfLink(hit.link);
+        return;
+      }
+    }
+    hideLinkTooltip();
+  }, [activatePdfLink, findLinkAtPointer, hideLinkTooltip]);
 
   function trackPage() {
+    hideLinkTooltip();
     const node = scroll.current!;
     if (!visible || !node.clientWidth) return;
     position.current = { top: node.scrollTop, left: node.scrollLeft };
@@ -539,7 +774,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
         {outline && <ThumbnailPanel key="pdf-outline" book={book} current={current} jump={jump}
           visible={visible} width={outlineWidth} setWidth={setOutlineWidth} />}
       </AnimatePresence>
-      <div ref={scroll} onScroll={trackPage} className="pdf-scroll min-w-0 min-h-0 flex-1 overflow-auto bg-[#e7e7eb] dark:bg-[#151517]"
+      <div ref={scroll} onScroll={trackPage} onMouseMove={handleScrollPointerMove} onMouseLeave={hideLinkTooltip} onMouseDownCapture={handleScrollMouseDown} className="pdf-scroll min-w-0 min-h-0 flex-1 overflow-auto bg-[#e7e7eb] dark:bg-[#151517]"
         onContextMenu={event => {
           const doc = event.currentTarget.ownerDocument;
           const selection = doc.getSelection();
@@ -558,11 +793,27 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
               {visible && available > 0 && near.has(index + 1) && <>
                 <Sheet pdf={book.pdf} number={index + 1} width={width} />
                 <SelectableText pdf={book.pdf} number={index + 1} width={width} />
-                <LinkLayer pdf={book.pdf} number={index + 1} onJump={jump} />
+                <LinkLayer
+                  pdf={book.pdf}
+                  number={index + 1}
+                  hoveredLinkKey={hoveredLink?.page === index + 1 ? hoveredLink.key : null}
+                  onLinksLoaded={handleLinksLoaded}
+                />
               </>}
             </div>)}
         </div>
       </div>
     </div>
+    {tooltip && createPortal(
+      <div
+        ref={tooltipElRef}
+        role="tooltip"
+        className={`cm-ctrl-hover-tooltip pdf-link-tooltip${tooltip.visible ? " is-visible" : ""}`}
+      >
+        <div className="cm-ctrl-hover-tooltip-title">{tooltip.title}</div>
+        <div className="cm-ctrl-hover-tooltip-sub">{tooltip.subtitle}</div>
+      </div>,
+      scroll.current?.ownerDocument.body ?? document.body
+    )}
   </section>;
 }

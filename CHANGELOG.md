@@ -6,7 +6,7 @@ All notable changes to Pagella are documented in this file.
 
 ### 新增
 
-- PDF 阅读器支持按住 `Ctrl`（macOS 为 `Cmd`）+ 鼠标左键点击外部超链接与文档内部跳转链接，默认状态不干扰划词选择。
+- PDF 阅读器支持按住 `Ctrl`（macOS 为 `Cmd`）+ 鼠标左键点击外部超链接与文档内部跳转链接，默认状态不干扰划词选择；鼠标悬停超链接时展示与编辑器一致的浮层 Tooltip（显示目标 URL 或解析后的内部页码及 `Ctrl + 点击跳转` 提示）。
 - 外部插件 API 新增 `api.ui.renderMath`（复用内置 KaTeX 渲染公式）与 `api.ui.openExternalUrl`（打开外部链接）。
 
 ### 界面
