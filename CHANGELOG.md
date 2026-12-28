@@ -1,8 +1,8 @@
-# Changelog
+# 更新日志
 
-All notable changes to Pagella are documented in this file.
+本文件记录 Pagella 的所有重要变更。
 
-## [Unreleased]
+## [未发布]
 
 ### 新增
 

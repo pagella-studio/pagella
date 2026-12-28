@@ -80,10 +80,24 @@ Markdown 源文件是唯一的事实来源。纸张尺寸、中西文字体、�
 
 ## 开发与构建
 
+**前置环境（Windows x64）**：
+
+- **Node.js** 22+ 与 **pnpm** 10+
+- **Rust** 1.77+（`stable-x86_64-pc-windows-msvc`）及 Visual Studio C++ 生成工具
+- **Microsoft Edge WebView2 Runtime**（Windows 11 及更新后的 Windows 10 已内置）
+- **Python** 3.12（用于本机 Word 导出与引擎测试；发行包会内嵌便携版 Python 3.12）
+- **Pandoc** 3.x（已验证版本 3.14；需加入 `PATH` 或位于 Windows 默认安装路径）
+
+安装依赖并启动开发环境：
+
 ```powershell
 pnpm install
+python -m venv .venv
+.\.venv\Scripts\pip install -r engine\requirements.txt
 pnpm dev:app
 ```
+
+修改 `src-tauri/` 下的 Rust 代码时可使用 `pnpm dev:app:watch`。
 
 校验与打包：
 

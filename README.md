@@ -80,10 +80,24 @@ Updates are fetched directly from GitHub Releases. An optional download mirror p
 
 ## Development
 
+**Prerequisites (Windows x64)**:
+
+- **Node.js** 22+ and **pnpm** 10+
+- **Rust** 1.77+ (`stable-x86_64-pc-windows-msvc`) with Visual Studio C++ Build Tools
+- **Microsoft Edge WebView2 Runtime** (preinstalled on Windows 11 and updated Windows 10)
+- **Python** 3.12 (for Word export and engine tests; release builds bundle embeddable Python 3.12)
+- **Pandoc** 3.x (tested with 3.14; available on `PATH` or default Windows install location)
+
+Set up dependencies and launch in development mode:
+
 ```powershell
 pnpm install
+python -m venv .venv
+.\.venv\Scripts\pip install -r engine\requirements.txt
 pnpm dev:app
 ```
+
+Use `pnpm dev:app:watch` when editing Rust sources under `src-tauri/`.
 
 Checks and release build:
 
