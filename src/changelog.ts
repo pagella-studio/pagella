@@ -16,6 +16,20 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.2.0",
+    date: "2026-12-28",
+    summary: "动态分栏与合成层舒展动效、编辑器撤销/重做按钮及跨面板拖拽性能优化",
+    items: [
+      { tag: "feat", text: "Markdown 编辑器顶部工具栏新增撤销（Ctrl+Z）与重做（Ctrl+Y）合并按钮组，实时同步历史可用状态" },
+      { tag: "feat", text: "Word 导出保留 Markdown 行内加粗，资源管理器支持显示工作区中的 PDF 文件" },
+      { tag: "ui", text: "工作区支持在任意栏右侧拖放插入新标签组，分栏吸附预览连续移动并在离开时淡出" },
+      { tag: "ui", text: "分栏关闭与吸附新建时通过纯 GPU 合成层（transform + clip-path）平滑舒展与展开，避免 Mord 等重型面板掉帧" },
+      { tag: "ui", text: "精简中英文设置、插件说明、空状态及操作提示" },
+      { tag: "perf", text: "消除长标签跨面板拖拽停靠时的卡顿" },
+      { tag: "fix", text: "在 Columbia 等输入框中撤销或重做时，避免同时修改 Markdown 文档" },
+    ],
+  },
+  {
     version: "1.1.0",
     date: "2026-12-28",
     summary: "长文编辑与预览性能大幅优化、PDF 超链接交互升级及界面动效打磨",
@@ -42,6 +56,20 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.2.0",
+    date: "2026-12-28",
+    summary: "Dynamic tab groups with GPU-composited split animations, editor undo/redo buttons, and drag performance polish",
+    items: [
+      { tag: "feat", text: "Added Undo (Ctrl+Z) and Redo (Ctrl+Y) toolbar buttons to the Markdown editor with live history state tracking" },
+      { tag: "feat", text: "Preserved inline bold formatting in Word export and listed PDF files in the workspace explorer" },
+      { tag: "ui", text: "Added dynamic tab groups on drag-and-drop with continuous drop previews that fade out when leaving targets" },
+      { tag: "ui", text: "Animated closing and newly docked split groups using GPU-composited transform and clip-path transitions to keep heavy panes like mord smooth" },
+      { tag: "ui", text: "Streamlined localized settings, plugin descriptions, empty states, and tooltips" },
+      { tag: "perf", text: "Eliminated lag when dragging long tabs across panels" },
+      { tag: "fix", text: "Scoped undo and redo to the focused text input so inputs like Columbia no longer modify the Markdown document" },
+    ],
+  },
   {
     version: "1.1.0",
     date: "2026-12-28",
