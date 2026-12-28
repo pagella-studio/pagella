@@ -25,6 +25,8 @@ const imageMimeTypes: Record<string, string> = {
 export interface LoadImageOptions {
   /** Allow a previously missing image to be resolved again (used by live preview polling). */
   retryMissing?: boolean;
+  /** Asset already loaded by this preview, which may have aged out of the shared cache. */
+  previousAsset?: ResolvedImageAsset;
 }
 
 function cacheKey(rawPath: string, docPath: string, workspaceFolders: string[]): string {
@@ -85,24 +87,22 @@ export async function resolveAndLoadImage(
   options: LoadImageOptions = {}
 ): Promise<ResolvedImageAsset | null> {
   const key = cacheKey(rawPath, docPath, workspaceFolders);
-  if (imageCache.has(key)) {
-    const cached = imageCache.get(key) ?? null;
-    if (cached === null) {
-      if (!options.retryMissing) return null;
-      const lastChecked = imageMissingCheckedAt.get(key) ?? 0;
-      if (Date.now() - lastChecked < MISSING_RECHECK_MS) return null;
-    } else {
-      try {
-        const fingerprint = await invoke<string | null>("image_file_fingerprint", {
-          path: cached.resolvedPath,
-        });
-        if (fingerprint && fingerprint === cached.fingerprint) return cached;
-      } catch {
-        // Older host builds do not expose the fingerprint command; keep the cached asset.
-        return cached;
-      }
-      imageCache.delete(key);
+  const cached = options.previousAsset ?? imageCache.get(key);
+  if (cached === null) {
+    if (!options.retryMissing) return null;
+    const lastChecked = imageMissingCheckedAt.get(key) ?? 0;
+    if (Date.now() - lastChecked < MISSING_RECHECK_MS) return null;
+  } else if (cached) {
+    try {
+      const fingerprint = await invoke<string | null>("image_file_fingerprint", {
+        path: cached.resolvedPath,
+      });
+      if (fingerprint && fingerprint === cached.fingerprint) return cached;
+    } catch {
+      // Older host builds do not expose the fingerprint command; keep the cached asset.
+      return cached;
     }
+    imageCache.delete(key);
   }
   try {
     const resolved = await invoke<string | null>("resolve_workspace_image", {

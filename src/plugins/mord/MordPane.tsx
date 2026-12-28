@@ -784,6 +784,8 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
             sourceMarkdown={previewDocument ? previewSourceMarkdown : undefined}
             docPath={previewDocument?.path || ""}
             workspaceFolders={workspaceFolders}
+            visible={showWordPanel}
+            ownerDocument={context.ownerDocument}
             fileName={previewDocument?.stem || t("mord.preview.sampleFileName")}
             referenceProvider={pluginReferenceProvider}
             zoom={zoom}

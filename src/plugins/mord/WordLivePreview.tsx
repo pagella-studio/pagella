@@ -3,7 +3,7 @@ import katex from "katex";
 import type { MdToWordRules, PreviewRenderStats } from "../../types";
 import { t, useI18n } from "../../i18n";
 import { isTransparentColor } from "../../components/RgbColorPicker";
-import { extractImageRefsFromMarkdown, resolveAndLoadImage, standaloneMarkdownImage } from "../../utils/workspaceImages";
+import { extractImageRefsFromMarkdown, resolveAndLoadImage, standaloneMarkdownImage, type ResolvedImageAsset } from "../../utils/workspaceImages";
 import { stripHtmlCommentsPreserveLayout } from "../../utils/markdownComments";
 import { countPreviewBlocks } from "../../utils/previewStats";
 import type { PluginReferenceSyntax, ReferenceProvider } from "../pluginManager";
@@ -13,6 +13,8 @@ interface WordLivePreviewProps {
   sourceMarkdown?: string;
   docPath?: string;
   workspaceFolders?: string[];
+  visible?: boolean;
+  ownerDocument?: Document;
   fileName?: string;
   referenceProvider?: ReferenceProvider | null;
   zoom?: number;
@@ -24,6 +26,7 @@ interface WordLivePreviewProps {
 }
 
 const HIGHLIGHT_GUTTER_X = 10;
+const IMAGE_REFRESH_MS = 2000;
 
 type PreviewImage = { kind: "image"; rawPath: string; alt: string; mdWidthSpec?: string; caption?: string; lineStart: number; lineEnd: number };
 
@@ -1684,6 +1687,8 @@ const PaginatedWordSheets = React.memo<{
   sourceMarkdown?: string;
   docPath?: string;
   workspaceFolders?: string[];
+  visible: boolean;
+  ownerDocument: Document;
   fileName: string;
   referenceProvider?: ReferenceProvider | null;
   paperTheme: "light" | "dark";
@@ -1692,7 +1697,7 @@ const PaginatedWordSheets = React.memo<{
   zoom: number;
   activeSourceLine: number | null;
   onStatsChange?: (stats: PreviewRenderStats) => void;
-}>(({ rules, sourceMarkdown, docPath = "", workspaceFolders = [], fileName, referenceProvider, paperTheme, paperBgColor, viewportWidth, zoom, activeSourceLine, onStatsChange }) => {
+}>(({ rules, sourceMarkdown, docPath = "", workspaceFolders = [], visible, ownerDocument, fileName, referenceProvider, paperTheme, paperBgColor, viewportWidth, zoom, activeSourceLine, onStatsChange }) => {
   const { t: tr, locale } = useI18n();
   const hasCustomPaperBg = Boolean(paperBgColor && paperBgColor.trim() && !isTransparentColor(paperBgColor));
   const darkPaper = hasCustomPaperBg ? isDarkHexColor(paperBgColor) : paperTheme === "dark";
@@ -1739,17 +1744,36 @@ const PaginatedWordSheets = React.memo<{
   const previewImageUrls = useRef(new Map<Blob, string>());
   const [imgLoadTick, setImgLoadTick] = useState(0);
   const imgRefsKey = useMemo(() => extractImageRefsFromMarkdown(effectiveMd).join("\n"), [effectiveMd]);
-  const wsFoldersKey = useMemo(() => workspaceFolders.join("\n"), [workspaceFolders]);
 
   useEffect(() => {
+    if (!visible) return;
     const refs = imgRefsKey ? imgRefsKey.split("\n") : [];
+    if (refs.length === 0) {
+      setResolvedImageBlobs((previous) => Object.keys(previous).length ? {} : previous);
+      return;
+    }
+
+    const loadedAssets = new Map<string, ResolvedImageAsset>();
     let cancelled = false;
-    (async () => {
+    let checking = false;
+    let timer: number | undefined;
+    const refresh = async () => {
+      window.clearTimeout(timer);
+      if (checking || ownerDocument.hidden) return;
+      checking = true;
       const loaded: Record<string, Blob> = {};
       for (const raw of refs) {
-        const asset = await resolveAndLoadImage(raw, docPath, workspaceFolders);
+        const asset = await resolveAndLoadImage(raw, docPath, workspaceFolders, {
+          retryMissing: true,
+          previousAsset: loadedAssets.get(raw),
+        });
         if (cancelled) return;
-        if (asset) loaded[raw] = asset.blob;
+        if (asset) {
+          loadedAssets.set(raw, asset);
+          loaded[raw] = asset.blob;
+        } else {
+          loadedAssets.delete(raw);
+        }
       }
       setResolvedImageBlobs((previous) => {
         const keys = Object.keys(loaded);
@@ -1757,11 +1781,18 @@ const PaginatedWordSheets = React.memo<{
           ? previous
           : loaded;
       });
-    })();
+      checking = false;
+      if (!ownerDocument.hidden) timer = window.setTimeout(refresh, IMAGE_REFRESH_MS);
+    };
+    const onVisibilityChange = () => { void refresh(); };
+    ownerDocument.addEventListener("visibilitychange", onVisibilityChange);
+    void refresh();
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
+      ownerDocument.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [imgRefsKey, docPath, wsFoldersKey, workspaceFolders]);
+  }, [imgRefsKey, docPath, workspaceFolders, visible, ownerDocument]);
 
   useLayoutEffect(() => {
     const urls = previewImageUrls.current;
@@ -2505,6 +2536,8 @@ export const WordLivePreview: React.FC<WordLivePreviewProps> = React.memo(
     sourceMarkdown,
     docPath = "",
     workspaceFolders = [],
+    visible = true,
+    ownerDocument = document,
     fileName,
     referenceProvider = null,
     zoom = 1,
@@ -2523,6 +2556,8 @@ export const WordLivePreview: React.FC<WordLivePreviewProps> = React.memo(
           sourceMarkdown={sourceMarkdown}
           docPath={docPath}
           workspaceFolders={workspaceFolders}
+          visible={visible}
+          ownerDocument={ownerDocument}
           fileName={resolvedFileName}
           referenceProvider={referenceProvider}
           paperTheme={paperTheme}
