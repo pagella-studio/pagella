@@ -430,9 +430,7 @@ function buildFontTheme(fontSize: number, bgColor?: string): Extension {
     },
     ".cm-activeLine": {
       backgroundColor: "var(--cm-active-line-bg)",
-      outline: "1px solid var(--cm-active-line-border)",
-      outlineOffset: "2px",
-      borderRadius: "3px",
+      borderRadius: "6px",
     },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
       backgroundColor: "var(--cm-selection-bg) !important",

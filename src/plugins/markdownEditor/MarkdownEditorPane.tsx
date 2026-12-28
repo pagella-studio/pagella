@@ -152,7 +152,7 @@ export function MarkdownEditorPane({ context, views }: {
 
   return (
     <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden" onPointerDownCapture={activate} onFocusCapture={activate}>
-      <div className="shrink-0 h-9 px-3 border-b border-zinc-200/70 dark:border-[#2c2c2e] bg-[#fafafa] dark:bg-[#18181a] flex items-center justify-between gap-2">
+      <div className="pagella-editor-toolbar shrink-0 h-9 px-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {panelContext && panels.map((panel) => (
             <Fragment key={panel.id}>{panel.renderToggle(panelContext)}</Fragment>
@@ -198,7 +198,7 @@ export function MarkdownEditorPane({ context, views }: {
         {activeDoc && surface && focused && (
           <div className="flex items-center gap-1.5 shrink-0">
             <div
-              className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 text-[11px]"
+              className="pagella-tool-group inline-flex items-center p-0.5 text-[11px]"
             >
               <button
                 type="button"
@@ -223,7 +223,7 @@ export function MarkdownEditorPane({ context, views }: {
             </div>
 
             <div
-              className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 text-[11px]"
+              className="pagella-tool-group inline-flex items-center p-0.5 text-[11px]"
             >
               <button
                 type="button"

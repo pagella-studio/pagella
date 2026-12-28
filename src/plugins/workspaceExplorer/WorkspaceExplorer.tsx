@@ -376,7 +376,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
         title={node.path}
         className={`group flex items-center justify-between gap-1.5 pr-1.5 py-1 rounded-md cursor-pointer transition-colors ${
           isActiveFile
-            ? "bg-white dark:bg-[#2d2d2e] text-zinc-900 dark:text-[#f9fafb] shadow-2xs"
+            ? "pagella-tree-active"
             : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-[#262628] hover:text-zinc-900 dark:hover:text-[#f9fafb]"
         }`}
       >
@@ -440,7 +440,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                 }
                 setSwitcherOpen((open) => !drawerOpen || !open);
               }}
-              className="h-8 w-full min-w-0 rounded-md flex items-center gap-1.5 px-2 border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-200/40 dark:bg-white/[0.04] text-zinc-800 dark:text-zinc-100 hover:bg-zinc-200/75 dark:hover:bg-white/[0.08] cursor-pointer transition-colors overflow-hidden"
+              className="pagella-workspace-switcher h-8 w-full min-w-0 flex items-center gap-1.5 px-2 cursor-pointer transition-colors overflow-hidden"
             >
               <FolderOpen className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
               {drawerOpen && (
@@ -523,7 +523,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
       {/* Middle Expandable Multi-Root Workspace Explorer */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {drawerOpen && (
-          <div className="flex-1 min-h-0 flex flex-col border-t border-zinc-200/70 dark:border-[#2c2c2e] pt-2">
+          <div className="flex-1 min-h-0 flex flex-col pt-2">
             <div className="px-3 pb-1.5 flex items-center justify-between gap-1 shrink-0">
               <span className="text-[11px] font-medium text-zinc-500/85 dark:text-zinc-400/85 truncate">
                 {t("explorer.workspace")}

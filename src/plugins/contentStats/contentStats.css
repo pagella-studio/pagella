@@ -91,3 +91,22 @@
     display: inline;
   }
 }
+
+.pagella-preview-footer .mdx-content-stats {
+  background: transparent;
+  border: 0;
+  color: var(--text-secondary);
+  --mdx-text: var(--text-secondary);
+  --mdx-strong: var(--text-primary);
+  --mdx-divider: var(--border-subtle);
+  padding-inline: 0;
+}
+.pagella-preview-footer .mdx-stat {
+  padding-inline: 5px;
+}
+.pagella-preview-footer .mdx-label-full {
+  display: none;
+}
+.pagella-preview-footer .mdx-label-short {
+  display: inline;
+}

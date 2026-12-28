@@ -6,27 +6,27 @@
 @layer base {
   :root {
     color-scheme: light;
-    --surface-0: #ffffff;
-    --surface-1: #fafafa;
-    --surface-2: #f4f4f5;
-    --border-subtle: #e4e4e7;
+    --surface-0: #fffefa;
+    --surface-1: #f2f2ee;
+    --surface-2: #eae9e4;
+    --border-subtle: #deded7;
     --drag-highlight: #71717a;
     --drag-highlight-fill: rgb(113 113 122 / 10%);
-    --text-primary: #18181b;
-    --text-secondary: #52525b;
-    --text-muted: #a1a1aa;
+    --text-primary: #292d2a;
+    --text-secondary: #626a63;
+    --text-muted: #818981;
     /* CodeMirror 6 Light Syntax Tokens (foreground-only) */
-    --cm-bg: #ffffff;
-    --cm-fg: #1f2328;
-    --cm-caret: #0969da;
-    --cm-gutter-bg: #ffffff;
-    --cm-gutter-fg: #8c959f;
-    --cm-gutter-border: #eaeef2;
+    --cm-bg: #fffefa;
+    --cm-fg: #292d2a;
+    --cm-caret: #536e61;
+    --cm-gutter-bg: #fffefa;
+    --cm-gutter-fg: #899189;
+    --cm-gutter-border: transparent;
     --cm-active-gutter-fg: #1f2328;
-    --cm-active-line-bg: rgba(24, 24, 27, 0.045);
-    --cm-active-line-border: rgba(24, 24, 27, 0.24);
-    --cm-selection-bg: rgba(9, 105, 218, 0.16);
-    --cm-heading: #0550ae;
+    --cm-active-line-bg: #edf1eb;
+    --cm-active-line-border: transparent;
+    --cm-selection-bg: rgba(83, 110, 97, 0.18);
+    --cm-heading: #486657;
     --cm-strong: #cf222e;
     --cm-emphasis: #8250df;
     --cm-muted: #6e7781;
@@ -38,49 +38,49 @@
     --cm-meta: #6e7781;
     --cm-list: #0969da;
     --cm-math-delim: #6e7781;
-    --cm-math-cmd: #0e7490;
+    --cm-math-cmd: #536e61;
     --cm-math-sym: #cf222e;
     --cm-math-arg: #9a6700;
     --cm-math-brace: #57606a;
     --cm-math-num: #c2410c;
-    --cm-math-op: #6e7781;
+    --cm-math-op: #626a63;
     --cm-math-var: #24292f;
     --cm-search-match: rgba(59, 130, 246, 0.15);
     --cm-search-match-ring: rgba(59, 130, 246, 0.24);
     --cm-search-match-active: rgba(59, 130, 246, 0.38);
     --cm-search-match-active-ring: rgba(37, 99, 235, 0.55);
-    --cm-table-header-bg: #f4f4f5;
-    --cm-table-border: #e4e4e7;
+    --cm-table-header-bg: #f2f2ee;
+    --cm-table-border: #deded7;
     --cm-table-border-hover: #a1a1aa;
-    --cm-table-border-active: #2563eb;
-    --cm-table-accent: #2563eb;
-    --cm-table-selection: rgba(37, 99, 235, 0.16);
+    --cm-table-border-active: #536e61;
+    --cm-table-accent: #536e61;
+    --cm-table-selection: rgba(83, 110, 97, 0.16);
     --cm-table-selection-blur: rgba(113, 113, 122, 0.1);
   }
 
   .dark {
     color-scheme: dark;
-    --surface-0: #151517;
-    --surface-1: #1b1b1c;
-    --surface-2: #2c2c2e;
-    --border-subtle: #2c2c2e;
+    --surface-0: #202320;
+    --surface-1: #191d1a;
+    --surface-2: #2b302d;
+    --border-subtle: #353b36;
     --drag-highlight: #a1a1aa;
     --drag-highlight-fill: rgb(161 161 170 / 12%);
-    --text-primary: #f9fafb;
-    --text-secondary: #a1a1aa;
-    --text-muted: #71717a;
+    --text-primary: #e6e9e4;
+    --text-secondary: #aab4ab;
+    --text-muted: #879388;
     /* CodeMirror 6 Dark Syntax Tokens (foreground-only) */
-    --cm-bg: #151517;
-    --cm-fg: #d8d8d8;
-    --cm-caret: #e8c870;
-    --cm-gutter-bg: #151517;
-    --cm-gutter-fg: #5c6370;
-    --cm-gutter-border: #222224;
+    --cm-bg: #202320;
+    --cm-fg: #dce1dc;
+    --cm-caret: #a9c6ae;
+    --cm-gutter-bg: #202320;
+    --cm-gutter-fg: #829083;
+    --cm-gutter-border: transparent;
     --cm-active-gutter-fg: #cccccc;
-    --cm-active-line-bg: rgba(255, 255, 255, 0.06);
-    --cm-active-line-border: rgba(255, 255, 255, 0.3);
+    --cm-active-line-bg: #29352e;
+    --cm-active-line-border: transparent;
     --cm-selection-bg: rgba(38, 79, 120, 0.68);
-    --cm-heading: #e8c870;
+    --cm-heading: #b1cbb3;
     --cm-strong: #f46084;
     --cm-emphasis: #c586c0;
     --cm-muted: #7f848e;
@@ -92,7 +92,7 @@
     --cm-meta: #7f848e;
     --cm-list: #e8c870;
     --cm-math-delim: #6e7681;
-    --cm-math-cmd: #56b6c2;
+    --cm-math-cmd: #a9c6ae;
     --cm-math-sym: #e06c75;
     --cm-math-arg: #e5c07b;
     --cm-math-brace: #abb2bf;
@@ -103,12 +103,12 @@
     --cm-search-match-ring: rgba(232, 200, 112, 0.24);
     --cm-search-match-active: rgba(96, 165, 250, 0.36);
     --cm-search-match-active-ring: rgba(147, 197, 253, 0.7);
-    --cm-table-header-bg: #232325;
-    --cm-table-border: #343438;
+    --cm-table-header-bg: #191d1a;
+    --cm-table-border: #353b36;
     --cm-table-border-hover: #71717a;
-    --cm-table-border-active: #e8c870;
-    --cm-table-accent: #e8c870;
-    --cm-table-selection: rgba(232, 200, 112, 0.16);
+    --cm-table-border-active: #a9c6ae;
+    --cm-table-accent: #a9c6ae;
+    --cm-table-selection: rgba(169, 198, 174, 0.16);
     --cm-table-selection-blur: rgba(255, 255, 255, 0.06);
   }
 
@@ -137,14 +137,12 @@
   }
 }
 
-/* Draw the separator behind the tabs so the active tab can cover it cleanly. */
+/* Tabs sit inside the rounded workspace rather than merging into a hard divider. */
 .workspace-tab-strip {
-  background-image: linear-gradient(
-    to top,
-    var(--border-subtle) 0,
-    var(--border-subtle) 1px,
-    transparent 1px
-  );
+  background: var(--surface-0);
+}
+.workspace-tab-strip [role="tablist"] {
+  align-items: center;
 }
 
 .workspace-drop-preview {
@@ -180,46 +178,16 @@
    merges into the pane, with small outward fillets at both bottom corners. */
 .workspace-tab {
   line-height: 18px;
+  border-radius: var(--pagella-radius-sm);
+  height: 30px;
 }
 
 .workspace-tab-active {
   position: relative;
   z-index: 1;
-  border: 1px solid var(--border-subtle);
-  border-bottom-color: transparent;
-  border-radius: 10px 10px 0 0;
-  background-color: var(--surface-0);
-}
-
-.workspace-tab-active::before,
-.workspace-tab-active::after {
-  content: "";
-  position: absolute;
-  bottom: -1px;
-  width: 10px;
-  height: 10px;
-  background-repeat: no-repeat;
-  pointer-events: none;
-}
-
-.workspace-tab-active::before {
-  left: -9px;
-  background-image: radial-gradient(
-    circle at 0 0,
-    transparent 0 8px,
-    var(--border-subtle) 8px 9px,
-    var(--surface-0) 9px
-  );
-}
-
-.workspace-tab-active::after {
-  right: -9px;
-  background-image: radial-gradient(
-    circle at 100% 0,
-    transparent 0 8px,
-    var(--border-subtle) 8px 9px,
-    var(--surface-0) 9px
-  );
+  border-color: transparent;
+  background: var(--surface-1);
+  color: var(--text-primary);
 }
 
 /* Keep inactive workspace tab hosts connected with cached layout state so
@@ -1235,3 +1203,163 @@ html[data-motion="off"] *::after {
 .dark .columbia-diff-del { color: #fca5a5; background: rgba(248, 113, 113, 0.17); }
 .dark .columbia-diff-ins { color: #86efac; background: rgba(74, 222, 128, 0.18); }
 .dark .columbia-diff-badge.plain { color: var(--col-muted); background: var(--col-panel); }
+
+/* Pagella workspace chrome: restrained sage accent, three consistent radii,
+   and distinct editor/canvas surfaces. Paper dimensions and preset styles
+   remain owned by mord; this layer only controls the app chrome. */
+:root {
+  --pagella-radius-sm: 7px;
+  --pagella-radius-md: 10px;
+  --pagella-radius-lg: 15px;
+  --pagella-accent: #536e61;
+  --pagella-accent-fill: #e4ebe4;
+  --pagella-canvas: #e7e8e2;
+  --pagella-primary: #263d32;
+  --pagella-on-primary: #fff;
+}
+.dark {
+  --pagella-accent: #a9c6ae;
+  --pagella-accent-fill: #34453b;
+  --pagella-canvas: #141815;
+  --pagella-primary: #d8e7d7;
+  --pagella-on-primary: #26382b;
+}
+.pagella-shell,
+.pagella-titlebar,
+.pagella-activity-rail,
+.pagella-sidebar {
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+.pagella-titlebar {
+  height: 48px;
+}
+.pagella-quick-open {
+  width: clamp(128px, 28vw, 300px);
+  height: 30px;
+  flex: 1 1 300px;
+  max-width: 300px;
+  background: var(--surface-2);
+  border-radius: var(--pagella-radius-md);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.pagella-quick-open:hover {
+  color: var(--text-primary);
+}
+.pagella-quick-open:focus-visible,
+.pagella-primary:focus-visible,
+.pagella-panel-divider:focus-visible {
+  outline: 2px solid var(--pagella-accent);
+  outline-offset: -2px;
+}
+.pagella-primary {
+  border-radius: var(--pagella-radius-md);
+  background: var(--pagella-primary);
+  color: var(--pagella-on-primary);
+  transition: opacity 140ms ease;
+}
+.pagella-primary:hover:not(:disabled) {
+  opacity: .88;
+}
+.pagella-rail-button {
+  isolation: isolate;
+  height: 42px;
+  color: var(--text-secondary);
+  background: transparent;
+}
+.pagella-rail-button:hover,
+.pagella-rail-active {
+  color: var(--pagella-accent);
+  background: transparent;
+}
+.pagella-rail-indicator {
+  background: var(--pagella-accent-fill);
+}
+.pagella-tree-active {
+  border-radius: var(--pagella-radius-sm);
+  background: var(--pagella-accent-fill);
+  color: var(--pagella-accent);
+  font-weight: 600;
+}
+.pagella-tree-active svg {
+  color: var(--pagella-accent);
+}
+.pagella-workspace-switcher {
+  border-radius: var(--pagella-radius-md);
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+.pagella-workspace-switcher:hover {
+  background: var(--pagella-accent-fill);
+}
+.pagella-workspace-panels {
+  padding: 0 8px 6px 0;
+}
+.pagella-workspace-panel {
+  border-radius: var(--pagella-radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-0);
+}
+.pagella-workspace-panel:has(.pagella-preview) {
+  background: var(--pagella-canvas);
+  border-color: transparent;
+}
+.pagella-workspace-panel:has(.pagella-preview) .workspace-tab-strip {
+  background: var(--pagella-canvas);
+}
+.pagella-panel-divider {
+  width: 8px;
+  border-radius: 4px;
+  background: transparent;
+}
+.pagella-panel-divider:hover,
+.pagella-panel-divider:focus-visible {
+  background: var(--pagella-accent-fill);
+}
+.pagella-editor-toolbar {
+  background: var(--surface-0);
+  margin-inline: 10px;
+  padding-inline: 3px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.pagella-editor-toolbar button,
+.pagella-preview-toolbar button,
+.pagella-zoom-control button {
+  border-radius: var(--pagella-radius-sm);
+  border-color: transparent;
+  background: transparent;
+}
+.pagella-editor-toolbar button:hover:not(:disabled),
+.pagella-preview-toolbar button:hover:not(:disabled),
+.pagella-zoom-control button:hover:not(:disabled),
+.pagella-editor-toolbar button[aria-pressed="true"],
+.pagella-preview-toolbar button[aria-pressed="true"],
+.pagella-preview-toolbar button[aria-expanded="true"],
+.pagella-zoom-control button[aria-pressed="true"] {
+  background: var(--pagella-accent-fill);
+  color: var(--pagella-accent);
+}
+.pagella-preview-toolbar button.pagella-primary {
+  background: var(--pagella-primary);
+  color: var(--pagella-on-primary);
+}
+.pagella-tool-group {
+  border: 0;
+  border-inline-end: 1px solid var(--border-subtle);
+  padding-inline-end: 6px;
+}
+.pagella-preview,
+.pagella-preview-toolbar,
+.pagella-preview-footer {
+  background: var(--pagella-canvas);
+}
+.pagella-zoom-control {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--pagella-radius-md);
+  background: var(--surface-0);
+}
+.pagella-statusbar {
+  color: var(--text-secondary);
+  background: var(--surface-1);
+}
