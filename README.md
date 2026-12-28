@@ -58,7 +58,7 @@ Core capabilities ship built-in. Optional extensions are maintained in separate 
 
 | Extension | Description | Repository | License |
 | --- | --- | --- | --- |
-| **Columbia** | Workspace writing assistant via local ACP backends. | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
+| **Columbia** | Workspace writing assistant via local ACP backends, with support for quoting mord preview selections. | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
 | **PDFdown** | Offline text-layer PDF to structured Markdown conversion. | [`pagella-studio/pdfdown`](https://github.com/pagella-studio/pdfdown) | AGPL-3.0 |
 | **Canvas** | Pan-and-zoom board for images and text fragments. | [`pagella-studio/canvas`](https://github.com/pagella-studio/canvas) | GPL-3.0 |
 

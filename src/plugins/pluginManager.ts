@@ -23,6 +23,7 @@ import type {
   PluginAssetState,
   PluginContextMenuItem,
   PluginEditorCommand,
+  PluginEditorSnapshot,
   PluginExporter,
   PluginFileViewerToolbarContext,
   PluginFileViewerToolbarItem,
@@ -114,16 +115,7 @@ export interface PluginProcessSpawnOptions {
   onEvent?: (event: PluginProcessEvent) => void;
 }
 
-export interface PluginEditorSnapshot {
-  docId: string;
-  path: string;
-  name: string;
-  markdown: string;
-  selection: { from: number; to: number; text: string };
-  cursorLine: number;
-  dirty: boolean;
-  isVirtual: boolean;
-}
+export type { PluginEditorSnapshot } from "../types";
 
 export interface PluginRangeEditRequest {
   docId?: string;
@@ -330,6 +322,7 @@ export interface PluginApi {
     category?: string;
     shortcut?: string;
     showInEditorMenu?: boolean;
+    runOnPreviewSelection?: PluginEditorCommand["runOnPreviewSelection"];
     run: (view?: EditorView) => void;
   }) => void;
   registerEditorCommand: (cmd: {
@@ -338,6 +331,7 @@ export interface PluginApi {
     category?: string;
     shortcut?: string;
     showInEditorMenu?: boolean;
+    runOnPreviewSelection?: PluginEditorCommand["runOnPreviewSelection"];
     run: () => void;
   }) => void;
   registerRibbonButton: (btn: {
@@ -661,6 +655,13 @@ const createPluginApi = (
           else cmd.run();
         }),
       };
+      const runOnPreviewSelection = cmd.runOnPreviewSelection;
+      if (typeof runOnPreviewSelection === "function") {
+        entry.runOnPreviewSelection = (snapshot) => safeRun(
+          t("pluginMgr.cmdLabel", { label: entry.label || cmd.id }),
+          () => runOnPreviewSelection(snapshot)
+        );
+      }
       copyLocalizedField(cmd, entry, "label", cmd.id);
       copyLocalizedField(cmd, entry, "category", manifest.name);
       editorCommands.push(entry);

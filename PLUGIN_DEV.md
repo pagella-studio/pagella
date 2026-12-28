@@ -83,6 +83,7 @@ plugins/
 | `api.registerSidebarTab({ id, label, icon?, render(container), placement? })` | 在最左侧活动栏注册一个图标；点击后向右展开对应侧栏面板，再次点击同一图标收起。`placement` 为兼容旧插件保留，当前均按侧栏面板呈现。`render` 接收容器 DOM 节点并可返回卸载清理函数 |
 | `api.registerPreviewToolbarItem({ id, order, render(container) })` | 在 mord 工具栏中部（预览/排版控制与导出操作之间）挂载一个组件，`render` 接收容器 DOM 节点并可返回卸载清理函数 |
 | `api.registerEditorCommand({ id, label, shortcut, run })` | 注册 CodeMirror 6 快捷键命令（如 `Ctrl-Alt-k`） |
+| `api.registerEditorCommand({ …, runOnPreviewSelection(snapshot) })` | 可选回调。选中 mord 预览文字时，同一命令可通过预览右键菜单和单段快捷键调用。`snapshot.selection.text` 是渲染后的选中文字，`from` / `to` 指向对应的 Markdown 源码范围。 |
 | `api.registerPreviewHook({ transformMarkdown(md) })` | 在 mord 预览前对文本做非破坏性变换 |
 | `api.getMarkdown()` / `api.setMarkdown(next)` | 读取或修改当前编辑器的 Markdown 全文 |
 | `api.getSelection()` / `api.replaceSelection(text)` | 读取当前编辑器选中文本或替换选区 |

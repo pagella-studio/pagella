@@ -370,6 +370,17 @@ export interface PluginSidebarTab {
   render: (container: HTMLElement) => void | (() => void);
 }
 
+export interface PluginEditorSnapshot {
+  docId: string;
+  path: string;
+  name: string;
+  markdown: string;
+  selection: { from: number; to: number; text: string };
+  cursorLine: number;
+  dirty: boolean;
+  isVirtual: boolean;
+}
+
 export interface PluginEditorCommand {
   pluginId: string;
   id: string;
@@ -379,6 +390,7 @@ export interface PluginEditorCommand {
   shortcut?: string;
   shortcutAliases?: string[];
   showInEditorMenu?: boolean;
+  runOnPreviewSelection?: (snapshot: PluginEditorSnapshot) => void;
   run: (view?: EditorView) => void;
 }
 

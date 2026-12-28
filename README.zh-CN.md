@@ -58,7 +58,7 @@ Markdown 源文件是唯一的事实来源。纸张尺寸、中西文字体、�
 
 | 扩展 | 说明 | 仓库 | 协议 |
 | --- | --- | --- | --- |
-| **Columbia** | 基于本机 ACP 后端的工作区写作助手。 | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
+| **Columbia** | 基于本机 ACP 后端的工作区写作助手，支持引用 mord 预览选区。 | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
 | **PDFdown** | 将文字型 PDF 离线转换为结构化 Markdown。 | [`pagella-studio/pdfdown`](https://github.com/pagella-studio/pdfdown) | AGPL-3.0 |
 | **Canvas** | 可平移缩放的自由画布，摆放图片与文本片段。 | [`pagella-studio/canvas`](https://github.com/pagella-studio/canvas) | GPL-3.0 |
 

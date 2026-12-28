@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { startTransition, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   AlertCircle,
@@ -17,15 +17,17 @@ import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { PluginDomHost } from "../../components/PluginDomHost";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import { useI18n } from "../../i18n";
-import type { PreviewRenderStats } from "../../types";
+import type { PluginEditorSnapshot, PreviewRenderStats } from "../../types";
 import { publishPreviewStats } from "../../utils/previewStats";
 import { PaperThemeSwitch, usePaperTheme } from "../../components/PaperThemeSwitch";
 import { usePreviewServices } from "../previewContext";
+import { findSingleShortcutCommand } from "../shortcuts";
 import type { WorkspaceTabContext, WorkspaceTabViews } from "../workspaceTabs";
 import { MordFormatBar } from "./MordFormatBar";
 import { capturePreviewZoomAnchor, restorePreviewZoomAnchor, type PreviewZoomAnchor } from "./previewZoomAnchor";
 import { useWordPreviewSync } from "./useWordPreviewSync";
 import { WordLivePreview } from "./WordLivePreview";
+import { mapWordPreviewSelection } from "./wordPreviewSelection";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.0;
@@ -373,6 +375,41 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
     };
   }, [autoFitZoom, clearLiveZoomTransform, computeFitZoom, context.ownerDocument, rightScrollRef, showWordPanel, zoomBy]);
 
+  function getPreviewSelection(root: HTMLElement, selection: Selection | null): PluginEditorSnapshot | null {
+    if (!showWordPanel || !previewDocument || previewDocument.id !== activeDoc?.id) return null;
+    if (!selection?.rangeCount || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    if (!root.contains(range.commonAncestorContainer)) return null;
+    const text = selection.toString();
+    if (!text.trim()) return null;
+    const markdown = previewDocument.content.replace(/\r\n?/g, "\n");
+    if (!markdown.trim()) return null;
+    const mapped = mapWordPreviewSelection(root, range, markdown);
+    if (!mapped) return null;
+    return {
+      docId: previewDocument.id,
+      path: previewDocument.path,
+      name: previewDocument.name,
+      markdown,
+      selection: { ...mapped, text },
+      cursorLine: markdown.slice(0, mapped.from).split("\n").length,
+      dirty: Boolean(previewDocument.dirty),
+      isVirtual: Boolean(previewDocument.isVirtual),
+    };
+  }
+
+  function onPreviewKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    const command = findSingleShortcutCommand(views.editor.commands, event.nativeEvent);
+    if (!command?.runOnPreviewSelection) return;
+    const root = event.currentTarget;
+    const snapshot = getPreviewSelection(root, root.ownerDocument.getSelection());
+    if (!snapshot) return;
+    event.preventDefault();
+    event.stopPropagation();
+    command.runOnPreviewSelection(snapshot);
+  }
+
   function onContextMenu(event: MouseEvent<HTMLDivElement>) {
     const focus = { x: event.clientX, y: event.clientY };
     const block = (event.target as Element).closest<HTMLElement>("[data-line], [data-line-start]");
@@ -380,6 +417,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
     const ownerDocument = event.currentTarget.ownerDocument;
     const selection = ownerDocument.getSelection();
     const text = selection && event.currentTarget.contains(selection.anchorNode) ? selection.toString() : "";
+    const snapshot = getPreviewSelection(event.currentTarget, selection);
     openContextMenu(event, [
       {
         id: "copy",
@@ -388,6 +426,9 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
         disabled: !text,
         onClick: () => ownerDocument.defaultView?.navigator.clipboard.writeText(text),
       },
+      ...(snapshot ? views.editor.commands.flatMap(({ id, label, shortcut, runOnPreviewSelection }) =>
+        runOnPreviewSelection ? [{ id, label, shortcut, onClick: () => runOnPreviewSelection(snapshot) }] : []
+      ) : []),
       {
         id: "source",
         label: t("mord.ctx.goToSource"),
@@ -770,6 +811,8 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
 
       <div
         ref={rightScrollRef}
+        tabIndex={0}
+        onKeyDown={onPreviewKeyDown}
         onContextMenu={onContextMenu}
         onScroll={handleRightPaneScroll}
         onMouseUp={(e) => {
@@ -780,6 +823,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
       >
         <ErrorBoundary fallbackTitle={t("mord.preview.errorBoundary")}>
           <WordLivePreview
+            key={previewDocument?.id}
             rules={previewRules}
             sourceMarkdown={previewDocument ? previewSourceMarkdown : undefined}
             docPath={previewDocument?.path || ""}
