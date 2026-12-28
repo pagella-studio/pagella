@@ -231,16 +231,23 @@ export interface AppInstallerSpec {
   url: string;
   sha256: string;
   size: number;
+  signature?: string;
+}
+
+export interface AppPatchSpec extends AppInstallerSpec {
+  minRuntimeVersion: string;
 }
 
 export interface AppUpdateManifest {
   schemaVersion: number;
   generatedAt?: string;
   version: string;
+  runtimeVersion?: string;
   date?: string;
   summary?: string;
   releaseUrl?: string;
   installer: AppInstallerSpec;
+  appPatch?: AppPatchSpec;
   changelog?: import("./changelog").ReleaseNoteEntry[];
 }
 

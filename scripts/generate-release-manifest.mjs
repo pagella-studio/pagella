@@ -13,14 +13,44 @@ const tag = `v${version}`;
 const releaseDir = path.join(projectRoot, "release");
 const installerName = `Pagella_${version}_x64-setup.exe`;
 const installerPath = path.join(releaseDir, installerName);
+const appPatchName = `Pagella_${version}_win64-app.zip`;
+const appPatchPath = path.join(releaseDir, appPatchName);
+const runtimeVersionPath = path.join(
+  projectRoot,
+  "src-tauri",
+  "resources",
+  "runtime",
+  ".runtime-version"
+);
+const runtimeVersion = fs.existsSync(runtimeVersionPath)
+  ? fs.readFileSync(runtimeVersionPath, "utf8").trim() || "1"
+  : "1";
 
-if (!fs.existsSync(installerPath)) {
-  console.error(`[release] Installer not found: ${installerPath}`);
+const hasInstaller = fs.existsSync(installerPath);
+const hasAppPatch = fs.existsSync(appPatchPath);
+if (!hasInstaller && !hasAppPatch) {
+  console.error(`[release] Neither installer (${installerName}) nor appPatch (${appPatchName}) found in ${releaseDir}`);
   process.exit(1);
 }
 
-const bytes = fs.readFileSync(installerPath);
-const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+function fileAssetMeta(filePath, fileName) {
+  const bytes = fs.readFileSync(filePath);
+  const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+  return {
+    name: fileName,
+    url: `https://github.com/${REPO}/releases/download/${tag}/${fileName}`,
+    sha256,
+    size: bytes.length,
+  };
+}
+
+const installer = hasInstaller ? fileAssetMeta(installerPath, installerName) : undefined;
+const appPatch = hasAppPatch
+  ? {
+      ...fileAssetMeta(appPatchPath, appPatchName),
+      minRuntimeVersion: runtimeVersion,
+    }
+  : undefined;
 
 // Extract structured changelog entries from src/changelog.ts if available.
 function parseLatestChangelog() {
@@ -40,21 +70,22 @@ const changelog = parseLatestChangelog();
 const latestEntry = changelog.find((e) => e.version === version) || changelog[0] || null;
 
 const manifest = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: new Date().toISOString(),
   version,
+  runtimeVersion,
   date: latestEntry?.date || new Date().toISOString().slice(0, 10),
   summary: latestEntry?.summary || "",
   releaseUrl: `https://github.com/${REPO}/releases/tag/${tag}`,
-  installer: {
-    name: installerName,
-    url: `https://github.com/${REPO}/releases/download/${tag}/${installerName}`,
-    sha256,
-    size: bytes.length,
-  },
+  ...(installer ? { installer } : {}),
+  ...(appPatch ? { appPatch } : {}),
   changelog,
 };
 
 const outPath = path.join(releaseDir, "update.json");
 fs.writeFileSync(outPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
-console.log(`[release] Generated ${outPath} (v${version}, sha256=${sha256})`);
+const summary = [
+  installer ? `installer=${installer.sha256.slice(0, 12)}` : null,
+  appPatch ? `appPatch=${appPatch.sha256.slice(0, 12)}` : null,
+].filter(Boolean).join(", ");
+console.log(`[release] Generated ${outPath} (v${version}, runtime=${runtimeVersion}, ${summary})`);

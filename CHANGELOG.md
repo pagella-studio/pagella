@@ -4,6 +4,11 @@
 
 ## [未发布]
 
+### 新增
+
+- 支持 App 与 Runtime 分层增量更新：日常更新仅下载约 3 MB 的 `win64-app.zip`（仅含 `pagella.exe`），校验后原地静默替换并自动重启，失败自动回滚 `.bak`；当 `minRuntimeVersion` 变更或缺失补丁包时自动回退静默 NSIS 全量安装（`/S`）。
+- `build.ps1` 支持 `-PatchOnly` 快速构建增量补丁包，并输出 `schemaVersion: 2` 的 `update.json`（保留 `installer` 字段兼容旧版）。
+
 ### 界面
 
 - 移除设置中的「通用」页面。

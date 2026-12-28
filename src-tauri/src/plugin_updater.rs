@@ -14,6 +14,8 @@ const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 const MAX_PLUGIN_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_INSTALLER_BYTES: u64 = 512 * 1024 * 1024;
 const MIN_INSTALLER_BYTES: u64 = 512 * 1024;
+const MAX_APP_PATCH_BYTES: u64 = 128 * 1024 * 1024;
+const MIN_APP_PATCH_BYTES: u64 = 100 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -565,76 +567,301 @@ async fn fetch_content_length(url: &str) -> u64 {
     latest
 }
 
-fn validate_downloaded_installer(path: &Path, expected_sha256: Option<&str>) -> Result<u64, String> {
-    let meta = fs::metadata(path).map_err(|e| format!("无法读取安装包文件：{e}"))?;
+fn parse_runtime_version(raw: &str) -> Vec<u64> {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    if trimmed.is_empty() {
+        return vec![1];
+    }
+    let parts: Vec<u64> = trimmed
+        .split('.')
+        .map(|s| s.trim().parse::<u64>().unwrap_or(0))
+        .collect();
+    if parts.is_empty() {
+        vec![1]
+    } else {
+        parts
+    }
+}
+
+pub(crate) fn compare_runtime_versions(local: &str, required: &str) -> std::cmp::Ordering {
+    let a = parse_runtime_version(local);
+    let b = parse_runtime_version(required);
+    let len = a.len().max(b.len());
+    for i in 0..len {
+        let av = *a.get(i).unwrap_or(&0);
+        let bv = *b.get(i).unwrap_or(&0);
+        match av.cmp(&bv) {
+            std::cmp::Ordering::Equal => continue,
+            other => return other,
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+pub(crate) fn read_local_runtime_version() -> String {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for rel in ["resources/runtime/.runtime-version", "runtime/.runtime-version"] {
+                let marker = dir.join(rel);
+                if let Ok(text) = fs::read_to_string(&marker) {
+                    let v = text.trim();
+                    if !v.is_empty() {
+                        return v.to_string();
+                    }
+                }
+            }
+        }
+    }
+    "1".to_string()
+}
+
+#[tauri::command]
+pub(crate) fn get_local_runtime_version() -> String {
+    read_local_runtime_version()
+}
+
+pub(crate) fn cleanup_update_leftovers() {
+    if let Ok(exe) = std::env::current_exe() {
+        let bak = exe.with_extension("exe.bak");
+        if bak.exists() {
+            let _ = fs::remove_file(&bak);
+        }
+    }
+    let update_dir = std::env::temp_dir().join("Pagella-updates");
+    if let Ok(entries) = fs::read_dir(&update_dir) {
+        let now = std::time::SystemTime::now();
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !name.starts_with("update_") || !name.ends_with(".ps1") {
+                continue;
+            }
+            let stale = fs::metadata(&p)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| now.duration_since(t).ok())
+                .map(|d| d.as_secs() > 3600)
+                .unwrap_or(false);
+            if stale {
+                let _ = fs::remove_file(&p);
+            }
+        }
+    }
+}
+
+fn verify_sha256_file(path: &Path, expected_sha256: Option<&str>, label: &str) -> Result<(), String> {
+    let Some(expected) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+    let expected_lower = expected.to_ascii_lowercase();
+    if expected_lower.len() != 64 || !expected_lower.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("{label} SHA256 校验值格式无效"));
+    }
+    let bytes = fs::read(path).map_err(|e| format!("读取{label}以校验完整性失败：{e}"))?;
+    let actual = sha256_hex(&bytes);
+    if actual != expected_lower {
+        return Err(format!("{label}完整性校验失败（SHA256 不匹配）"));
+    }
+    Ok(())
+}
+
+fn validate_pe_binary(path: &Path, label: &str) -> Result<u64, String> {
+    let meta = fs::metadata(path).map_err(|e| format!("无法读取{label}文件：{e}"))?;
     let size = meta.len();
     if size < MIN_INSTALLER_BYTES {
-        return Err("下载的安装包不完整或无效".to_string());
+        return Err(format!("下载的{label}不完整或无效"));
     }
     if size > MAX_INSTALLER_BYTES {
-        return Err("下载的安装包超过大小限制".to_string());
+        return Err(format!("下载的{label}超过大小限制"));
     }
     let mut head = [0u8; 2];
     use std::io::Read;
-    let mut file = fs::File::open(path).map_err(|e| format!("无法校验安装包：{e}"))?;
+    let mut file = fs::File::open(path).map_err(|e| format!("无法校验{label}：{e}"))?;
     file.read_exact(&mut head)
-        .map_err(|e| format!("无法读取安装包文件头：{e}"))?;
+        .map_err(|e| format!("无法读取{label}文件头：{e}"))?;
     if head != *b"MZ" {
-        return Err("下载的内容不是有效的 Windows 安装程序（MZ 头不匹配）".to_string());
-    }
-    if let Some(expected) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) {
-        let expected_lower = expected.to_ascii_lowercase();
-        if expected_lower.len() != 64 || !expected_lower.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("安装包 SHA256 校验值格式无效".to_string());
-        }
-        let bytes = fs::read(path).map_err(|e| format!("读取安装包以校验完整性失败：{e}"))?;
-        let actual = sha256_hex(&bytes);
-        if actual != expected_lower {
-            return Err("安装包完整性校验失败（SHA256 不匹配）".to_string());
-        }
+        return Err(format!("下载的内容不是有效的 Windows 可执行文件（MZ 头不匹配）"));
     }
     Ok(size)
 }
 
-#[tauri::command]
-pub(crate) async fn download_and_install_app_update(
-    app: AppHandle,
-    version: String,
-    download_url: String,
-    expected_sha256: Option<String>,
-    mirror_prefix: Option<String>,
-    on_progress: Channel<AppUpdateProgress>,
-) -> Result<(), String> {
-    let safe_ver = version.trim().trim_start_matches('v').to_string();
-    if safe_ver.is_empty()
-        || safe_ver.len() > 48
-        || !safe_ver
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_')
-    {
-        return Err(format!("无效的版本号：{version}"));
+fn validate_downloaded_installer(path: &Path, expected_sha256: Option<&str>) -> Result<u64, String> {
+    let size = validate_pe_binary(path, "安装包")?;
+    verify_sha256_file(path, expected_sha256, "安装包")?;
+    Ok(size)
+}
+
+fn validate_downloaded_app_patch(path: &Path, expected_sha256: Option<&str>) -> Result<u64, String> {
+    let meta = fs::metadata(path).map_err(|e| format!("无法读取更新包文件：{e}"))?;
+    let size = meta.len();
+    if size < MIN_APP_PATCH_BYTES {
+        return Err("下载的更新包不完整或无效".to_string());
     }
+    if size > MAX_APP_PATCH_BYTES {
+        return Err("下载的更新包超过大小限制".to_string());
+    }
+    let mut head = [0u8; 4];
+    use std::io::Read;
+    let mut file = fs::File::open(path).map_err(|e| format!("无法校验更新包：{e}"))?;
+    file.read_exact(&mut head)
+        .map_err(|e| format!("无法读取更新包文件头：{e}"))?;
+    if head != [b'P', b'K', 0x03, 0x04] {
+        return Err("下载的内容不是有效的 zip 更新包".to_string());
+    }
+    verify_sha256_file(path, expected_sha256, "更新包")?;
+    Ok(size)
+}
 
-    let effective_url = apply_download_mirror(&download_url, mirror_prefix.as_deref())?;
-    let _ = on_progress.send(AppUpdateProgress {
-        stage: "resolving",
-        message: format!("正在获取 v{safe_ver} 安装包信息…"),
-        downloaded_bytes: 0,
-        total_bytes: 0,
-        percent: None,
-    });
+#[cfg(target_os = "windows")]
+fn ps_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
 
-    let final_name = format!("Pagella_{safe_ver}_x64-setup.exe");
-    let update_dir = std::env::temp_dir().join("Pagella-updates");
-    fs::create_dir_all(&update_dir).map_err(|e| format!("创建临时更新目录失败：{e}"))?;
-    let target_path = update_dir.join(&final_name);
-    let partial_path = update_dir.join(format!("{final_name}.part"));
-    let _ = fs::remove_file(&partial_path);
+#[cfg(target_os = "windows")]
+fn check_dir_writable(dir: &Path) -> bool {
+    let probe = dir.join(format!(
+        ".pagella_write_probe_{}_{}",
+        std::process::id(),
+        NEXT_PLUGIN_PROCESS_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    match fs::write(&probe, b"ok") {
+        Ok(()) => {
+            let _ = fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
 
-    let total_bytes = fetch_content_length(&effective_url).await;
+#[cfg(target_os = "windows")]
+fn build_replace_exe_script(old_pid: u32, new_exe: &Path, target_exe: &Path, stage_dir: &Path) -> String {
+    let new_q = ps_single_quote(&new_exe.to_string_lossy());
+    let target_q = ps_single_quote(&target_exe.to_string_lossy());
+    let bak_q = ps_single_quote(&target_exe.with_extension("exe.bak").to_string_lossy());
+    let stage_q = ps_single_quote(&stage_dir.to_string_lossy());
+    format!(
+        concat!(
+            "$ErrorActionPreference = 'Stop'\r\n",
+            "$oldPid = {old_pid}\r\n",
+            "$newExe = {new_q}\r\n",
+            "$targetExe = {target_q}\r\n",
+            "$bakExe = {bak_q}\r\n",
+            "$stageDir = {stage_q}\r\n",
+            "for ($i = 0; $i -lt 120; $i++) {{\r\n",
+            "  if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) {{ break }}\r\n",
+            "  Start-Sleep -Milliseconds 250\r\n",
+            "}}\r\n",
+            "if (Test-Path -LiteralPath $bakExe) {{ Remove-Item -Force -LiteralPath $bakExe -ErrorAction SilentlyContinue }}\r\n",
+            "$moved = $false\r\n",
+            "for ($i = 0; $i -lt 20; $i++) {{\r\n",
+            "  try {{\r\n",
+            "    Move-Item -Force -LiteralPath $targetExe -Destination $bakExe\r\n",
+            "    $moved = $true\r\n",
+            "    break\r\n",
+            "  }} catch {{\r\n",
+            "    Start-Sleep -Milliseconds 250\r\n",
+            "  }}\r\n",
+            "}}\r\n",
+            "if (-not $moved) {{ throw 'Unable to replace running Pagella executable.' }}\r\n",
+            "try {{\r\n",
+            "  Copy-Item -Force -LiteralPath $newExe -Destination $targetExe\r\n",
+            "}} catch {{\r\n",
+            "  Move-Item -Force -LiteralPath $bakExe -Destination $targetExe -ErrorAction SilentlyContinue\r\n",
+            "  throw\r\n",
+            "}}\r\n",
+            "Start-Process -FilePath $targetExe\r\n",
+            "Remove-Item -Recurse -Force -LiteralPath $stageDir -ErrorAction SilentlyContinue\r\n",
+            "Remove-Item -Force -LiteralPath $PSCommandPath -ErrorAction SilentlyContinue\r\n"
+        ),
+        old_pid = old_pid,
+        new_q = new_q,
+        target_q = target_q,
+        bak_q = bak_q,
+        stage_q = stage_q,
+    )
+}
+
+#[cfg(target_os = "windows")]
+fn build_silent_nsis_script(old_pid: u32, setup_exe: &Path, target_exe: &Path) -> String {
+    let setup_q = ps_single_quote(&setup_exe.to_string_lossy());
+    let target_q = ps_single_quote(&target_exe.to_string_lossy());
+    format!(
+        concat!(
+            "$ErrorActionPreference = 'Stop'\r\n",
+            "$oldPid = {old_pid}\r\n",
+            "$setupExe = {setup_q}\r\n",
+            "$targetExe = {target_q}\r\n",
+            "for ($i = 0; $i -lt 120; $i++) {{\r\n",
+            "  if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) {{ break }}\r\n",
+            "  Start-Sleep -Milliseconds 250\r\n",
+            "}}\r\n",
+            "$proc = Start-Process -FilePath $setupExe -ArgumentList '/S' -Wait -PassThru\r\n",
+            "if ($proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $targetExe)) {{\r\n",
+            "  Start-Process -FilePath $targetExe\r\n",
+            "}}\r\n",
+            "Remove-Item -Force -LiteralPath $PSCommandPath -ErrorAction SilentlyContinue\r\n"
+        ),
+        old_pid = old_pid,
+        setup_q = setup_q,
+        target_q = target_q,
+    )
+}
+
+#[cfg(target_os = "windows")]
+fn launch_updater_script(script_path: &Path, needs_elevation: bool) -> Result<(), String> {
+    if needs_elevation {
+        let arg = format!(
+            "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File {}",
+            ps_single_quote(&script_path.to_string_lossy())
+        );
+        let cmd_str = format!(
+            "Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList {}",
+            ps_single_quote(&arg)
+        );
+        let mut launcher = std::process::Command::new("powershell.exe");
+        apply_no_window_std(&mut launcher);
+        launcher.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &cmd_str]);
+        let status = launcher
+            .status()
+            .map_err(|e| format!("请求管理员权限更新失败：{e}"))?;
+        if !status.success() {
+            return Err("已取消管理员授权，未执行更新".to_string());
+        }
+        return Ok(());
+    }
+    let mut launcher = std::process::Command::new("powershell.exe");
+    apply_no_window_std(&mut launcher);
+    launcher.args([
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Hidden",
+        "-File",
+        &script_path.to_string_lossy(),
+    ]);
+    launcher
+        .spawn()
+        .map_err(|e| format!("启动更新辅助进程失败：{e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn apply_no_window_std(cmd: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(super::CREATE_NO_WINDOW);
+}
+
+async fn download_file_with_progress(
+    effective_url: &str,
+    partial_path: &Path,
+    label: &str,
+    on_progress: &Channel<AppUpdateProgress>,
+) -> Result<u64, String> {
+    let total_bytes = fetch_content_length(effective_url).await;
     let _ = on_progress.send(AppUpdateProgress {
         stage: "downloading",
-        message: "正在下载安装包…".to_string(),
+        message: format!("正在下载{label}…"),
         downloaded_bytes: 0,
         total_bytes,
         percent: if total_bytes > 0 { Some(0) } else { None },
@@ -660,7 +887,7 @@ pub(crate) async fn download_and_install_app_update(
         "-o",
         &partial_path.to_string_lossy(),
         "--",
-        &effective_url,
+        effective_url,
     ]);
 
     let mut child = cmd
@@ -673,7 +900,7 @@ pub(crate) async fn download_and_install_app_update(
         match child.try_wait() {
             Ok(Some(st)) => break st,
             Ok(None) => {
-                let downloaded = fs::metadata(&partial_path).map(|m| m.len()).unwrap_or(0);
+                let downloaded = fs::metadata(partial_path).map(|m| m.len()).unwrap_or(0);
                 let percent = if total_bytes > 0 {
                     Some(((downloaded.saturating_mul(100)) / total_bytes).min(99) as u8)
                 } else {
@@ -681,7 +908,7 @@ pub(crate) async fn download_and_install_app_update(
                 };
                 let _ = on_progress.send(AppUpdateProgress {
                     stage: "downloading",
-                    message: "正在下载安装包…".to_string(),
+                    message: format!("正在下载{label}…"),
                     downloaded_bytes: downloaded,
                     total_bytes,
                     percent,
@@ -689,7 +916,7 @@ pub(crate) async fn download_and_install_app_update(
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             }
             Err(e) => {
-                let _ = fs::remove_file(&partial_path);
+                let _ = fs::remove_file(partial_path);
                 return Err(format!("下载过程异常：{e}"));
             }
         }
@@ -701,63 +928,191 @@ pub(crate) async fn download_and_install_app_update(
             use tokio::io::AsyncReadExt;
             let _ = stderr.read_to_end(&mut stderr_buf).await;
         }
-        let _ = fs::remove_file(&partial_path);
+        let _ = fs::remove_file(partial_path);
         let err = String::from_utf8_lossy(&stderr_buf).trim().to_string();
         return Err(if err.is_empty() {
-            format!("安装包下载失败（状态码 {:?}）", status.code())
+            format!("{label}下载失败（状态码 {:?}）", status.code())
         } else {
-            format!("安装包下载失败：{err}")
+            format!("{label}下载失败：{err}")
         });
     }
+    Ok(total_bytes)
+}
 
-    let _ = on_progress.send(AppUpdateProgress {
-        stage: "verifying",
-        message: "正在校验安装包完整性…".to_string(),
-        downloaded_bytes: total_bytes,
-        total_bytes,
-        percent: Some(99),
-    });
+#[tauri::command]
+pub(crate) async fn download_and_install_app_update(
+    app: AppHandle,
+    version: String,
+    download_url: String,
+    expected_sha256: Option<String>,
+    mirror_prefix: Option<String>,
+    app_patch_url: Option<String>,
+    app_patch_sha256: Option<String>,
+    min_runtime_version: Option<String>,
+    on_progress: Channel<AppUpdateProgress>,
+) -> Result<(), String> {
+    let safe_ver = version.trim().trim_start_matches('v').to_string();
+    if safe_ver.is_empty()
+        || safe_ver.len() > 48
+        || !safe_ver
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_')
+    {
+        return Err(format!("无效的版本号：{version}"));
+    }
 
-    let partial_clone = partial_path.clone();
-    let expected_clone = expected_sha256.clone();
-    let final_size = tokio::task::spawn_blocking(move || {
-        validate_downloaded_installer(&partial_clone, expected_clone.as_deref())
-    })
-    .await
-    .map_err(|e| format!("校验任务异常：{e}"))??;
+    let local_rt = read_local_runtime_version();
+    let patch_url_opt = app_patch_url.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let use_app_patch = patch_url_opt.is_some()
+        && compare_runtime_versions(&local_rt, min_runtime_version.as_deref().unwrap_or("1"))
+            != std::cmp::Ordering::Less;
 
-    let _ = fs::remove_file(&target_path);
-    fs::rename(&partial_path, &target_path).map_err(|e| format!("保存安装包失败：{e}"))?;
-
-    let _ = on_progress.send(AppUpdateProgress {
-        stage: "launching",
-        message: "下载完成，正在启动安装程序…".to_string(),
-        downloaded_bytes: final_size,
-        total_bytes: final_size,
-        percent: Some(100),
-    });
+    let update_dir = std::env::temp_dir().join("Pagella-updates");
+    fs::create_dir_all(&update_dir).map_err(|e| format!("创建临时更新目录失败：{e}"))?;
 
     #[cfg(target_os = "windows")]
     {
-        let mut launcher = std::process::Command::new("explorer.exe");
-        launcher.arg(&target_path);
-        launcher
-            .spawn()
-            .map_err(|e| format!("启动安装程序失败：{e}"))?;
+        let current_exe =
+            std::env::current_exe().map_err(|e| format!("无法定位当前程序路径：{e}"))?;
+        let exe_dir = current_exe
+            .parent()
+            .ok_or_else(|| "无法定位当前程序目录".to_string())?;
+        let needs_elevation = !check_dir_writable(exe_dir);
+
+        if use_app_patch {
+            let effective_url = apply_download_mirror(patch_url_opt.unwrap(), mirror_prefix.as_deref())?;
+            let _ = on_progress.send(AppUpdateProgress {
+                stage: "resolving",
+                message: format!("正在获取 v{safe_ver} 增量更新包…"),
+                downloaded_bytes: 0,
+                total_bytes: 0,
+                percent: None,
+            });
+            let zip_name = format!("Pagella_{safe_ver}_win64-app.zip");
+            let zip_path = update_dir.join(&zip_name);
+            let partial_path = update_dir.join(format!("{zip_name}.part"));
+            let _ = fs::remove_file(&partial_path);
+
+            let total_bytes =
+                download_file_with_progress(&effective_url, &partial_path, "增量更新包", &on_progress)
+                    .await?;
+
+            let _ = on_progress.send(AppUpdateProgress {
+                stage: "verifying",
+                message: "正在校验并解压更新包…".to_string(),
+                downloaded_bytes: total_bytes,
+                total_bytes,
+                percent: Some(99),
+            });
+
+            let partial_clone = partial_path.clone();
+            let expected_clone = app_patch_sha256.clone();
+            let final_size = tokio::task::spawn_blocking(move || {
+                validate_downloaded_app_patch(&partial_clone, expected_clone.as_deref())
+            })
+            .await
+            .map_err(|e| format!("校验任务异常：{e}"))??;
+
+            let _ = fs::remove_file(&zip_path);
+            fs::rename(&partial_path, &zip_path).map_err(|e| format!("保存更新包失败：{e}"))?;
+
+            let stage_dir = update_dir.join(format!("stage_{safe_ver}"));
+            let _ = fs::remove_dir_all(&stage_dir);
+            fs::create_dir_all(&stage_dir).map_err(|e| format!("创建解压目录失败：{e}"))?;
+            extract_plugin_zip_safe(&zip_path, &stage_dir).await?;
+            let _ = fs::remove_file(&zip_path);
+
+            let staged_exe = stage_dir.join("pagella.exe");
+            let staged_clone = staged_exe.clone();
+            tokio::task::spawn_blocking(move || validate_pe_binary(&staged_clone, "主程序"))
+                .await
+                .map_err(|e| format!("校验主程序异常：{e}"))??;
+
+            let script_path = update_dir.join(format!("update_apply_{safe_ver}.ps1"));
+            let script =
+                build_replace_exe_script(std::process::id(), &staged_exe, &current_exe, &stage_dir);
+            fs::write(&script_path, script.as_bytes())
+                .map_err(|e| format!("写入更新脚本失败：{e}"))?;
+
+            let _ = on_progress.send(AppUpdateProgress {
+                stage: "launching",
+                message: if needs_elevation {
+                    "正在请求授权并重启完成更新…".to_string()
+                } else {
+                    "下载完成，正在重启完成更新…".to_string()
+                },
+                downloaded_bytes: final_size,
+                total_bytes: final_size,
+                percent: Some(100),
+            });
+
+            launch_updater_script(&script_path, needs_elevation)?;
+        } else {
+            let effective_url = apply_download_mirror(&download_url, mirror_prefix.as_deref())?;
+            let _ = on_progress.send(AppUpdateProgress {
+                stage: "resolving",
+                message: format!("正在获取 v{safe_ver} 安装包信息…"),
+                downloaded_bytes: 0,
+                total_bytes: 0,
+                percent: None,
+            });
+            let final_name = format!("Pagella_{safe_ver}_x64-setup.exe");
+            let target_path = update_dir.join(&final_name);
+            let partial_path = update_dir.join(format!("{final_name}.part"));
+            let _ = fs::remove_file(&partial_path);
+
+            let total_bytes =
+                download_file_with_progress(&effective_url, &partial_path, "安装包", &on_progress)
+                    .await?;
+
+            let _ = on_progress.send(AppUpdateProgress {
+                stage: "verifying",
+                message: "正在校验安装包完整性…".to_string(),
+                downloaded_bytes: total_bytes,
+                total_bytes,
+                percent: Some(99),
+            });
+
+            let partial_clone = partial_path.clone();
+            let expected_clone = expected_sha256.clone();
+            let final_size = tokio::task::spawn_blocking(move || {
+                validate_downloaded_installer(&partial_clone, expected_clone.as_deref())
+            })
+            .await
+            .map_err(|e| format!("校验任务异常：{e}"))??;
+
+            let _ = fs::remove_file(&target_path);
+            fs::rename(&partial_path, &target_path).map_err(|e| format!("保存安装包失败：{e}"))?;
+
+            let script_path = update_dir.join(format!("update_nsis_{safe_ver}.ps1"));
+            let script = build_silent_nsis_script(std::process::id(), &target_path, &current_exe);
+            fs::write(&script_path, script.as_bytes())
+                .map_err(|e| format!("写入更新脚本失败：{e}"))?;
+
+            let _ = on_progress.send(AppUpdateProgress {
+                stage: "launching",
+                message: "下载完成，正在静默更新并重启…".to_string(),
+                downloaded_bytes: final_size,
+                total_bytes: final_size,
+                percent: Some(100),
+            });
+
+            launch_updater_script(&script_path, needs_elevation)?;
+        }
+
+        let app_handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+            app_handle.exit(0);
+        });
+        return Ok(());
     }
+
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = &target_path;
-        return Err("当前平台暂不支持自动启动安装包".to_string());
+        let _ = (app, download_url, expected_sha256, mirror_prefix, on_progress, use_app_patch, update_dir);
+        Err("当前平台暂不支持自动更新".to_string())
     }
-
-    let app_handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(450)).await;
-        app_handle.exit(0);
-    });
-
-    Ok(())
 }
 
 #[cfg(test)]
@@ -809,5 +1164,58 @@ mod tests {
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn compares_runtime_versions() {
+        use std::cmp::Ordering;
+        assert_eq!(compare_runtime_versions("1", "1"), Ordering::Equal);
+        assert_eq!(compare_runtime_versions("2", "1"), Ordering::Greater);
+        assert_eq!(compare_runtime_versions("1", "2"), Ordering::Less);
+        assert_eq!(compare_runtime_versions("1.2", "1.10"), Ordering::Less);
+        assert_eq!(compare_runtime_versions("1.0", "1"), Ordering::Equal);
+        assert_eq!(compare_runtime_versions("", "1"), Ordering::Equal);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn builds_safe_replace_script_with_rollback() {
+        let script = build_replace_exe_script(
+            1234,
+            Path::new("C:\\Temp\\it's\\pagella.exe"),
+            Path::new("C:\\Program Files\\Pagella\\pagella.exe"),
+            Path::new("C:\\Temp\\stage"),
+        );
+        assert!(script.contains("$oldPid = 1234"));
+        assert!(script.contains("'C:\\Temp\\it''s\\pagella.exe'"));
+        assert!(script.contains("exe.bak"));
+        assert!(script.contains("catch {"));
+        assert!(script.contains("Start-Process -FilePath $targetExe"));
+    }
+
+    #[test]
+    fn builds_valid_pe_and_zip_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("bad.bin");
+        fs::write(&bad, vec![0u8; MIN_INSTALLER_BYTES as usize]).unwrap();
+        assert!(validate_pe_binary(&bad, "测试").is_err());
+
+        let mut pe = vec![0u8; MIN_INSTALLER_BYTES as usize];
+        pe[0] = b'M';
+        pe[1] = b'Z';
+        let good = dir.path().join("good.exe");
+        fs::write(&good, &pe).unwrap();
+        assert_eq!(validate_pe_binary(&good, "测试").unwrap(), pe.len() as u64);
+
+        let mut zip = vec![0u8; MIN_APP_PATCH_BYTES as usize];
+        zip[..4].copy_from_slice(&[b'P', b'K', 0x03, 0x04]);
+        let good_zip = dir.path().join("patch.zip");
+        fs::write(&good_zip, &zip).unwrap();
+        let hash = sha256_hex(&zip);
+        assert_eq!(
+            validate_downloaded_app_patch(&good_zip, Some(&hash)).unwrap(),
+            zip.len() as u64
+        );
+        assert!(validate_downloaded_app_patch(&good_zip, Some(&"0".repeat(64))).is_err());
     }
 }

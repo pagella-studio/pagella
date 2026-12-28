@@ -2177,6 +2177,7 @@ fn start_workspace_popup_drag(window: tauri::WebviewWindow, label: String) -> Re
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    plugin_updater::cleanup_update_leftovers();
     let builder = tauri::Builder::default().manage(PluginProcessState::default());
     #[cfg(target_os = "windows")]
     let builder = builder.manage(WorkspacePopupDrags::default());
@@ -2243,6 +2244,7 @@ pub fn run() {
             plugin_assets::plugin_install_asset_bundles,
             plugin_assets::plugin_remove_asset_bundles,
             plugin_updater::fetch_app_update_manifest,
+            plugin_updater::get_local_runtime_version,
             plugin_updater::fetch_plugin_release_manifest,
             plugin_updater::install_remote_plugin,
             plugin_updater::uninstall_external_plugin,

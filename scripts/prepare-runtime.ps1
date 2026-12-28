@@ -140,6 +140,11 @@ try {
     $env:PAGELLA_BUNDLED_PANDOC = $prevPandocEnv
 }
 
+# 4b. Write runtime schema version marker so incremental app patches know if runtime is compatible.
+$runtimeVersion = if ($env:PAGELLA_RUNTIME_VERSION) { $env:PAGELLA_RUNTIME_VERSION.Trim() } else { "1" }
+Set-Content -Path (Join-Path $runtimeDir ".runtime-version") -Value $runtimeVersion -Encoding Ascii -NoNewline
+Write-Host "[runtime] Runtime version marker: $runtimeVersion" -ForegroundColor DarkGray
+
 # 5. Seed Tauri NSIS 3.13 & nsis_tauri_utils plugin cache if absent
 $nsis313 = Join-Path $env:LOCALAPPDATA "tauri\NSIS-3.13"
 if (-not (Test-Path (Join-Path $nsis313 "makensis.exe"))) {

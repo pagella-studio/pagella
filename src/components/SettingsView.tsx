@@ -298,6 +298,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [customRepoDraft, setCustomRepoDraft] = useState("");
   const [installingCustomRepo, setInstallingCustomRepo] = useState(false);
   const [installingAppUpdate, setInstallingAppUpdate] = useState(false);
+  const [localRuntimeVersion, setLocalRuntimeVersion] = useState("1");
+  useEffect(() => {
+    let active = true;
+    void invoke<string>("get_local_runtime_version")
+      .then((ver) => { if (active && ver) setLocalRuntimeVersion(ver.trim()); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [appUpdateProgress, setAppUpdateProgress] = useState<{
     stage: string;
     message: string;
@@ -522,7 +530,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleInstallAppUpdate = async () => {
     const remoteApp = updateState.app;
-    if (!remoteApp?.version || !remoteApp.installer?.url || installingAppUpdate) return;
+    if (!remoteApp?.version || (!remoteApp.installer?.url && !remoteApp.appPatch?.url) || installingAppUpdate) return;
+    const patchCompatible = Boolean(
+      remoteApp.appPatch?.url &&
+      compareSemver(localRuntimeVersion, remoteApp.appPatch.minRuntimeVersion || "1") >= 0
+    );
+    const activeAssetSize = patchCompatible
+      ? (remoteApp.appPatch?.size || 0)
+      : (remoteApp.installer?.size || 0);
     setInstallingAppUpdate(true);
     setLocalUpdateError(null);
     onClearUpdateError();
@@ -531,7 +546,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       stage: "resolving",
       message: t("settings.about.resolvingUpdate", { version: remoteApp.version }),
       downloadedBytes: 0,
-      totalBytes: remoteApp.installer.size || 0,
+      totalBytes: activeAssetSize,
       percent: null,
     });
     try {
@@ -550,9 +565,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       };
       await invoke("download_and_install_app_update", {
         version: remoteApp.version,
-        downloadUrl: remoteApp.installer.url,
-        expectedSha256: remoteApp.installer.sha256 || null,
+        downloadUrl: remoteApp.installer?.url || "",
+        expectedSha256: remoteApp.installer?.sha256 || null,
         mirrorPrefix: activeMirrorPrefix(),
+        appPatchUrl: patchCompatible ? (remoteApp.appPatch?.url || null) : null,
+        appPatchSha256: patchCompatible ? (remoteApp.appPatch?.sha256 || null) : null,
+        minRuntimeVersion: patchCompatible ? (remoteApp.appPatch?.minRuntimeVersion || "1") : null,
         onProgress: channel,
       });
     } catch (err) {
@@ -2489,7 +2507,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <span>{updateStatusNotice}</span>
                   </div>
                 )}
-                {hasAppUpdate && updateState.app?.version && (
+                {hasAppUpdate && updateState.app?.version && (() => {
+                  const patchCompatible = Boolean(
+                    updateState.app.appPatch?.url &&
+                    compareSemver(localRuntimeVersion, updateState.app.appPatch.minRuntimeVersion || "1") >= 0
+                  );
+                  const expectedBytes = patchCompatible
+                    ? (updateState.app.appPatch?.size || 0)
+                    : (updateState.app.installer?.size || 0);
+                  const sizeLabel = expectedBytes > 0 ? `${(expectedBytes / 1048576).toFixed(1)} MB` : "";
+                  return (
                   <div className="px-3.5 py-2.5 rounded-lg border border-zinc-200 dark:border-[#2e2e32] bg-zinc-50 dark:bg-[#1b1b1e] space-y-2">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-[12px] text-zinc-700 dark:text-zinc-200">
@@ -2498,6 +2525,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           : (
                             <>
                               {t("settings.about.newVersionFound")} <span className="font-mono">v{updateState.app.version}</span>
+                              {sizeLabel && (
+                                <span className="ml-2 font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
+                                  ({sizeLabel})
+                                </span>
+                              )}
                             </>
                           )}
                       </span>
@@ -2558,7 +2590,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                     )}
                   </div>
-                )}
+                  );
+                })()}
               </div>
             )}
 
