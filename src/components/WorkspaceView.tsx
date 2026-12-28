@@ -39,6 +39,7 @@ import type {
   WorkspacePaneCount,
 } from "../types";
 import { commandShortcuts, findSingleShortcutCommand, isBrowserReloadShortcut } from "../plugins/shortcuts";
+import { isTextInputHistoryShortcut } from "../utils/textInputShortcuts";
 import { createShortcutSequenceHandler } from "../plugins/shortcutSequences";
 import { smoothScrollEditorToLine } from "../utils/editorScroll";
 import { folderKey } from "../utils/workspaceSelection";
@@ -1432,6 +1433,10 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       const sequences = createShortcutSequenceHandler(() => pluginEditorCommands, (command) => command.run());
       function onKeyDown(event: KeyboardEvent) {
         if (event.defaultPrevented || event.isComposing) return;
+        if (isTextInputHistoryShortcut(event)) {
+          sequences.cancel();
+          return;
+        }
         const target = event.target as HTMLElement | null;
         if (target?.closest("[data-shortcut-recorder]")) return;
         if (!target?.closest(".cm-editor")) {

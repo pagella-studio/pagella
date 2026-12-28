@@ -86,6 +86,7 @@ import { APP_GITHUB_REPO, resolvePluginUpdateSource } from "./plugins/officialCa
 import type { EditorToolRequest } from "./plugins/workspaceTabs";
 import { cancelEditorReview, openEditorReview } from "./plugins/markdownEditor/editorReview";
 import { findSingleShortcutCommand, isBrowserReloadShortcut } from "./plugins/shortcuts";
+import { isTextInputHistoryShortcut } from "./utils/textInputShortcuts";
 import { createShortcutSequenceHandler } from "./plugins/shortcutSequences";
 import { PreviewServicesContext } from "./plugins/previewContext";
 import { MORD_PLUGIN_ID, MORD_TAB_ID, MERGE_EXPORT_OPEN_COMMAND } from "./plugins/mord/mordContribution";
@@ -1459,7 +1460,8 @@ export default function App() {
     );
     const onSequenceShortcut = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (event.target instanceof Element && event.target.closest(".cm-editor, [data-shortcut-recorder]")) {
+      if (isTextInputHistoryShortcut(event) ||
+          (event.target instanceof Element && event.target.closest(".cm-editor, [data-shortcut-recorder]"))) {
         sequences.cancel();
         return;
       }
@@ -1471,7 +1473,7 @@ export default function App() {
     const onCancelPendingSequence = () => sequences.cancel();
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return;
+      if (e.defaultPrevented || e.isComposing || isTextInputHistoryShortcut(e)) return;
       if ((e.target as HTMLElement | null)?.closest("[data-shortcut-recorder]")) return;
       const inCmEditor = Boolean((e.target as HTMLElement | null)?.closest(".cm-editor"));
       const mod = e.ctrlKey || e.metaKey;
@@ -1492,10 +1494,8 @@ export default function App() {
 
       if (!mod) return;
       if (!inCmEditor && (key === "z" || key === "y")) {
-        const target = e.target as HTMLElement | null;
-        const inTextInput = Boolean(target?.closest("input, textarea, [contenteditable='true']"));
         const view = editorViewRef.current;
-        if (!inTextInput && view && view.contentDOM.getAttribute("contenteditable") !== "false") {
+        if (view && view.contentDOM.getAttribute("contenteditable") !== "false") {
           if (key === "z" && !e.shiftKey) {
             e.preventDefault();
             undo(view);
