@@ -558,6 +558,117 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     if ((dockGroups || attachedItems.length) && groups !== dockGroups) setDockGroups(groups);
   }, [attachedItems.length, dockGroups, groups]);
 
+  const prevGroupIdsRef = useRef<string[]>([]);
+  const prevGroupRectsRef = useRef<Map<string, { left: number; width: number }>>(new Map());
+  const animatingGroupsRef = useRef(false);
+
+  const captureGroupRects = useCallback(() => {
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const containerRect = container.getBoundingClientRect();
+    const rects = new Map<string, { left: number; width: number }>();
+    for (const pane of container.querySelectorAll<HTMLElement>("[data-workspace-group]")) {
+      const id = pane.dataset.workspaceGroup;
+      if (!id) continue;
+      const rect = pane.getBoundingClientRect();
+      rects.set(id, { left: rect.left - containerRect.left, width: rect.width });
+    }
+    prevGroupRectsRef.current = rects;
+  }, []);
+
+  useEffect(() => {
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(() => {
+      if (!draggingDividerRef.current && !animatingGroupsRef.current) {
+        captureGroupRects();
+      }
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [captureGroupRects]);
+
+  useLayoutEffect(() => {
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const panes = [...container.querySelectorAll<HTMLElement>("[data-workspace-group]")];
+    const containerRect = container.getBoundingClientRect();
+    const nextIds = groups.map((g) => g.id);
+    const prevIds = prevGroupIdsRef.current;
+    const prevRects = prevGroupRectsRef.current;
+    const nextRects = new Map<string, { left: number; width: number }>();
+    for (const pane of panes) {
+      const id = pane.dataset.workspaceGroup;
+      if (!id) continue;
+      const rect = pane.getBoundingClientRect();
+      nextRects.set(id, { left: rect.left - containerRect.left, width: rect.width });
+    }
+
+    const removedGroup = prevIds.some((id) => !nextIds.includes(id));
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+        document.documentElement.dataset.motion === "off");
+
+    prevGroupIdsRef.current = nextIds;
+
+    if (
+      removedGroup &&
+      !reduceMotion &&
+      !draggingDividerRef.current &&
+      prevRects.size > 0 &&
+      panes.length > 0
+    ) {
+      const animations: Animation[] = [];
+      for (const pane of panes) {
+        const id = pane.dataset.workspaceGroup;
+        const prev = id ? prevRects.get(id) : undefined;
+        const next = id ? nextRects.get(id) : undefined;
+        if (!prev || !next) continue;
+        const pL = prev.left;
+        const pR = prev.left + prev.width;
+        const nL = next.left;
+        const nR = next.left + next.width;
+        if (Math.abs(pL - nL) < 1 && Math.abs(pR - nR) < 1) continue;
+        const tx0 = pL < nL ? pL - nL : pR > nR ? pR - nR : 0;
+        const clipLeft0 = Math.max(0, pL - (nL + tx0));
+        const clipRight0 = Math.max(0, nR + tx0 - pR);
+        pane.getAnimations().forEach((anim) => anim.cancel());
+        // Animate only GPU-composited properties (transform + clip-path) so heavy
+        // panes like Mord never trigger per-frame layout reflow or ResizeObserver storms.
+        const anim = pane.animate(
+          [
+            {
+              transform: Math.abs(tx0) >= 1 ? `translate3d(${tx0}px, 0, 0)` : "translate3d(0, 0, 0)",
+              clipPath: `inset(0px ${clipRight0}px 0px ${clipLeft0}px)`,
+            },
+            {
+              transform: "translate3d(0, 0, 0)",
+              clipPath: "inset(0px 0px 0px 0px)",
+            },
+          ],
+          {
+            duration: 240,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          },
+        );
+        animations.push(anim);
+      }
+
+      if (animations.length > 0) {
+        animatingGroupsRef.current = true;
+        prevGroupRectsRef.current = nextRects;
+        void Promise.allSettled(animations.map((anim) => anim.finished)).then(() => {
+          animatingGroupsRef.current = false;
+          captureGroupRects();
+        });
+        return;
+      }
+    }
+
+    prevGroupRectsRef.current = nextRects;
+  }, [groups, captureGroupRects]);
+
   useEffect(() => {
     if (!dockGroups) return;
     const keys = new Map(attachedItems.map((item) => [item.key, persistentDockKey(item)]));
