@@ -51,6 +51,10 @@ import {
   resolvePluginUpdateSource,
 } from "../plugins/officialCatalog";
 import { eventToShortcut, normalizeShortcut, splitShortcutTokens } from "../plugins/shortcuts";
+import {
+  COLOR_SCHEMES,
+  normalizeColorScheme,
+} from "../theme/colorSchemes";
 import { RgbColorPicker } from "./RgbColorPicker";
 import { NumberStepper } from "./NumberStepper";
 import { PluginDomHost } from "./PluginDomHost";
@@ -808,6 +812,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     },
   ];
   const currentLocaleMode: LocaleMode = settings.locale ?? "system";
+  const currentColorScheme = normalizeColorScheme(settings.colorScheme);
 
   const renderPageContent = (page: string) => {
     const contribution = pluginSettingsPages.find(({ id }) => id === page);
@@ -836,30 +841,83 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {t("settings.appearance.themeDesc")}
                 </p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {themeOptions.map(({ value, title, Icon }) => {
                   const selected = settings.theme === value;
                   return (
                     <button
                       key={value}
                       type="button"
+                      data-theme-mode-option={value}
                       aria-pressed={selected}
                       onClick={() => onUpdateSettings({ theme: value })}
-                      className={`rounded-(--pagella-radius-lg) border p-4 text-left transition-colors cursor-pointer ${
-                        selected
-                          ? "border-(--pagella-accent) bg-(--pagella-accent-fill)"
-                          : "border-(--border-subtle) bg-(--surface-1) hover:border-(--pagella-accent)"
-                      }`}
+                      className="pagella-choice-card p-3.5 text-left cursor-pointer"
                     >
                       <Icon
-                        className={`w-4 h-4 mb-3 ${
+                        className={`w-4 h-4 mb-2.5 ${
                           selected
                             ? "text-(--pagella-accent)"
                             : "text-(--text-secondary)"
                         }`}
                       />
-                      <div className="text-[13.5px] font-semibold text-(--text-primary)">
+                      <div className="text-[13px] font-medium text-(--text-primary)">
                         {title}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              <div>
+                <h2 className="text-[13.5px] font-semibold text-(--text-primary)">
+                  {t("settings.appearance.schemeHeading")}
+                </h2>
+                <p className="text-[12px] text-(--text-secondary) mt-0.5">
+                  {t("settings.appearance.schemeDesc")}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {COLOR_SCHEMES.map((scheme) => {
+                  const selected = currentColorScheme === scheme.id;
+                  return (
+                    <button
+                      key={scheme.id}
+                      type="button"
+                      data-color-scheme-option={scheme.id}
+                      aria-label={t(scheme.labelKey)}
+                      title={t(scheme.labelKey)}
+                      aria-pressed={selected}
+                      onClick={() => onUpdateSettings({ colorScheme: scheme.id })}
+                      className="pagella-choice-card px-3.5 py-3 cursor-pointer inline-flex items-center justify-center"
+                    >
+                      <div className="flex items-center gap-2 shrink-0" aria-hidden="true">
+                        {(["light", "dark"] as const).map((variant) => {
+                          const sw = scheme.swatches[variant];
+                          return (
+                            <span
+                              key={variant}
+                              className="relative flex w-13 h-9 rounded-[6px] overflow-hidden border border-(--border-subtle)/80 shadow-2xs"
+                              style={{ background: sw.canvas }}
+                            >
+                              <span className="w-3.5 h-full" style={{ background: sw.panel }} />
+                              <span
+                                className="flex-1 m-1 rounded-[3px] flex flex-col justify-between p-1"
+                                style={{ background: sw.surface }}
+                              >
+                                <span
+                                  className="h-1 w-4.5 rounded-full"
+                                  style={{ background: sw.accent }}
+                                />
+                                <span
+                                  className="h-1.5 w-3 rounded-[2px] self-end"
+                                  style={{ background: sw.primary }}
+                                />
+                              </span>
+                            </span>
+                          );
+                        })}
                       </div>
                     </button>
                   );
@@ -873,7 +931,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {t("settings.appearance.languageHeading")}
                 </h2>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {languageOptions.map(({ value, title }) => {
                   const selected = currentLocaleMode === value;
                   return (
@@ -883,20 +941,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       data-locale-option={value}
                       aria-pressed={selected}
                       onClick={() => onUpdateSettings({ locale: value })}
-                      className={`rounded-(--pagella-radius-lg) border p-4 text-left transition-colors cursor-pointer ${
-                        selected
-                          ? "border-(--pagella-accent) bg-(--pagella-accent-fill)"
-                          : "border-(--border-subtle) bg-(--surface-1) hover:border-(--pagella-accent)"
-                      }`}
+                      className="pagella-choice-card p-3.5 text-left cursor-pointer"
                     >
                       <Globe
-                        className={`w-4 h-4 mb-3 ${
+                        className={`w-4 h-4 mb-2.5 ${
                           selected
                             ? "text-(--pagella-accent)"
                             : "text-(--text-secondary)"
                         }`}
                       />
-                      <div className="text-[13.5px] font-semibold text-(--text-primary)">
+                      <div className="text-[13px] font-medium text-(--text-primary)">
                         {title}
                       </div>
                     </button>
@@ -991,8 +1045,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                         className="overflow-hidden"
                       >
-                        <div className="relative mt-3 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) px-3 py-3 pl-4">
-                          <span className="absolute bottom-3 left-0 top-3 w-[2px] rounded-full bg-(--surface-2)" />
+                        <div className="relative mt-2.5 rounded-(--pagella-radius-sm) bg-(--surface-2)/45 px-3 py-2.5 pl-4">
+                          <span className="absolute bottom-2.5 left-0 top-2.5 w-[2px] rounded-full bg-(--border-subtle)" />
                           <div className="flex items-center justify-between gap-4">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-(--text-primary)">
@@ -1263,7 +1317,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 {conflictPeers.length > 0 && (
                                   <span
                                     title={t("settings.shortcuts.conflictTooltip", { peers: conflictPeers.join(", ") })}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-(--pagella-radius-sm) bg-amber-500/12 text-amber-600 dark:text-amber-400 text-[10.5px] shrink-0"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-(--pagella-radius-sm) bg-(--pagella-warn-fill) text-(--pagella-warn) text-[10.5px] shrink-0"
                                   >
                                     <AlertTriangle className="w-3 h-3" />
                                     {t("settings.shortcuts.conflictBadge")}
@@ -1393,12 +1447,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   </div>
                   {health?.pandoc_path ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-(--pagella-ok-fill) text-(--pagella-ok) shrink-0">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       {health.pandoc_version || t("settings.env.ready")}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-rose-500/10 text-rose-500 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-(--pagella-danger-fill) text-(--pagella-danger) shrink-0">
                       <XCircle className="w-3.5 h-3.5" /> {t("settings.env.notFound")}
                     </span>
                   )}
@@ -1414,12 +1468,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   </div>
                   {health?.ok ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-(--pagella-ok-fill) text-(--pagella-ok) shrink-0">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Python {health.python_version}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-rose-500/10 text-rose-500 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-(--pagella-danger-fill) text-(--pagella-danger) shrink-0">
                       <XCircle className="w-3.5 h-3.5" /> {t("settings.env.notReady")}
                     </span>
                   )}
@@ -1442,12 +1496,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {pkg.installed ? (
                         <CheckCircle2
                           aria-label={t("settings.env.installed")}
-                          className="w-4 h-4 text-emerald-500 shrink-0"
+                          className="w-4 h-4 text-(--pagella-ok) shrink-0"
                         />
                       ) : (
                         <XCircle
                           aria-label={t("settings.env.missing")}
-                          className="w-4 h-4 text-rose-500 shrink-0"
+                          className="w-4 h-4 text-(--pagella-danger) shrink-0"
                         />
                       )}
                     </div>
@@ -1909,7 +1963,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     </span>
                                   )}
                                   {plugin.hasPythonHook && (
-                                    <span className="px-1.5 py-0.5 rounded-(--pagella-radius-sm) text-[10px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                    <span className="px-1.5 py-0.5 rounded-(--pagella-radius-sm) text-[10px] font-mono bg-(--pagella-ok-fill) text-(--pagella-ok)">
                                       Python
                                     </span>
                                   )}
@@ -1927,9 +1981,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     title={cardNotice.text}
                                     className={`min-w-0 truncate text-[11.5px] max-w-[260px] ${
                                       cardNotice.tone === "error"
-                                        ? "text-rose-600 dark:text-rose-400"
+                                        ? "text-(--pagella-danger)"
                                         : cardNotice.tone === "ok"
-                                        ? "text-emerald-600 dark:text-emerald-400"
+                                        ? "text-(--pagella-ok)"
                                         : "text-(--text-secondary)"
                                     }`}
                                   >
@@ -1968,7 +2022,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   title={t("settings.plugins.uninstallTitle")}
                                   disabled={isBusy}
                                   onClick={() => void handleUninstallPlugin(plugin)}
-                                  className="w-7.5 h-7.5 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) text-(--text-secondary) hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-50 flex items-center justify-center cursor-pointer transition-colors"
+                                  className="w-7.5 h-7.5 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) text-(--text-secondary) hover:text-(--pagella-danger) disabled:opacity-50 flex items-center justify-center cursor-pointer transition-colors"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -2014,7 +2068,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             </div>
 
                             {err && (
-                              <div className="mt-3 rounded-(--pagella-radius-md) bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-[11.5px] text-rose-600 dark:text-rose-400 flex items-start gap-2">
+                              <div className="mt-3 rounded-(--pagella-radius-md) bg-(--pagella-danger-fill) border border-(--pagella-danger)/30 px-3 py-2 text-[11.5px] text-(--pagella-danger) flex items-start gap-2">
                                 <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                                 <span className="font-mono break-all">{err}</span>
                               </div>
@@ -2711,11 +2765,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <nav className="flex-1 overflow-y-auto px-2 py-1 space-y-4">
-          {navGroups.map((group) => (
-            <div key={group.title}>
-              <div className="px-2.5 pb-1 text-[11px] font-medium text-(--text-secondary)">
-                {group.title}
-              </div>
+          {navGroups.map((group) => {
+            const hideHeading =
+              group.items.length === 1 && group.items[0].label === group.title;
+            return (
+            <div key={group.title} className={hideHeading ? "pt-1 border-t border-(--border-subtle)/60" : undefined}>
+              {!hideHeading && (
+                <div className="px-2.5 pb-1 text-[11px] font-medium text-(--text-muted)">
+                  {group.title}
+                </div>
+              )}
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const isActive = !trimmedSearch && currentPage === item.id;
@@ -2751,10 +2810,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           title={envHealthy ? t("settings.envHealthy") : t("settings.envMissing")}
                           className={`relative z-10 w-2 h-2 rounded-full shrink-0 ${
                             checkingHealth
-                              ? "bg-amber-400 animate-pulse"
+                              ? "bg-(--pagella-warn) animate-pulse"
                               : envHealthy
-                              ? "bg-emerald-500"
-                              : "bg-rose-500"
+                              ? "bg-(--pagella-ok)"
+                              : "bg-(--pagella-danger)"
                           }`}
                         />
                       )}
@@ -2770,13 +2829,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </nav>
-
-        <div className="px-3.5 py-2.5 border-t border-(--border-subtle) flex items-center justify-between text-[11.5px] text-(--text-secondary)">
-          <span className="font-medium text-(--text-secondary)">Pagella</span>
-          <span className="font-mono">v{appVersion}</span>
-        </div>
       </aside>
 
       {/* Right Settings Content Area */}

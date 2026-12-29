@@ -6,27 +6,54 @@
 @layer base {
   :root {
     color-scheme: light;
-    --surface-0: #fffefa;
-    --surface-1: #f2f2ee;
-    --surface-2: #eae9e4;
-    --border-subtle: #deded7;
-    --drag-highlight: var(--pagella-accent);
-    --drag-highlight-fill: color-mix(in srgb, var(--pagella-accent) 10%, transparent);
-    --text-primary: #292d2a;
-    --text-secondary: #626a63;
-    --text-muted: #818981;
-    /* CodeMirror 6 Light Syntax Tokens (foreground-only) */
-    --cm-bg: #fffefa;
-    --cm-fg: #292d2a;
-    --cm-caret: #536e61;
-    --cm-gutter-bg: #fffefa;
-    --cm-gutter-fg: #899189;
-    --cm-gutter-border: transparent;
+    accent-color: var(--pagella-accent);
+    /* Layout & Chrome Tokens (shared across schemes) */
+    --pagella-list-gap: 2px;
+    --pagella-radius-sm: 7px;
+    --pagella-radius-md: 10px;
+    --pagella-radius-lg: 14px;
+
+    /* Default Color Scheme: neutral (quiet light elevation: shell/canvas < raised panel) */
+    --surface-0: #ffffff;
+    --surface-1: #f4f4f5;
+    --surface-2: #ebebee;
+    --border-subtle: #e4e4e7;
+    --text-primary: #18181b;
+    --text-secondary: #52525b;
+    --text-muted: #8c8c96;
+    --pagella-accent: #18181b;
+    --pagella-accent-fill: #ebebee;
+    --pagella-canvas: #f4f4f5;
+    --pagella-primary: #18181b;
+    --pagella-on-primary: #ffffff;
+    --pagella-panel-ring: color-mix(in oklab, #000000 7%, transparent);
+    --pagella-panel-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 0 0 1px var(--pagella-panel-ring);
+    --pagella-choice-border-active: color-mix(in oklab, var(--pagella-accent) 28%, var(--border-subtle));
+    --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent) 6%, var(--surface-0));
+    --drag-highlight: #71717a;
+    --drag-highlight-fill: rgb(113 113 122 / 10%);
+
+    /* Semantic Status Tokens */
+    --pagella-ok: #15803d;
+    --pagella-ok-fill: rgba(22, 163, 74, 0.11);
+    --pagella-warn: #b45309;
+    --pagella-warn-fill: rgba(217, 119, 6, 0.12);
+    --pagella-danger: #dc2626;
+    --pagella-danger-fill: rgba(220, 38, 38, 0.1);
+    --pagella-on-danger: #ffffff;
+
+    /* CodeMirror 6 Light Tokens (unified classic palette; surfaces follow shell) */
+    --cm-bg: var(--surface-0);
+    --cm-fg: #1f2328;
+    --cm-caret: #0969da;
+    --cm-gutter-bg: var(--surface-0);
+    --cm-gutter-fg: #8c959f;
+    --cm-gutter-border: color-mix(in srgb, var(--border-subtle) 75%, transparent);
     --cm-active-gutter-fg: #1f2328;
-    --cm-active-line-bg: #edf1eb;
-    --cm-active-line-border: transparent;
-    --cm-selection-bg: rgba(83, 110, 97, 0.18);
-    --cm-heading: #486657;
+    --cm-active-line-bg: rgba(24, 24, 27, 0.045);
+    --cm-active-line-border: rgba(24, 24, 27, 0.24);
+    --cm-selection-bg: rgba(9, 105, 218, 0.16);
+    --cm-heading: #0550ae;
     --cm-strong: #cf222e;
     --cm-emphasis: #8250df;
     --cm-muted: #6e7781;
@@ -38,49 +65,69 @@
     --cm-meta: #6e7781;
     --cm-list: #0969da;
     --cm-math-delim: #6e7781;
-    --cm-math-cmd: #536e61;
+    --cm-math-cmd: #0e7490;
     --cm-math-sym: #cf222e;
     --cm-math-arg: #9a6700;
     --cm-math-brace: #57606a;
     --cm-math-num: #c2410c;
-    --cm-math-op: #626a63;
+    --cm-math-op: #6e7781;
     --cm-math-var: #24292f;
-    --cm-search-match: color-mix(in srgb, var(--pagella-accent) 16%, transparent);
-    --cm-search-match-ring: color-mix(in srgb, var(--pagella-accent) 30%, transparent);
-    --cm-search-match-active: color-mix(in srgb, var(--pagella-accent) 34%, transparent);
-    --cm-search-match-active-ring: color-mix(in srgb, var(--pagella-accent) 66%, transparent);
-    --cm-table-header-bg: #f2f2ee;
-    --cm-table-border: #deded7;
+    --cm-search-match: rgba(59, 130, 246, 0.15);
+    --cm-search-match-ring: rgba(59, 130, 246, 0.24);
+    --cm-search-match-active: rgba(59, 130, 246, 0.38);
+    --cm-search-match-active-ring: rgba(37, 99, 235, 0.55);
+    --cm-table-header-bg: var(--surface-2);
+    --cm-table-border: var(--border-subtle);
     --cm-table-border-hover: #a1a1aa;
-    --cm-table-border-active: #536e61;
-    --cm-table-accent: #536e61;
-    --cm-table-selection: rgba(83, 110, 97, 0.16);
+    --cm-table-border-active: #2563eb;
+    --cm-table-accent: #2563eb;
+    --cm-table-selection: rgba(37, 99, 235, 0.16);
     --cm-table-selection-blur: rgba(113, 113, 122, 0.1);
   }
 
   .dark {
     color-scheme: dark;
-    --surface-0: #202320;
-    --surface-1: #191d1a;
-    --surface-2: #2b302d;
-    --border-subtle: #353b36;
-    --drag-highlight: var(--pagella-accent);
-    --drag-highlight-fill: color-mix(in srgb, var(--pagella-accent) 12%, transparent);
-    --text-primary: #e6e9e4;
-    --text-secondary: #aab4ab;
-    --text-muted: #879388;
-    /* CodeMirror 6 Dark Syntax Tokens (foreground-only) */
-    --cm-bg: #202320;
-    --cm-fg: #dce1dc;
-    --cm-caret: #a9c6ae;
-    --cm-gutter-bg: #202320;
-    --cm-gutter-fg: #829083;
-    --cm-gutter-border: transparent;
+    /* Default Color Scheme: neutral (monotonic dark elevation: shell/canvas < editor < paper < raised) */
+    --surface-0: #19191b;
+    --surface-1: #141416;
+    --surface-2: #262629;
+    --border-subtle: #2a2a2e;
+    --text-primary: #f4f4f5;
+    --text-secondary: #a1a1aa;
+    --text-muted: #71717a;
+    --pagella-accent: #e4e4e7;
+    --pagella-accent-fill: #262629;
+    --pagella-canvas: #141416;
+    --pagella-primary: #d4d4d8;
+    --pagella-on-primary: #141416;
+    --pagella-panel-ring: color-mix(in oklab, #ffffff 6%, transparent);
+    --pagella-panel-shadow: inset 0 1px 0 color-mix(in oklab, #ffffff 4.5%, transparent), 0 0 0 1px var(--pagella-panel-ring);
+    --pagella-choice-border-active: color-mix(in oklab, var(--pagella-accent) 30%, var(--border-subtle));
+    --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent) 9%, var(--surface-0));
+    --drag-highlight: #a1a1aa;
+    --drag-highlight-fill: rgb(161 161 170 / 12%);
+
+    /* Semantic Status Tokens (dark) */
+    --pagella-ok: #4ade80;
+    --pagella-ok-fill: rgba(74, 222, 128, 0.12);
+    --pagella-warn: #fbbf24;
+    --pagella-warn-fill: rgba(251, 191, 36, 0.12);
+    --pagella-danger: #f87171;
+    --pagella-danger-fill: rgba(248, 113, 113, 0.12);
+    --pagella-on-danger: #18181b;
+
+    /* CodeMirror 6 Dark Tokens (unified classic palette; surfaces follow shell) */
+    --cm-bg: var(--surface-0);
+    --cm-fg: #d8d8d8;
+    --cm-caret: #e8c870;
+    --cm-gutter-bg: var(--surface-0);
+    --cm-gutter-fg: #5c6370;
+    --cm-gutter-border: color-mix(in srgb, var(--border-subtle) 80%, transparent);
     --cm-active-gutter-fg: #cccccc;
-    --cm-active-line-bg: #29352e;
-    --cm-active-line-border: transparent;
-    --cm-selection-bg: color-mix(in srgb, var(--pagella-accent) 30%, transparent);
-    --cm-heading: #b1cbb3;
+    --cm-active-line-bg: rgba(255, 255, 255, 0.06);
+    --cm-active-line-border: rgba(255, 255, 255, 0.3);
+    --cm-selection-bg: rgba(38, 79, 120, 0.68);
+    --cm-heading: #e8c870;
     --cm-strong: #f46084;
     --cm-emphasis: #c586c0;
     --cm-muted: #7f848e;
@@ -92,24 +139,72 @@
     --cm-meta: #7f848e;
     --cm-list: #e8c870;
     --cm-math-delim: #6e7681;
-    --cm-math-cmd: #a9c6ae;
+    --cm-math-cmd: #56b6c2;
     --cm-math-sym: #e06c75;
     --cm-math-arg: #e5c07b;
     --cm-math-brace: #abb2bf;
     --cm-math-num: #d88c5a;
     --cm-math-op: #8b949e;
     --cm-math-var: #cccccc;
-    --cm-search-match: color-mix(in srgb, var(--pagella-accent) 16%, transparent);
-    --cm-search-match-ring: color-mix(in srgb, var(--pagella-accent) 30%, transparent);
-    --cm-search-match-active: color-mix(in srgb, var(--pagella-accent) 34%, transparent);
-    --cm-search-match-active-ring: color-mix(in srgb, var(--pagella-accent) 66%, transparent);
-    --cm-table-header-bg: #191d1a;
-    --cm-table-border: #353b36;
+    --cm-search-match: rgba(232, 200, 112, 0.15);
+    --cm-search-match-ring: rgba(232, 200, 112, 0.24);
+    --cm-search-match-active: rgba(96, 165, 250, 0.36);
+    --cm-search-match-active-ring: rgba(147, 197, 253, 0.7);
+    --cm-table-header-bg: var(--surface-1);
+    --cm-table-border: var(--border-subtle);
     --cm-table-border-hover: #71717a;
-    --cm-table-border-active: #a9c6ae;
-    --cm-table-accent: #a9c6ae;
-    --cm-table-selection: rgba(169, 198, 174, 0.16);
+    --cm-table-border-active: #e8c870;
+    --cm-table-accent: #e8c870;
+    --cm-table-selection: rgba(232, 200, 112, 0.16);
     --cm-table-selection-blur: rgba(255, 255, 255, 0.06);
+  }
+
+  /* Optional Color Scheme: sage (gray-green workspace chrome) */
+  :root[data-color-scheme="sage"] {
+    --surface-0: #fffefa;
+    --surface-1: #f2f2ee;
+    --surface-2: #e7e8e2;
+    --border-subtle: #deded7;
+    --text-primary: #292d2a;
+    --text-secondary: #626a63;
+    --text-muted: #818981;
+    --pagella-accent: #536e61;
+    --pagella-accent-fill: #e4ebe4;
+    --pagella-canvas: #f2f2ee;
+    --pagella-primary: #263d32;
+    --pagella-on-primary: #ffffff;
+    --pagella-panel-ring: color-mix(in oklab, #263d32 9%, transparent);
+    --pagella-panel-shadow: 0 1px 2px rgb(38 61 50 / 4%), 0 0 0 1px var(--pagella-panel-ring);
+    --pagella-choice-border-active: color-mix(in oklab, var(--pagella-accent) 42%, var(--border-subtle));
+    --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent-fill) 78%, var(--surface-0));
+    --drag-highlight: var(--pagella-accent);
+    --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 10%, transparent);
+  }
+
+  :root[data-color-scheme="sage"].dark {
+    --surface-0: #202320;
+    --surface-1: #171b18;
+    --surface-2: #2b302d;
+    --border-subtle: #323934;
+    --text-primary: #e6e9e4;
+    --text-secondary: #aab4ab;
+    --text-muted: #879388;
+    --pagella-accent: #a9c6ae;
+    --pagella-accent-fill: #2e3d34;
+    --pagella-canvas: #171b18;
+    --pagella-primary: #d8e7d7;
+    --pagella-on-primary: #1f2e24;
+    --pagella-panel-ring: color-mix(in oklab, #d8e7d7 8%, transparent);
+    --pagella-panel-shadow: inset 0 1px 0 color-mix(in oklab, #d8e7d7 5%, transparent), 0 0 0 1px var(--pagella-panel-ring);
+    --pagella-choice-border-active: color-mix(in oklab, var(--pagella-accent) 42%, var(--border-subtle));
+    --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent-fill) 80%, var(--surface-0));
+    --drag-highlight: var(--pagella-accent);
+    --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 12%, transparent);
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--pagella-accent) 20%, transparent);
+    color: var(--text-primary);
   }
 
   html,
@@ -186,7 +281,7 @@
   position: relative;
   z-index: 1;
   border-color: transparent;
-  background: var(--surface-1);
+  background: var(--surface-2);
   color: var(--text-primary);
 }
 
@@ -663,6 +758,14 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Pause CSS transitions for one frame during theme/scheme switches so cards,
+   inputs, and toolbars snap cleanly together instead of flashing inverted. */
+html[data-theme-switching] *,
+html[data-theme-switching] *::before,
+html[data-theme-switching] *::after {
+  transition: none !important;
 }
 
 /* Global reduced-motion toggle: disables CSS transitions & keyframe animations instantly */
@@ -1146,27 +1249,9 @@ html[data-motion="off"] *::after {
 .dark .columbia-diff-ins { color: #86efac; background: rgba(74, 222, 128, 0.18); }
 .dark .columbia-diff-badge.plain { color: var(--col-muted); background: var(--col-panel); }
 
-/* Pagella workspace chrome: restrained sage accent, three consistent radii,
-   and distinct editor/canvas surfaces. Paper dimensions and preset styles
-   remain owned by mord; this layer only controls the app chrome. */
-:root {
-  --pagella-list-gap: 2px;
-  --pagella-radius-sm: 7px;
-  --pagella-radius-md: 10px;
-  --pagella-radius-lg: 15px;
-  --pagella-accent: #536e61;
-  --pagella-accent-fill: #e4ebe4;
-  --pagella-canvas: #e7e8e2;
-  --pagella-primary: #263d32;
-  --pagella-on-primary: #fff;
-}
-.dark {
-  --pagella-accent: #a9c6ae;
-  --pagella-accent-fill: #34453b;
-  --pagella-canvas: #141815;
-  --pagella-primary: #d8e7d7;
-  --pagella-on-primary: #26382b;
-}
+/* Pagella workspace chrome: consistent radii, distinct editor/canvas surfaces,
+   and color tokens driven by `@layer base` schemes (`neutral` default, `sage`).
+   Paper dimensions and preset styles remain owned by mord. */
 .pagella-shell,
 .pagella-titlebar,
 .pagella-activity-rail,
@@ -1175,20 +1260,36 @@ html[data-motion="off"] *::after {
   color: var(--text-primary);
 }
 .pagella-titlebar {
-  height: 48px;
+  height: 40px;
 }
 .pagella-quick-open {
-  width: clamp(128px, 28vw, 300px);
-  height: 30px;
-  flex: 1 1 300px;
-  max-width: 300px;
-  background: var(--surface-2);
+  width: clamp(160px, 28vw, 316px);
+  height: 28px;
+  flex: 1 1 316px;
+  max-width: 316px;
+  background: color-mix(in oklab, var(--surface-2) 78%, transparent);
   border-radius: var(--pagella-radius-md);
+  box-shadow: inset 0 0 0 1px var(--pagella-panel-ring);
   color: var(--text-secondary);
   font-size: 12px;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 .pagella-quick-open:hover {
+  background: var(--surface-2);
   color: var(--text-primary);
+}
+.pagella-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in oklab, var(--border-subtle) 85%, transparent);
+  background: color-mix(in oklab, var(--surface-0) 65%, transparent);
+  color: var(--text-muted);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
 }
 .pagella-quick-open:focus-visible,
 .pagella-primary:focus-visible,
@@ -1209,21 +1310,54 @@ html[data-motion="off"] *::after {
   background: var(--surface-1);
   color: var(--text-primary);
 }
+.pagella-settings h1,
+.pagella-settings h2 {
+  text-wrap: balance;
+}
+.pagella-settings p {
+  text-wrap: pretty;
+}
 .pagella-settings-content {
   margin: 0 8px 6px 0;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: var(--pagella-radius-lg);
+  corner-shape: squircle;
   background: var(--surface-0);
+  box-shadow: var(--pagella-panel-shadow);
 }
 .pagella-settings-card {
-  border-radius: var(--pagella-radius-lg);
-  border-color: var(--border-subtle);
-  background: var(--surface-1);
+  border-radius: 0;
+  border-width: 0;
+  border-top: 1px solid color-mix(in oklab, var(--border-subtle) 75%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--border-subtle) 75%, transparent);
+  background: transparent;
+}
+.pagella-settings-card:not(.divide-y) {
+  border-radius: var(--pagella-radius-md);
+  corner-shape: squircle;
+  border: 1px solid color-mix(in oklab, var(--border-subtle) 75%, transparent);
+  background: color-mix(in oklab, var(--text-primary) 2.5%, transparent);
+}
+.pagella-choice-card {
+  border-radius: var(--pagella-radius-md);
+  corner-shape: squircle;
+  border: 1px solid color-mix(in oklab, var(--border-subtle) 85%, transparent);
+  background: color-mix(in oklab, var(--text-primary) 2%, transparent);
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.pagella-choice-card:hover {
+  border-color: var(--pagella-choice-border-active);
+  background: color-mix(in oklab, var(--text-primary) 4%, transparent);
+}
+.pagella-choice-card[aria-pressed="true"] {
+  border-color: var(--pagella-choice-border-active);
+  background: var(--pagella-choice-bg-active);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, #ffffff 5%, transparent);
 }
 .pagella-settings-control,
 .pagella-settings .app-select-trigger {
   border-radius: var(--pagella-radius-sm);
-  border-color: var(--border-subtle);
+  border-color: color-mix(in oklab, var(--border-subtle) 85%, transparent);
   background: var(--surface-0);
   color: var(--text-primary);
 }
@@ -1231,20 +1365,30 @@ html[data-motion="off"] *::after {
   background: var(--pagella-accent-fill);
 }
 .pagella-settings :is(.pagella-settings-control, .app-select-trigger):focus-visible {
-  border-color: var(--pagella-accent);
+  border-color: var(--pagella-choice-border-active);
 }
 .pagella-switch-track {
+  width: 34px !important;
+  height: 18px !important;
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border-subtle) 90%, transparent);
 }
 :is(.pagella-switch-track[aria-checked="true"], [aria-checked="true"] > .pagella-switch-track) {
   background: var(--pagella-primary);
   box-shadow: none;
 }
 .pagella-switch-track > span {
+  top: 2px !important;
+  left: 2px !important;
+  width: 14px !important;
+  height: 14px !important;
+  translate: 0 0 !important;
+  transform: none !important;
+  transition: translate 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease !important;
   background: var(--text-secondary);
 }
 :is(.pagella-switch-track[aria-checked="true"], [aria-checked="true"] > .pagella-switch-track) > span {
+  translate: 16px 0 !important;
   background: var(--pagella-on-primary);
 }
 .word-preview-secondary-export {
@@ -1302,15 +1446,30 @@ html[data-motion="off"] *::after {
 }
 .pagella-workspace-panel {
   border-radius: var(--pagella-radius-lg);
-  border: 1px solid var(--border-subtle);
+  corner-shape: squircle;
+  border: 0;
   background: var(--surface-0);
+  box-shadow: var(--pagella-panel-shadow);
 }
 .pagella-workspace-panel:has(.pagella-preview) {
   background: var(--pagella-canvas);
-  border-color: transparent;
+  box-shadow: none;
 }
 .pagella-workspace-panel:has(.pagella-preview) .workspace-tab-strip {
   background: var(--pagella-canvas);
+}
+@media (forced-colors: active) {
+  .pagella-workspace-panel,
+  .pagella-settings-content,
+  .pagella-choice-card {
+    border: 1px solid CanvasText;
+  }
+}
+.pagella-primary,
+.workspace-tab,
+.word-preview-secondary-export,
+.pagella-statusbar > div > * {
+  text-box: trim-both cap alphabetic;
 }
 .pagella-panel-divider {
   width: 8px;
@@ -1326,6 +1485,9 @@ html[data-motion="off"] *::after {
   margin-inline: 10px;
   padding-inline: 3px;
   border-bottom: 1px solid var(--border-subtle);
+}
+.pagella-editor-actions > * {
+  flex-shrink: 0;
 }
 .pagella-editor-toolbar .pagella-toolbar-button,
 .pagella-preview-toolbar .pagella-toolbar-button,

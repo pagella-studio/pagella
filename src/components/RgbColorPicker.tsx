@@ -470,7 +470,7 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
                 className="w-8 h-8 shrink-0 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill) flex items-center justify-center cursor-pointer"
               >
                 {copied ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
+                  <Check className="w-3.5 h-3.5 text-(--pagella-ok)" />
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}

@@ -73,14 +73,14 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
       <RibbonGroup
         groupKey="md_spacing"
         label={t("mord.ribbon.spacingIndent")}
-        minWidth={276}
-        maxWidth={420}
+        minWidth={292}
+        maxWidth={440}
         grow
         customWidth={groupWidths["md_spacing"]}
         onResizeWidth={resizeGroupWidth}
       >
         <div className="flex w-full items-center gap-1.5">
-          <div className="flex flex-1 min-w-[54px] flex-col gap-1">
+          <div className="flex flex-1 min-w-[68px] flex-col gap-1">
             <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.lineSpacing")}</span>
             <NumberStepper
               value={activeMdPreset.body.line_spacing}

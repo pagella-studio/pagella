@@ -720,8 +720,12 @@ function renderSingleBlock(
     activeSourceLine !== null &&
     activeSourceLine >= blk.lineStart &&
     activeSourceLine <= blk.lineEnd;
-  const activeBg = darkPaper ? "rgba(169, 198, 174, 0.09)" : "rgba(83, 110, 97, 0.08)";
-  const activeBorder = darkPaper ? "rgba(169, 198, 174, 0.16)" : "rgba(83, 110, 97, 0.12)";
+  const activeBg = darkPaper
+    ? "color-mix(in srgb, var(--pagella-accent) 10%, transparent)"
+    : "color-mix(in srgb, var(--pagella-accent) 8%, transparent)";
+  const activeBorder = darkPaper
+    ? "color-mix(in srgb, var(--pagella-accent) 20%, transparent)"
+    : "color-mix(in srgb, var(--pagella-accent) 16%, transparent)";
   const activeFrameShadow = `inset 0 0 0 1px ${activeBorder}`;
   const highlightStyle: React.CSSProperties = isBlockActive
     ? {
@@ -1613,7 +1617,7 @@ const WordPageSheet = React.memo<WordPageSheetProps>(({
         }}
         className={`relative overflow-hidden ring-1 ${
           darkPaper
-            ? "bg-[#252a26] text-zinc-100 ring-[#353b36]"
+            ? "bg-[#202022] text-zinc-100 ring-[#2e2e32]"
             : "bg-white text-zinc-900 ring-zinc-300/80 dark:ring-zinc-700/60"
         }`}
       >
@@ -2510,20 +2514,20 @@ const PaginatedWordSheets = React.memo<{
         {renderedPageCards}
       </div>
 
-      <div className="mt-3 mb-2 flex items-center gap-2 text-[11.5px] text-zinc-400 dark:text-zinc-500">
-        <span>{tr("mord.preview.totalPages", { count: totalPages })}</span>
+      <div className="mt-3 mb-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-2 text-[11px] text-(--text-muted)">
+        <span className="whitespace-nowrap">{tr("mord.preview.totalPages", { count: totalPages })}</span>
         {gridCols > 1 && (
           <>
-            <span>·</span>
-            <span>{tr("mord.preview.gridCols", { cols: gridCols })}</span>
+            <span aria-hidden="true">·</span>
+            <span className="whitespace-nowrap">{tr("mord.preview.gridCols", { cols: gridCols })}</span>
           </>
         )}
-        <span>·</span>
-        <span>
+        <span aria-hidden="true">·</span>
+        <span className="whitespace-nowrap">
           {page.size} {page.orientation === "portrait" ? tr("mord.ribbon.portrait") : tr("mord.ribbon.landscape")}
         </span>
-        <span>·</span>
-        <span>
+        <span aria-hidden="true">·</span>
+        <span className="whitespace-nowrap">
           {tr("mord.preview.margins", {
             top: page.margin_top_cm,
             bottom: page.margin_bottom_cm,

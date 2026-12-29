@@ -101,6 +101,9 @@ plugins/
 | `api.storage.get/set/delete/list(key)` | 插件专属持久化 JSON 存储，保存在应用数据目录的 `plugin-data/<pluginId>/storage.json` |
 | `api.getRules()` / `api.updateRules(patch)` | 读取或局部更新当前 Markdown → Word 规则预设 |
 | `api.getSettings()` / `api.setSettings(patch)` | 读取或修改当前插件在设置页中的配置值 |
+| `api.theme.get()` | 返回当前外观状态 `{ theme, mode, colorScheme, dark }`（`theme` 为兼容旧版保留的 `mode` 别名） |
+| `api.theme.getToken(name)` | 读取当前生效的 CSS 语义变量值（如 `api.theme.getToken("--pagella-accent")`，可省略前导 `--`），适合 `<canvas>` 与图表绘制 |
+| `api.on("theme:change", listener)` | 监听明暗模式或配色方案变化，回调接收 `{ theme, mode, colorScheme, dark }`，返回取消订阅函数 |
 | `api.notify(message)` | 在窗口右下角弹出一条轻量提示 |
 | `api.onUnload(fn)` | 注册插件停用或重载时的清理回调 |
 
@@ -154,20 +157,57 @@ exports.activate = function (api) {
 - `formulas` 仅统计单行/块级公式（`math_block`）：每个非空块级公式计 1 个，块级公式内的多行环境整体计 1 个；行内 `$...$` 公式不计入。跨页拆分不会重复计数。
 - 内置 `src/plugins/contentStats/` 展示了完整用法，并在预览工具栏显示当前文档的总页数、字数、图数、公式数和表数。
 
-## 4. 自定义样式 `styles.css`
+## 4. 自定义样式与统一配色契约 `styles.css`
 
-启用插件后，程序自动将 `styles.css` 注入 `<head>`；停用或重载时自动卸载。可通过覆盖 `src/index.css` 中定义的 CSS 变量实现界面与编辑器语法高亮换肤，例如：
+Pagella 使用「明暗模式（`system` / `light` / `dark`）+ 配色方案（`neutral` 经典黑白 / `sage` 灰绿）」两维正交的配色架构：
+
+- `<html>` 始终根据解析后的明暗状态切换 `.dark`（兼容 Tailwind `dark:` 与既有插件选择器），同时写入 `data-color-scheme="<id>"` 与 `data-theme-mode="<mode>"`。独立弹出窗口也会自动同步上述属性。
+- 所有基础配色 Token 均定义在 `@layer base` 内，因此插件注入的无层 `styles.css` 可以直接覆盖实现换肤；仅做界面适配时，请优先消费下列语义变量，不要硬编码具体色值。
+
+### 核心语义 CSS Token
+
+| 分类 | 变量 | 用途 |
+| --- | --- | --- |
+| 表面与画布 | `--surface-0`、`--surface-1`、`--surface-2`、`--pagella-canvas` | 主内容区、侧栏/面板、次级填充、画布底色 |
+| 边框与文本 | `--border-subtle`、`--text-primary`、`--text-secondary`、`--text-muted` | 分割线与三级文字 |
+| 品牌与交互 | `--pagella-accent`、`--pagella-accent-fill`、`--pagella-primary`、`--pagella-on-primary` | 强调色、悬浮/选中浅底、主按钮背景与前景（**注意**：`neutral` 深色下 `--pagella-accent` 为浅白，实心底色+文字请始终配对使用 `--pagella-primary` / `--pagella-on-primary`） |
+| 拖拽高亮 | `--drag-highlight`、`--drag-highlight-fill` | 拖放提示框与选框 |
+| 语义状态 | `--pagella-ok`、`--pagella-ok-fill`、`--pagella-warn`、`--pagella-warn-fill`、`--pagella-danger`、`--pagella-danger-fill`、`--pagella-on-danger` | 成功、警告、危险的前景/浅底/实心前景 |
+| 圆角与间距 | `--pagella-radius-sm`、`--pagella-radius-md`、`--pagella-radius-lg`、`--pagella-list-gap` | 统一圆角与列表项间距 |
+
+### 在 `<canvas>` 或 JS 动态绘图插件中对接
+
+```js
+exports.activate = function (api) {
+  function readColor(name, fallback) {
+    return api.theme?.getToken?.(name) ||
+      getComputedStyle(document.documentElement).getPropertyValue(name).trim() ||
+      fallback;
+  }
+  const redraw = () => {
+    const accent = readColor("--pagella-accent", "#71717a");
+    // 使用 accent 绘制 canvas...
+  };
+  redraw();
+  const off = api.on("theme:change", redraw);
+  api.onUnload(off);
+};
+```
+
+### 覆盖换肤示例
+
+启用插件后，程序自动将 `styles.css` 注入 `<head>`；停用或重载时自动卸载。可通过覆盖上述 CSS 变量或 `--cm-*` 实现换肤，例如：
 
 ```css
 :root {
   --surface-0: #fafaf9;
   --cm-heading: #1d4ed8;
-  --cm-math: #0f766e;
+  --cm-math-cmd: #0f766e;
 }
 .dark {
   --surface-0: #0b0d12;
   --cm-heading: #93c5fd;
-  --cm-math: #5eead4;
+  --cm-math-cmd: #5eead4;
 }
 ```
 

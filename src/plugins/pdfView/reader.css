@@ -59,7 +59,7 @@
 .pdf-link-tooltip {
   max-width: 360px;
 }
-.pdf-view[data-paper="dark"] :is([data-page], .pdf-thumbnail) { background: #1b1b1c; }
+.pdf-view[data-paper="dark"] :is([data-page], .pdf-thumbnail) { background: #202022; }
 .pdf-view[data-paper="dark"] :is([data-page], .pdf-thumbnail) canvas {
   filter: invert(.9) hue-rotate(180deg) brightness(1.06);
 }

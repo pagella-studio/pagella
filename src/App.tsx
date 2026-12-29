@@ -41,6 +41,14 @@ import {
 } from "./presets";
 import { PresetCatalogContext, type PresetCatalog } from "./presetCatalog";
 import {
+  applyThemeToDocument,
+  normalizeColorScheme,
+  normalizeThemeMode,
+  persistThemeMirror,
+  readThemeMirror,
+  resolveDarkMode,
+} from "./theme/colorSchemes";
+import {
   formatBackendError,
   getLocale,
   normalizeLocaleMode,
@@ -51,6 +59,7 @@ import {
 } from "./i18n";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { TitleBar } from "./components/TitleBar";
+import { StatusBar } from "./components/StatusBar";
 import { ActivityRail } from "./components/ActivityRail";
 import { WorkspaceView } from "./components/WorkspaceView";
 import {
@@ -176,8 +185,12 @@ export default function App() {
   }));
   const { presets: mdToWordPresets, activeMdToWordPresetId } = presetCatalog;
   const [draftMdRules, setDraftMdRules] = useState<MdToWordRules>(() => createBaseMdToWordRules());
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const mirror = readThemeMirror();
+    return mirror ? { ...DEFAULT_SETTINGS, ...mirror } : DEFAULT_SETTINGS;
+  });
   const [resolvedDarkUi, setResolvedDarkUi] = useState(false);
+  const activeColorScheme = normalizeColorScheme(settings.colorScheme);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [ribbonGroupWidths, setRibbonGroupWidths] = useState<Record<string, number>>({});
   const [ribbonLocked, setRibbonLocked] = useState(false);
@@ -833,7 +846,8 @@ export default function App() {
             setSettings({
               ...DEFAULT_SETTINGS,
               ...ps,
-              theme: ps.theme ?? DEFAULT_SETTINGS.theme,
+              theme: normalizeThemeMode(ps.theme ?? DEFAULT_SETTINGS.theme),
+              colorScheme: normalizeColorScheme(ps.colorScheme ?? DEFAULT_SETTINGS.colorScheme),
               locale: normalizeLocaleMode(ps.locale ?? DEFAULT_SETTINGS.locale),
               showLineNumbers: ps.showLineNumbers ?? DEFAULT_SETTINGS.showLineNumbers,
               autoSave: ps.autoSave ?? DEFAULT_SETTINGS.autoSave,
@@ -981,23 +995,26 @@ export default function App() {
     return () => window.removeEventListener("languagechange", apply);
   }, [settings.locale]);
 
-  // Theme application (UI animations are always enabled)
+  // Theme & color scheme application (UI animations are always enabled)
   useEffect(() => {
     document.documentElement.dataset.motion = "on";
-    const root = document.documentElement;
+    const mode = normalizeThemeMode(settings.theme);
+    const colorScheme = normalizeColorScheme(settings.colorScheme);
     const apply = () => {
-      const dark =
-        settings.theme === "dark" ||
-        (settings.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      root.classList.toggle("dark", dark);
+      const dark = resolveDarkMode(
+        mode,
+        window.matchMedia("(prefers-color-scheme: dark)").matches
+      );
+      applyThemeToDocument(document, mode, colorScheme, dark);
+      persistThemeMirror(mode, colorScheme, dark);
       setResolvedDarkUi(dark);
-      emitAppEvent("theme:change", { theme: settings.theme, dark });
+      emitAppEvent("theme:change", { theme: mode, mode, colorScheme, dark });
     };
     apply();
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.theme]);
+  }, [settings.theme, settings.colorScheme]);
 
   // Backend health check
   const refreshHealth = useCallback(async () => {
@@ -1591,6 +1608,7 @@ export default function App() {
       };
       return hitAt(pos.x / dpr, pos.y / dpr) || (dpr !== 1 ? hitAt(pos.x, pos.y) : null);
     };
+    if (!("__TAURI_INTERNALS__" in window)) return;
     getCurrentWebview()
       .onDragDropEvent(async (event) => {
         if (event.payload.type === "over" || event.payload.type === "enter") {
@@ -1933,6 +1951,7 @@ export default function App() {
                     availableMathFonts={availableMathFonts}
                     settings={settings}
                     isDarkUi={resolvedDarkUi}
+                    colorScheme={activeColorScheme}
                     onUpdateMdPreset={handleUpdateMdPreset}
                     workspaceTrees={workspaceTrees}
                     ribbonGroupWidths={ribbonGroupWidths}
@@ -1997,6 +2016,15 @@ export default function App() {
           </ErrorBoundary>
         </main>
       </div>
+
+      <StatusBar
+        health={health}
+        pluginItems={pluginRuntime.statusBarItems}
+        onOpenEnvStatus={() => {
+          setActiveTab("settings");
+          setSettingsPageFocus({ id: "env-status", nonce: Date.now() });
+        }}
+      />
 
       <WorkspaceDocumentsContext.Provider value={workspaceDocuments}>
         {pluginRuntime.dialogs.map(({ id, render }) => (

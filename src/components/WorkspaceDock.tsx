@@ -7,6 +7,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type { WorkspaceSide, WorkspaceTabIcon } from "../plugins/workspaceTabs";
 import { useI18n } from "../i18n";
 import { WorkspaceSplit } from "./WorkspaceSplit";
+import { applyThemeToDocument, normalizeThemeMode } from "../theme/colorSchemes";
+import type { ColorSchemeId } from "../types";
 
 export type WorkspaceDockSide = WorkspaceSide;
 export const WORKSPACE_DOCK_SIDES: readonly WorkspaceDockSide[] = ["left", "middle", "right"];
@@ -395,11 +397,12 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
   );
 }
 
-export function DetachedWorkspaceWindow({ id, label, detached, dark, items, drop, preview, dragging, onSplit, onMount, onSelect, onAdd, onReturn, onDrag }: {
+export function DetachedWorkspaceWindow({ id, label, detached, dark, colorScheme, items, drop, preview, dragging, onSplit, onMount, onSelect, onAdd, onReturn, onDrag }: {
   id: string;
   label: string;
   detached: DetachedWorkspaceGroups;
   dark: boolean;
+  colorScheme: ColorSchemeId;
   items: Map<string, DetachedTab>;
   drop?: { side: WorkspaceDockSide; before?: string };
   preview?: { kind: "split-right" } | { kind: "pane"; side: WorkspaceDockSide } | null;
@@ -422,10 +425,10 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, items, drop
 
   useLayoutEffect(() => {
     const doc = root.ownerDocument;
-    doc.documentElement.classList.toggle("dark", dark);
-    doc.documentElement.style.colorScheme = dark ? "dark" : "light";
+    const mode = normalizeThemeMode(document.documentElement.dataset.themeMode);
+    applyThemeToDocument(doc, mode, colorScheme, dark);
     doc.documentElement.lang = locale;
-  }, [root, dark, locale]);
+  }, [root, dark, colorScheme, locale]);
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;

@@ -321,13 +321,6 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
     onThemeChange(next);
   };
 
-  const statusDotClass =
-    health === null
-      ? "animate-pulse bg-amber-400"
-      : envReady
-        ? "bg-emerald-500"
-        : "bg-rose-500";
-
   const statusTooltip =
     health === null
       ? t("rail.env.checking")
@@ -476,13 +469,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
               className={activityButtonClass(activeTab === "settings")}
             >
               {activeTab === "settings" && <ActiveIndicator />}
-              <span className="relative flex h-6 w-6 items-center justify-center">
-                <Settings aria-hidden="true" className="h-[21px] w-[21px]" strokeWidth={1.7} />
-                <span
-                  aria-hidden="true"
-                  className={`absolute -bottom-0.5 -right-1 h-2 w-2 rounded-full ring-2 ring-(--border-subtle) ${statusDotClass}`}
-                />
-              </span>
+              <Settings aria-hidden="true" className="h-[21px] w-[21px]" strokeWidth={1.7} />
             </button>
           </div>
         </nav>

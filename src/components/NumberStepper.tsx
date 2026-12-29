@@ -55,9 +55,9 @@ export const NumberStepper: React.FC<NumberStepperProps> = ({
             onChange(clampAndRound(parsed));
           }
         }}
-        className="w-full min-w-0 bg-transparent pl-2 pr-1 text-[12.5px] font-mono text-(--text-primary) focus:outline-none"
+        className="w-full min-w-0 bg-transparent pl-1.5 pr-0.5 text-[12px] font-mono tabular-nums text-(--text-primary) focus:outline-none"
       />
-      <div className="flex flex-col border-l border-(--border-subtle) w-5 shrink-0 bg-(--surface-1)">
+      <div className="flex flex-col border-l border-(--border-subtle) w-4.5 shrink-0 bg-(--surface-1)">
         <button
           type="button"
           tabIndex={-1}

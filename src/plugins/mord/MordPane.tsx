@@ -675,7 +675,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
               <div className="flex items-center gap-1">
                 <span
                   title={t("mord.toolbar.exportedTitle", { path: lastOutputPath, sec: (lastDurationMs / 1000).toFixed(2) })}
-                  className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400"
+                  className="inline-flex items-center gap-1 text-[11px] text-(--pagella-ok)"
                 >
                   <CheckCircle2 aria-hidden="true" className="w-3.5 h-3.5" />
                   <span className="hidden lg:inline font-mono">{(lastDurationMs / 1000).toFixed(1)}s</span>

@@ -1,4 +1,5 @@
 import { getLocale, t, type ResolvedLocale } from "../i18n";
+import { getThemeToken, readCurrentThemeState, type ResolvedThemeState } from "../theme/colorSchemes";
 import { registerFileViewer, type FileViewer, type RegisteredFileViewer } from "./fileViewers";
 import katex from "katex";
 import type { Extension } from "@codemirror/state";
@@ -311,6 +312,10 @@ export interface PluginApi {
   preview: {
     getStats: () => PreviewContentStats;
     subscribeStats: (listener: (stats: PreviewContentStats) => void) => () => void;
+  };
+  theme: {
+    get: () => ResolvedThemeState;
+    getToken: (name: string) => string;
   };
   // EventBus & Commands
   on: (event: AppEventName, listener: (payload: unknown) => void) => () => void;
@@ -931,6 +936,10 @@ const createPluginApi = (
           });
         },
       },
+      theme: {
+        get: () => readCurrentThemeState(),
+        getToken: (name: string) => getThemeToken(name),
+      },
       on: onEvent,
       executeCommand: executeRegisteredCommand,
       registerCommand: registerCmd,
@@ -969,7 +978,7 @@ const createPluginApi = (
               return tab.render(container);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:8px;color:#ef4444;font-size:12px;">${t("pluginMgr.ribbonRenderError", { error: msg })}</div>`;
+              container.innerHTML = `<div style="padding:8px;color:var(--pagella-danger);font-size:12px;">${t("pluginMgr.ribbonRenderError", { error: msg })}</div>`;
             }
           },
         };
@@ -989,7 +998,7 @@ const createPluginApi = (
               return tab.render(container);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:24px;color:#ef4444;font-size:13px;">${t("pluginMgr.sidebarRenderError", { error: msg })}</div>`;
+              container.innerHTML = `<div style="padding:24px;color:var(--pagella-danger);font-size:13px;">${t("pluginMgr.sidebarRenderError", { error: msg })}</div>`;
             }
           },
         };
@@ -1081,7 +1090,7 @@ const createPluginApi = (
               return item.render(container);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:4px 8px;color:#ef4444;font-size:11px;">${t("pluginMgr.previewToolbarError", { error: msg })}</div>`;
+              container.innerHTML = `<div style="padding:4px 8px;color:var(--pagella-danger);font-size:11px;">${t("pluginMgr.previewToolbarError", { error: msg })}</div>`;
             }
           },
         });
@@ -1104,7 +1113,7 @@ const createPluginApi = (
               return item.render(container, context);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:2px 6px;color:#ef4444;font-size:11px;">${t("pluginMgr.viewerToolbarError", { error: msg })}</div>`;
+              container.innerHTML = `<div style="padding:2px 6px;color:var(--pagella-danger);font-size:11px;">${t("pluginMgr.viewerToolbarError", { error: msg })}</div>`;
             }
           },
         });
@@ -1144,7 +1153,7 @@ const createPluginApi = (
               return sec.render(container);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
-              container.innerHTML = `<div style="padding:12px;color:#ef4444;font-size:12px;">${t("pluginMgr.settingsPanelError", { error: msg })}</div>`;
+              container.innerHTML = `<div style="padding:12px;color:var(--pagella-danger);font-size:12px;">${t("pluginMgr.settingsPanelError", { error: msg })}</div>`;
             }
           },
         });
@@ -1240,6 +1249,10 @@ const createPluginApi = (
         if (typeof listener !== "function") return () => {};
         return subscribePreviewStats(listener);
       },
+    },
+    theme: {
+      get: () => readCurrentThemeState(),
+      getToken: (name: string) => getThemeToken(name),
     },
     getLoadedPlugins: () => [...loadedIds],
   };

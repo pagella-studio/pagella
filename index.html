@@ -3,9 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Pagella</title>
+    <script>
+      (function () {
+        try {
+          var raw = window.localStorage.getItem("pagella.appearance");
+          var saved = raw ? JSON.parse(raw) : null;
+          var mode = saved && (saved.theme === "light" || saved.theme === "dark" || saved.theme === "system")
+            ? saved.theme
+            : "system";
+          var scheme = saved && (saved.colorScheme === "neutral" || saved.colorScheme === "sage")
+            ? saved.colorScheme
+            : "neutral";
+          var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var dark = mode === "dark" || (mode === "system" && prefersDark);
+          var root = document.documentElement;
+          root.classList.toggle("dark", dark);
+          root.dataset.colorScheme = scheme;
+          root.dataset.themeMode = mode;
+          root.style.colorScheme = dark ? "dark" : "light";
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="antialiased selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-300">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

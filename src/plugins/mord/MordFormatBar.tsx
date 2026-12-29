@@ -249,7 +249,7 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
             onWheel={handleHorizontalWheel}
             onKeyDown={handleTabKeyDown}
             {...({ focusgroup: "tablist nomemory" } as Record<string, string>)}
-            className="mord-format-tablist mord-scroll-fade relative flex flex-1 min-w-0 h-full items-center gap-0.5 overflow-x-auto no-scrollbar"
+            className="mord-format-tablist mord-scroll-fade relative flex flex-1 min-w-0 h-full items-center gap-0.5 pr-2 overflow-x-auto no-scrollbar"
           >
             <span
               aria-hidden="true"
@@ -284,7 +284,7 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex items-center gap-0.5 shrink-0 border-s border-(--border-subtle) ps-1.5">
             <button
               type="button"
               aria-label={t("mord.format.lockAria")}
@@ -329,7 +329,7 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
               <div
                 key={id}
                 inert={id !== activeTabId}
-                className={`col-start-1 row-start-1 min-w-0 max-h-[min(18rem,38vh)] overflow-auto ${id === activeTabId ? "" : "invisible"}`}
+                className={`col-start-1 row-start-1 min-w-0 max-h-[min(24rem,46vh)] overflow-auto ${id === activeTabId ? "" : "invisible"}`}
               >
                 <div className="w-full flex flex-wrap items-stretch gap-1.5 p-1.5">{panels[id]}</div>
               </div>

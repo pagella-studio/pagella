@@ -32,7 +32,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName, onQuickOpen 
   return (
     <header
       data-tauri-drag-region
-      className="pagella-titlebar shrink-0 flex items-center justify-between px-4 gap-3 select-none"
+      className="pagella-titlebar shrink-0 flex items-center justify-between px-3.5 gap-3 select-none"
     >
       {/* Left Brand */}
       <div data-tauri-drag-region className="flex items-center gap-2">
@@ -40,11 +40,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName, onQuickOpen 
           src={appIconUrl}
           alt="Pagella"
           draggable={false}
-          className="w-6 h-6 object-contain shrink-0 pointer-events-none invert dark:invert-0"
+          className="w-5 h-5 object-contain shrink-0 pointer-events-none invert dark:invert-0"
         />
         <span
           data-tauri-drag-region
-          className="text-sm font-semibold tracking-tight text-(--text-primary)"
+          className="text-[13px] font-semibold tracking-tight text-(--text-primary)"
         >
           Pagella
         </span>
@@ -57,10 +57,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName, onQuickOpen 
           onClick={onQuickOpen}
           aria-label={t("editor.quickOpen.cmdLabel")}
           title={t("editor.quickOpen.cmdLabel")}
-          className="pagella-quick-open min-w-0 flex items-center gap-2 px-3 cursor-pointer truncate"
+          className="pagella-quick-open min-w-0 flex items-center justify-between gap-2 px-2.5 cursor-pointer"
         >
-          <Search aria-hidden="true" className="size-4 shrink-0" />
-          <span className="truncate">{activeFileName || t("editor.quickOpen.cmdLabel")}</span>
+          <span className="flex items-center gap-1.5 min-w-0">
+            <Search aria-hidden="true" className="size-3.5 shrink-0 opacity-75" />
+            <span className="truncate">{activeFileName || t("editor.quickOpen.cmdLabel")}</span>
+          </span>
+          <kbd className="pagella-kbd hidden sm:inline-flex shrink-0">Ctrl P</kbd>
         </button>
       ) : (
         <div data-tauri-drag-region className="min-w-0 text-xs text-(--text-secondary) truncate">{activeFileName || ""}</div>

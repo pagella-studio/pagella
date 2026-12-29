@@ -153,11 +153,15 @@ export function MarkdownEditorPane({ context, views }: {
 
   return (
     <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden" onPointerDownCapture={activate} onFocusCapture={activate}>
-      <div className="pagella-editor-toolbar shrink-0 h-9 px-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          {panelContext && panels.map((panel) => (
-            <Fragment key={panel.id}>{panel.renderToggle(panelContext)}</Fragment>
-          ))}
+      <div className="pagella-editor-toolbar shrink-0 h-9 px-3 flex items-center justify-between gap-2 overflow-hidden">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          {panelContext && panels.length > 0 && (
+            <div className="flex items-center gap-1 shrink-0">
+              {panels.map((panel) => (
+                <Fragment key={panel.id}>{panel.renderToggle(panelContext)}</Fragment>
+              ))}
+            </div>
+          )}
 
           {activeDoc && detached && (
             <div aria-label={t("editor.filePathAria")} className="flex min-w-0 items-center gap-1 text-[11.5px] text-(--text-secondary)">
@@ -197,7 +201,7 @@ export function MarkdownEditorPane({ context, views }: {
         </div>
 
         {activeDoc && surface && focused && (
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="pagella-editor-actions mord-scroll-fade flex items-center gap-1.5 min-w-0 max-w-full overflow-x-auto no-scrollbar">
             <div
               className="pagella-tool-group inline-flex items-center p-0.5 text-[11px]"
             >
@@ -288,7 +292,7 @@ export function MarkdownEditorPane({ context, views }: {
               className="pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) text-(--text-primary) hover:bg-(--pagella-accent-fill) disabled:opacity-40 flex items-center justify-center cursor-pointer"
             >
               {showsSavedNotice ? (
-                <Check className="w-3.5 h-3.5 text-emerald-500" />
+                <Check className="w-3.5 h-3.5 text-(--pagella-ok)" />
               ) : (
                 <Save className="w-3.5 h-3.5" />
               )}

@@ -354,30 +354,16 @@
 
 .mdt-git-code[data-status="A"],
 .mdt-git-code[data-status="?"] {
-  color: #26724c;
+  color: var(--pagella-ok);
 }
 
 .mdt-git-code[data-status="U"],
 .mdt-git-code[data-status="D"] {
-  color: #ad3b43;
+  color: var(--pagella-danger);
 }
 
 .mdt-git-code[data-status="M"] {
-  color: #835a16;
-}
-
-.dark .mdt-git-code[data-status="A"],
-.dark .mdt-git-code[data-status="?"] {
-  color: #91c7a8;
-}
-
-.dark .mdt-git-code[data-status="U"],
-.dark .mdt-git-code[data-status="D"] {
-  color: #f1a1aa;
-}
-
-.dark .mdt-git-code[data-status="M"] {
-  color: #d4b574;
+  color: var(--pagella-warn);
 }
 
 .mdt-git-icon {
@@ -442,11 +428,7 @@
 
 .mdt-git-error {
   white-space: pre-wrap;
-  color: #ad3b43;
-}
-
-.dark .mdt-git-error {
-  color: #f1a1aa;
+  color: var(--pagella-danger);
 }
 
 .mdt-git-empty {
@@ -613,17 +595,9 @@
 }
 
 .mdt-git-line-add {
-  background: #22875420;
+  background: var(--pagella-ok-fill);
 }
 
 .mdt-git-line-delete {
-  background: #cb404620;
-}
-
-.dark .mdt-git-line-add {
-  background: #45a97526;
-}
-
-.dark .mdt-git-line-delete {
-  background: #e4697329;
+  background: var(--pagella-danger-fill);
 }

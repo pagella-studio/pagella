@@ -78,6 +78,7 @@ interface WorkspaceViewProps {
   availableMathFonts: string[];
   settings: AppSettings;
   isDarkUi: boolean;
+  colorScheme: import("../types").ColorSchemeId;
   onUpdateMdPreset: (updated: MdToWordRules) => void;
   workspaceTrees: WorkspaceNode[];
   ribbonGroupWidths: Record<string, number>;
@@ -432,6 +433,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
   availableMathFonts,
   settings,
   isDarkUi,
+  colorScheme,
   onUpdateMdPreset,
   workspaceTrees,
   ribbonGroupWidths,
@@ -2106,6 +2108,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
             id={id}
             label={(active && itemByKey.get(active)?.label) || t("dock.workspaceTitle")}
             dark={isDarkUi}
+            colorScheme={colorScheme}
             detached={detached}
             items={detachedItems}
             drop={externalTarget?.kind === "tab" && externalTarget.windowId === id ? externalTarget : undefined}
@@ -2142,50 +2145,6 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
           </DockedWorkspaceContent>
         );
       })}
-
-      {/* Plugin Status Bar Strip (only rendered when plugins contribute status bar items) */}
-      {pluginStatusBarItems.length > 0 && (
-        <div className="pagella-statusbar shrink-0 h-6.5 px-3 flex items-center justify-between gap-3 text-[11px] select-none">
-          <div className="flex items-center gap-2 min-w-0">
-            {pluginStatusBarItems
-              .filter((i) => i.align !== "right")
-              .map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={item.title}
-                  onClick={item.onClick}
-                  className={
-                    item.onClick
-                      ? "hover:text-(--text-primary) cursor-pointer truncate"
-                      : "cursor-default truncate"
-                  }
-                >
-                  {item.text}
-                </button>
-              ))}
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {pluginStatusBarItems
-              .filter((i) => i.align === "right")
-              .map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={item.title}
-                  onClick={item.onClick}
-                  className={
-                    item.onClick
-                      ? "hover:text-(--text-primary) cursor-pointer"
-                      : "cursor-default"
-                  }
-                >
-                  {item.text}
-                </button>
-              ))}
-          </div>
-        </div>
-      )}
 
       {/* Context menu shared by workspace tab views. */}
       {createPortal(

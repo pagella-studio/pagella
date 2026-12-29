@@ -7,7 +7,7 @@ export const enSettings = {
   "settings.group.extensions": "Extensions",
   "settings.group.about": "About",
   "settings.nav.appearance": "Appearance",
-  "settings.nav.appearanceKeywords": "appearance theme light dark system language locale english chinese 外观 主题 语言",
+  "settings.nav.appearanceKeywords": "appearance theme light dark system color scheme palette neutral monochrome sage green language locale english chinese 外观 主题 配色 语言",
   "settings.nav.editor": "Editor",
   "settings.nav.editorKeywords": "editor markdown line numbers typewriter center caret auto save font size shortcut keybinding space highlight preview multi-page mord word caption recognition cross reference 编辑 快捷键 题注",
   "settings.nav.envStatus": "Dependencies",
@@ -34,6 +34,10 @@ export const enSettings = {
   "settings.appearance.themeSystemTitle": "System",
   "settings.appearance.themeLightTitle": "Light",
   "settings.appearance.themeDarkTitle": "Dark",
+  "settings.appearance.schemeHeading": "Color Scheme",
+  "settings.appearance.schemeDesc": "Applies to chrome, panels, buttons, and canvas in light and dark modes.",
+  "settings.appearance.schemeNeutralTitle": "Classic Monochrome",
+  "settings.appearance.schemeSageTitle": "Sage",
   "settings.appearance.languageHeading": "Language",
 
   // Editor settings

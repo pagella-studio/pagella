@@ -169,6 +169,7 @@ export function normalizePersistedMdToWordPresets(
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
+  colorScheme: "neutral",
   locale: "system",
   showLineNumbers: true,
   autoSave: false,
