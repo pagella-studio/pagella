@@ -3,6 +3,7 @@ import { redo, undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronRight, FileUp, Loader2, Redo2, RotateCcw, Rows2, Save, Undo2 } from "lucide-react";
+import { AnimatePresence } from "motion/react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import type { EditorTab, WorkspaceNode } from "../../types";
 import { extractMarkdownHeadings, getCurrentHeading } from "../../utils/markdownHeadings";
@@ -326,9 +327,11 @@ export function MarkdownEditorPane({ context, views }: {
             ))}
             <div className="relative flex-1 min-w-0 h-full overflow-hidden flex flex-col">
               <WorkspaceSplit first={renderEditorView("top")} second={hasSplit && renderEditorView("bottom")} />
-              {surface && focused && tools.map((tool) => (tool.keepMounted || tool.id === surface.openToolId) && (
-                <Fragment key={tool.id}>{tool.renderOverlay(surface.toolContext(tool))}</Fragment>
-              ))}
+              <AnimatePresence>
+                {surface && focused && tools.map((tool) => (tool.keepMounted || tool.id === surface.openToolId) && (
+                  <Fragment key={tool.id}>{tool.renderOverlay(surface.toolContext(tool))}</Fragment>
+                ))}
+              </AnimatePresence>
             </div>
           </div>
         )}

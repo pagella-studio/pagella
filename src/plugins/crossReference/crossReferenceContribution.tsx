@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { BookMarked, ArrowUpRight, X } from "lucide-react";
 import { EditorView } from "@codemirror/view";
 import { editorDocumentPath } from "../../documents/editorDocumentPath";
@@ -144,6 +144,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
   readFile: (path: string) => Promise<string>;
 }) {
   const { t: tr, locale } = useI18n();
+  const isPresent = useIsPresent();
   const { tabs } = useWorkspaceDocuments();
   const { document: doc, editorViews, settings, viewRef } = context;
   const { recognition } = settings;
@@ -570,8 +571,8 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
   return (
     <>
       {usagesPopover}
-      <AnimatePresence>
-        {context.expanded && (
+      <AnimatePresence propagate>
+        {isPresent && context.expanded && (
           <CrossReferencePicker
             key="crossref-picker"
             ownerDocument={context.ownerDocument}

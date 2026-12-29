@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { motion } from "motion/react";
+import { motion, useIsPresent } from "motion/react";
 import { BookMarked, X } from "lucide-react";
 import { SelectMenu } from "../../components/SelectMenu";
 import { useI18n, type MessageKey } from "../../i18n";
@@ -72,6 +72,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
   onClose,
 }) => {
   const { t } = useI18n();
+  const isPresent = useIsPresent();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(targets.length > 0 ? 1 : 0);
   const label = mode === "bibliography" ? t("editor.crossRef.labelBib") : t("editor.crossRef.labelCaption");
@@ -79,14 +80,15 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    inputRef.current?.focus();
-  }, [ownerDocument, mode]);
+    if (isPresent) inputRef.current?.focus();
+  }, [isPresent, ownerDocument, mode]);
 
   useEffect(() => {
     setQuery("");
   }, [mode]);
 
   useEffect(() => {
+    if (!isPresent) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return;
       if (event.key !== "Escape") return;
@@ -104,7 +106,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
     };
     ownerDocument.defaultView?.addEventListener("keydown", onKeyDown, true);
     return () => ownerDocument.defaultView?.removeEventListener("keydown", onKeyDown, true);
-  }, [onClose, ownerDocument]);
+  }, [isPresent, onClose, ownerDocument]);
 
   const currentName = currentDocPath.split(/[\\/]/).pop() || "";
   const currentGroupLabel = `${t("editor.crossRef.currentDoc")}${currentName ? ` · ${currentName}` : ""}`;
@@ -178,9 +180,10 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
       data-crossref-picker="true"
       role="dialog"
       aria-label={t("editor.crossRef.dialogAria", { label })}
+      inert={!isPresent}
       initial={{ opacity: 0, y: -8, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -6, scale: 0.98, pointerEvents: "none" }}
+      exit={{ opacity: 0, y: -8, scale: 0.97, transition: { duration: 0.2, ease: "easeInOut" } }}
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       style={{ transformOrigin: "top right" }}
       className="absolute right-3 top-3 z-30 w-[min(26rem,calc(100%-1.5rem))] overflow-hidden rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) text-(--text-primary) shadow-[0_10px_28px_rgba(24,24,27,0.14),0_2px_5px_rgba(24,24,27,0.08)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.46)]"
