@@ -27,6 +27,9 @@ interface WordLivePreviewProps {
 
 const HIGHLIGHT_GUTTER_X = 10;
 const IMAGE_REFRESH_MS = 2000;
+const MEASUREMENT_BATCH_SIZE = 96;
+const PAGE_RENDER_BATCH_SIZE = 24;
+const PAGINATION_FRAME_BUDGET_MS = 8;
 
 type PreviewImage = { kind: "image"; rawPath: string; alt: string; mdWidthSpec?: string; caption?: string; lineStart: number; lineEnd: number };
 
@@ -131,6 +134,10 @@ function findSafeSplitPoints(text: string): number[] {
     if (blocked[i]) continue;
     const prev = text[i - 1];
     const cur = text[i];
+    const previousCodeUnit = text.charCodeAt(i - 1);
+    const currentCodeUnit = text.charCodeAt(i);
+    if (previousCodeUnit >= 0xd800 && previousCodeUnit <= 0xdbff &&
+        currentCodeUnit >= 0xdc00 && currentCodeUnit <= 0xdfff) continue;
     if (isWordChar(prev) && isWordChar(cur)) continue;
     pts.push(i);
   }
@@ -213,7 +220,7 @@ function parseMarkdownForPreview(
     };
   }
 
-  while (i < lines.length && blocks.length < 400) {
+  while (i < lines.length) {
     const raw = lines[i];
     const s = raw.trim();
 
@@ -1364,6 +1371,11 @@ function renderSingleBlock(
   );
 }
 
+interface PreviewPage {
+  blocks: PreviewBlock[];
+  scrollable: boolean;
+}
+
 interface CachedBlockMetrics {
   mt: number;
   mb: number;
@@ -1431,27 +1443,28 @@ function getPageBlockRenderSig(
 }
 
 function reuseUnchangedPages(
-  prevPages: PreviewBlock[][],
-  nextPages: PreviewBlock[][],
+  prevPages: PreviewPage[],
+  nextPages: PreviewPage[],
   resolvedImages: Record<string, string>
-): PreviewBlock[][] {
+): PreviewPage[] {
   let anyChanged = prevPages.length !== nextPages.length;
   const merged = nextPages.map((nextPage, pIdx) => {
     const prevPage = prevPages[pIdx];
-    if (!prevPage || prevPage.length !== nextPage.length) {
+    if (!prevPage || prevPage.scrollable !== nextPage.scrollable ||
+        prevPage.blocks.length !== nextPage.blocks.length) {
       anyChanged = true;
       return nextPage;
     }
-    for (let i = 0; i < nextPage.length; i++) {
+    for (let i = 0; i < nextPage.blocks.length; i++) {
       const prevSig = getPageBlockRenderSig(
-        prevPage[i],
+        prevPage.blocks[i],
         resolvedImages,
-        i > 0 && prevPage[i - 1]?.kind === "table_caption"
+        i > 0 && prevPage.blocks[i - 1]?.kind === "table_caption"
       );
       const nextSig = getPageBlockRenderSig(
-        nextPage[i],
+        nextPage.blocks[i],
         resolvedImages,
-        i > 0 && nextPage[i - 1]?.kind === "table_caption"
+        i > 0 && nextPage.blocks[i - 1]?.kind === "table_caption"
       );
       if (prevSig !== nextSig) {
         anyChanged = true;
@@ -1465,6 +1478,7 @@ function reuseUnchangedPages(
 
 interface WordPageBodyProps {
   pageBlocks: PreviewBlock[];
+  scrollable: boolean;
   rules: MdToWordRules;
   darkPaper: boolean;
   pageActiveSourceLine: number | null;
@@ -1482,6 +1496,7 @@ interface WordPageBodyProps {
  */
 const WordPageBody = React.memo<WordPageBodyProps>(({
   pageBlocks,
+  scrollable,
   rules,
   darkPaper,
   pageActiveSourceLine,
@@ -1494,6 +1509,7 @@ const WordPageBody = React.memo<WordPageBodyProps>(({
 }) => (
   <div
     data-word-page-body="true"
+    tabIndex={scrollable ? 0 : undefined}
     style={{
       position: "absolute",
       top: `${padTop}px`,
@@ -1503,7 +1519,7 @@ const WordPageBody = React.memo<WordPageBodyProps>(({
       padding: `0 ${HIGHLIGHT_GUTTER_X}px`,
       boxSizing: "border-box",
     }}
-    className="overflow-hidden flow-root"
+    className={scrollable ? "overflow-x-hidden overflow-y-auto flow-root" : "overflow-hidden flow-root"}
   >
     {pageBlocks.map((blk, blkIdx) =>
       renderSingleBlock(
@@ -1522,6 +1538,7 @@ const WordPageBody = React.memo<WordPageBodyProps>(({
 ));
 
 interface WordPageSheetProps {
+  bodyScrollable: boolean;
   pIdx: number;
   pageNum: number;
   pageBlocks: PreviewBlock[];
@@ -1558,6 +1575,7 @@ interface WordPageSheetProps {
  * cursor across lines never re-renders unaffected pages.
  */
 const WordPageSheet = React.memo<WordPageSheetProps>(({
+  bodyScrollable,
   pIdx,
   pageNum,
   pageBlocks,
@@ -1645,6 +1663,7 @@ const WordPageSheet = React.memo<WordPageSheetProps>(({
         {/* Main Page Body Content Box — exact pixel-identical width & height as measureRef */}
         <WordPageBody
           pageBlocks={pageBlocks}
+          scrollable={bodyScrollable}
           rules={rules}
           darkPaper={darkPaper}
           pageActiveSourceLine={pageActiveSourceLine}
@@ -1830,7 +1849,14 @@ const PaginatedWordSheets = React.memo<{
 
   const measureRef = useRef<HTMLDivElement>(null);
   const scratchPRef = useRef<HTMLParagraphElement>(null);
-  const [pages, setPages] = useState<PreviewBlock[][]>(() => [blocks]);
+  const [pages, setPages] = useState<PreviewPage[]>([{ blocks: [], scrollable: false }]);
+  const [renderedLimit, setRenderedLimit] = useState(PAGE_RENDER_BATCH_SIZE);
+  const [measurementProgress, setMeasurementProgress] = useState({ signature: -1, offset: 0 });
+  const measuredBlocksRef = useRef<{
+    signature: number;
+    metrics: Map<string, { value: CachedBlockMetrics; cacheable: boolean }>;
+  }>({ signature: -1, metrics: new Map() });
+  const [layoutError, setLayoutError] = useState<{ signature: number; error: unknown }>();
   const layoutEnvVersionRef = useRef(0);
   const layoutEnvVersion = useMemo(() => {
     layoutEnvVersionRef.current += 1;
@@ -1888,14 +1914,16 @@ const PaginatedWordSheets = React.memo<{
     return missing;
   }, [showMeasure, blocks, blockKeys, layoutEnvVersion]);
 
-  // Measure only uncached unzoomed block heights on demand, then immediately unmount the offscreen DOM
+  const measurementOffset = measurementProgress.signature === measureSig ? measurementProgress.offset : 0;
+  const measurementBatch = useMemo(
+    () => unmeasuredIndices.slice(measurementOffset, measurementOffset + MEASUREMENT_BATCH_SIZE),
+    [unmeasuredIndices, measurementOffset],
+  );
+
+  // Bound offscreen DOM work per frame while retaining measured heights across batches.
   useLayoutEffect(() => {
-    if (!showMeasure) return;
-    if (blocks.length === 0) {
-      setPages([[]]);
-      setMeasuredSig(measureSig);
-      return;
-    }
+    if (!visible || !showMeasure) return;
+    const frameWindow = ownerDocument.defaultView ?? window;
 
     let cache = metricsCacheRef.current;
     if (cache.envVersion !== layoutEnvVersion) {
@@ -1909,6 +1937,11 @@ const PaginatedWordSheets = React.memo<{
 
     const container = measureRef.current;
     const scratchP = scratchPRef.current;
+    if (!container || !scratchP) return;
+    if (measuredBlocksRef.current.signature !== measureSig) {
+      measuredBlocksRef.current = { signature: measureSig, metrics: new Map() };
+    }
+    const measuredThisPass = measuredBlocksRef.current.metrics;
     const bodyFontPx = body.font_size_pt * 1.25;
     const lineHeightPx = Math.max(14, bodyFontPx * body.line_spacing);
     const indentCss =
@@ -1919,17 +1952,16 @@ const PaginatedWordSheets = React.memo<{
     const safeMaxHeightPx = Math.max(200, contentMaxHeightPx - 16);
 
     // Harvest metrics for newly-mounted uncached blocks
-    const measuredThisPass = new Map<string, CachedBlockMetrics>();
-    if (unmeasuredIndices.length > 0 && container) {
+    if (measurementBatch.length > 0) {
       const children = Array.from(container.children) as HTMLElement[];
-      for (let k = 0; k < unmeasuredIndices.length && k < children.length; k++) {
-        const idx = unmeasuredIndices[k];
+      for (let k = 0; k < measurementBatch.length; k++) {
+        const idx = measurementBatch[k];
         const child = children[k];
         const blk = blocks[idx];
         const blkKey = blockKeys[idx];
         if (!blk || !child) continue;
 
-        const style = window.getComputedStyle(child);
+        const style = frameWindow.getComputedStyle(child);
         const mt = parseFloat(style.marginTop) || 0;
         const mb = parseFloat(style.marginBottom) || 0;
         const h = child.getBoundingClientRect().height;
@@ -1950,24 +1982,19 @@ const PaginatedWordSheets = React.memo<{
           metrics.listItemHeights = liNodes.map((li) => li.getBoundingClientRect().height);
         }
 
-        measuredThisPass.set(blkKey, metrics);
-
-        // Avoid caching unloaded image heights so onImageLoaded triggers an accurate re-measure
-        let cacheable = true;
-        if (blk.kind === "image" || blk.kind === "figure_group") {
-          const imgs = Array.from(child.querySelectorAll("img"));
-          if (imgs.some((img) => !img.complete || img.naturalHeight === 0)) {
-            cacheable = false;
-          }
-        }
-        if (cacheable) {
-          if (cache.blocks.size >= 2000) {
-            const oldest = cache.blocks.keys().next().value;
-            if (oldest !== undefined) cache.blocks.delete(oldest);
-          }
-          cache.blocks.set(blkKey, metrics);
-        }
+        // Unloaded images can be measured provisionally but must be remeasured on load.
+        const cacheable = (blk.kind !== "image" && blk.kind !== "figure_group") ||
+          Array.from(child.querySelectorAll("img")).every((img) => img.complete && img.naturalHeight > 0);
+        measuredThisPass.set(blkKey, { value: metrics, cacheable });
       }
+    }
+
+    const nextOffset = measurementOffset + measurementBatch.length;
+    if (nextOffset < unmeasuredIndices.length) {
+      const frame = frameWindow.requestAnimationFrame(() => {
+        setMeasurementProgress({ signature: measureSig, offset: nextOffset });
+      });
+      return () => frameWindow.cancelAnimationFrame(frame);
     }
 
     const mathCfgForMeasure = {
@@ -1984,7 +2011,6 @@ const PaginatedWordSheets = React.memo<{
       const pKey = `${continued ? 1 : 0}:${splitNext ? 1 : 0}:${text}`;
       const hit = cache.paraSplits.get(pKey);
       if (hit !== undefined) return hit;
-      if (!scratchP) return lineHeightPx;
       scratchP.style.fontFamily = fontStack;
       scratchP.style.textIndent = continued ? "0" : indentCss;
       scratchP.style.marginBottom = "0px";
@@ -1999,14 +2025,14 @@ const PaginatedWordSheets = React.memo<{
       return measured;
     };
 
-    const resultPages: PreviewBlock[][] = [];
+    const resultPages: PreviewPage[] = [];
     let currentPage: PreviewBlock[] = [];
     let usedHeight = 0;
     let prevMb = 0;
 
     const flushPage = () => {
       if (currentPage.length > 0) {
-        resultPages.push(currentPage);
+        resultPages.push({ blocks: currentPage, scrollable: usedHeight > contentMaxHeightPx });
         currentPage = [];
         usedHeight = 0;
         prevMb = 0;
@@ -2027,86 +2053,101 @@ const PaginatedWordSheets = React.memo<{
     };
 
     /** Flow a paragraph block across pages cleanly line-by-line when it overflows remaining height. */
-    const placeParagraph = (
+    const placeParagraph = function* (
       text: string,
       continued: boolean,
       initialH: number,
       mb: number,
       lineStart: number,
       lineEnd: number
-    ) => {
-      let remText = text;
+    ) {
+      const points = findSafeSplitPoints(text);
+      points.push(text.length);
+      let offset = 0;
+      let firstPoint = 0;
       let isCont = continued;
-      let curH = initialH;
-      let safety = 0;
+      let height = initialH;
 
-      while (remText.length > 0 && safety < 24) {
-        safety++;
+      // Each pass consumes text or moves it from a nonempty page to an empty one.
+      while (offset < text.length) {
+        yield;
         const gap = currentPage.length === 0 ? 0 : prevMb;
         const remaining = safeMaxHeightPx - usedHeight - gap;
 
-        if (curH <= remaining) {
+        if (height <= remaining) {
           pushWholeBlock(
-            { kind: "p", text: remText, continued: isCont, splitNext: false, lineStart, lineEnd },
-            0,
-            curH,
-            mb
+            { kind: "p", text: text.slice(offset), continued: isCont, splitNext: false, lineStart, lineEnd },
+            0, height, mb
           );
           return;
         }
 
-        // If enough space remains for at least ~1.8 lines, binary-search the longest fitting prefix
-        if (scratchP && remaining >= lineHeightPx * 1.8) {
-          const pts = findSafeSplitPoints(remText);
-          let lo = 0;
-          let hi = pts.length - 1;
-          let bestIdx = -1;
-          let bestH = 0;
-
-          while (lo <= hi) {
-            const mid = (lo + hi) >> 1;
-            const splitPos = pts[mid];
-            const candHead = remText.slice(0, splitPos).trimEnd();
-            const h = measureParagraphHeight(candHead, isCont, true);
-            if (h <= remaining) {
-              bestIdx = mid;
-              bestH = h;
+        if (remaining >= lineHeightPx * 1.8) {
+          // Probe progressively larger prefixes before binary-searching the first
+          // overflow. This avoids laying out the entire remaining paragraph per page.
+          let lo = firstPoint;
+          let hi = firstPoint;
+          let step = 1;
+          let best = -1;
+          let bestHeight = 0;
+          const measurePrefix = (index: number) => measureParagraphHeight(
+            text.slice(offset, points[index]).trimEnd(), isCont, points[index] < text.length
+          );
+          while (true) {
+            const measured = measurePrefix(hi);
+            if (measured > remaining) break;
+            best = hi;
+            bestHeight = measured;
+            if (hi === points.length - 1) break;
+            lo = hi + 1;
+            hi = Math.min(hi + step, points.length - 1);
+            step *= 2;
+          }
+          let right = hi - 1;
+          while (lo <= right && best !== points.length - 1) {
+            const mid = Math.floor((lo + right) / 2);
+            const measured = measurePrefix(mid);
+            if (measured <= remaining) {
+              best = mid;
+              bestHeight = measured;
               lo = mid + 1;
             } else {
-              hi = mid - 1;
+              right = mid - 1;
             }
           }
 
-          if (bestIdx >= 0) {
-            const splitPos = pts[bestIdx];
-            const head = remText.slice(0, splitPos).trimEnd();
-            const tail = remText.slice(splitPos).trimStart();
-            if (head.length > 0 && tail.length > 0) {
+          if (best >= firstPoint) {
+            const split = points[best];
+            const head = text.slice(offset, split).trimEnd();
+            if (head) {
+              let next = split;
+              while (next < text.length && /\s/.test(text[next])) next++;
+              const hasMore = next < text.length;
               pushWholeBlock(
-                { kind: "p", text: head, continued: isCont, splitNext: true, lineStart, lineEnd },
-                0,
-                bestH,
-                0
+                { kind: "p", text: head, continued: isCont, splitNext: hasMore, lineStart, lineEnd },
+                0, bestHeight, hasMore ? 0 : mb
               );
+              if (!hasMore) return;
               flushPage();
-              remText = tail;
+              offset = next;
+              firstPoint = best + 1;
+              while (points[firstPoint] <= offset) firstPoint++;
               isCont = true;
-              curH = measureParagraphHeight(remText, true, false);
+              height = Infinity;
               continue;
             }
           }
         }
 
-        // Otherwise move to next page (or force place if already on an empty page)
         if (currentPage.length > 0) {
           flushPage();
-          curH = measureParagraphHeight(remText, isCont, false);
         } else {
+          const rest = text.slice(offset);
+          // An indivisible span can overflow the page body, which then scrolls.
+          const actualHeight = Number.isFinite(height) ? height : measureParagraphHeight(rest, isCont);
           pushWholeBlock(
-            { kind: "p", text: remText, continued: isCont, splitNext: false, lineStart, lineEnd },
-            0,
-            curH,
-            mb
+            { kind: "p", text: rest, continued: isCont, splitNext: false, lineStart, lineEnd },
+            0, actualHeight, mb
           );
           return;
         }
@@ -2117,20 +2158,20 @@ const PaginatedWordSheets = React.memo<{
      * Flow a table row-by-row across pages. Each continuation repeats the
      * header row, just like Word, so rows are never clipped by the page body.
      */
-    const placeTable = (
+    const placeTable = function* (
       blk: Extract<PreviewBlock, { kind: "table" }>,
       headerHeight: number,
       rowHeights: number[],
       mt: number,
       mb: number
-    ) => {
+    ) {
       const totalRows = blk.rows.length;
       if (totalRows === 0) return;
 
       let start = 0;
-      let safety = 0;
-      while (start < totalRows && safety < 500) {
-        safety++;
+      // An empty page always takes at least one row, including oversized rows.
+      while (start < totalRows) {
+        yield;
         const isFirstFragment = start === 0;
         const fragmentMt = isFirstFragment ? mt : 0;
         const gap = currentPage.length === 0 ? fragmentMt : Math.max(prevMb, fragmentMt);
@@ -2153,8 +2194,7 @@ const PaginatedWordSheets = React.memo<{
             flushPage();
             continue;
           }
-          // A single row taller than a page cannot be split further without
-          // breaking cell contents; keep one row visible rather than looping.
+          // Keep an indivisible row on its own page, with scrolling if it overflows.
           take = 1;
           accH = headerHeight + (rowHeights[start] ?? lineHeightPx);
         }
@@ -2177,133 +2217,166 @@ const PaginatedWordSheets = React.memo<{
       }
     };
 
-    for (let idx = 0; idx < blocks.length; idx++) {
-      const blk = blocks[idx];
-      if (!blk) continue;
-      const blkKey = blockKeys[idx];
-      const metrics = measuredThisPass.get(blkKey) ?? cache.blocks.get(blkKey);
-      if (!metrics) continue;
+    function* paginate() {
+      for (let idx = 0; idx < blocks.length; idx++) {
+        yield;
+        const blk = blocks[idx];
+        if (!blk) continue;
+        const blkKey = blockKeys[idx];
+        const metrics = measuredThisPass.get(blkKey)?.value ?? cache.blocks.get(blkKey);
+        if (!metrics) throw new Error(`Missing preview measurement for block ${idx + 1}`);
 
-      const { mt, mb, h } = metrics;
+        const { mt, mb, h } = metrics;
 
-      const forceBreak = blk.kind === "heading" && blk.pageBreakBefore;
-      if (forceBreak && currentPage.length > 0) {
-        flushPage();
-      }
-
-      const gap = currentPage.length === 0 ? mt : Math.max(prevMb, mt);
-      const fits = usedHeight + gap + h <= safeMaxHeightPx;
-
-      // Keep headings and table captions together with following content near page bottom
-      if ((blk.kind === "heading" || blk.kind === "table_caption") && fits && currentPage.length > 0) {
-        const afterRem = safeMaxHeightPx - (usedHeight + gap + h + mb);
-        if (afterRem < lineHeightPx * 2.1) {
+        const forceBreak = blk.kind === "heading" && blk.pageBreakBefore;
+        if (forceBreak && currentPage.length > 0) {
           flushPage();
+        }
+
+        const gap = currentPage.length === 0 ? mt : Math.max(prevMb, mt);
+        const fits = usedHeight + gap + h <= safeMaxHeightPx;
+
+        // Keep headings and table captions together with following content near page bottom
+        if ((blk.kind === "heading" || blk.kind === "table_caption") && fits && currentPage.length > 0) {
+          const afterRem = safeMaxHeightPx - (usedHeight + gap + h + mb);
+          if (afterRem < lineHeightPx * 2.1) {
+            flushPage();
+            pushWholeBlock(blk, mt, h, mb);
+            continue;
+          }
+        }
+
+        if (fits) {
           pushWholeBlock(blk, mt, h, mb);
           continue;
         }
-      }
 
-      if (fits) {
+        if (blk.kind === "p") {
+          yield* placeParagraph(blk.text, false, h, mb, blk.lineStart, blk.lineEnd);
+          continue;
+        }
+
+        if (blk.kind === "table" && blk.rows.length > 0 && metrics.tableRowHeights) {
+          yield* placeTable(blk, metrics.tableHeaderHeight || 0, metrics.tableRowHeights, mt, mb);
+          continue;
+        }
+
+        if (blk.kind === "figure_group" && metrics.figureSectionHeights) {
+          const heights = metrics.figureSectionHeights;
+          let start = 0;
+          while (start < heights.length) {
+            yield;
+            const fragmentMt = start === 0 ? mt : 0;
+            const gap = currentPage.length ? Math.max(prevMb, fragmentMt) : fragmentMt;
+            const available = safeMaxHeightPx - usedHeight - gap;
+            let end = start;
+            let height = 0;
+            while (end < heights.length && height + heights[end] <= available) {
+              height += heights[end++];
+            }
+            if (end === start) {
+              if (currentPage.length) {
+                flushPage();
+                continue;
+              }
+              height = heights[end++];
+            }
+            const images = blk.images.slice(start * blk.columns, end * blk.columns);
+            const total = end === heights.length ? blk.total : undefined;
+            pushWholeBlock({
+              ...blk, images, total, continued: start > 0,
+              lineStart: images[0].lineStart,
+              lineEnd: total?.line ?? images[images.length - 1].lineEnd,
+            }, fragmentMt, height, total ? mb : 0);
+            start = end;
+            if (start < heights.length) flushPage();
+          }
+          continue;
+        }
+
+        // Split long lists between items if current page still has meaningful space
+        if ((blk.kind === "ul" || blk.kind === "ol") && blk.items.length > 2 && metrics.listItemHeights) {
+          const itemHeights = metrics.listItemHeights;
+          let start = 0;
+          while (start < blk.items.length) {
+            yield;
+            const curGap = currentPage.length === 0 ? mt : Math.max(prevMb, mt);
+            const avail = safeMaxHeightPx - usedHeight - curGap;
+            let accH = 0;
+            let take = 0;
+            for (let k = start; k < itemHeights.length; k++) {
+              const lh = itemHeights[k] + (k > start ? 4 : 0);
+              if (accH + lh <= avail) {
+                accH += lh;
+                take++;
+              } else {
+                break;
+              }
+            }
+            if (take === 0) {
+              if (currentPage.length > 0) {
+                flushPage();
+                continue;
+              }
+              take = 1;
+              accH = itemHeights[start] ?? lineHeightPx;
+            }
+            const sliceItems = blk.items.slice(start, start + take);
+            const sliceLines = blk.itemLines.slice(start, start + take);
+            const sStart = sliceLines[0] ?? blk.lineStart;
+            const sEnd = sliceLines[sliceLines.length - 1] ?? blk.lineEnd;
+            const subBlk: PreviewBlock =
+              blk.kind === "ol"
+                ? { kind: "ol", items: sliceItems, itemLines: sliceLines, startIndex: start + 1, lineStart: sStart, lineEnd: sEnd }
+                : { kind: "ul", items: sliceItems, itemLines: sliceLines, lineStart: sStart, lineEnd: sEnd };
+            pushWholeBlock(subBlk, start === 0 ? mt : 0, accH, start + take >= blk.items.length ? mb : 0);
+            start += take;
+            if (start < blk.items.length) flushPage();
+          }
+          continue;
+        }
+
+        // Non-splittable block (table, quote, etc.): move to next page if current isn't empty
+        if (currentPage.length > 0) {
+          flushPage();
+        }
         pushWholeBlock(blk, mt, h, mb);
-        continue;
       }
-
-      if (blk.kind === "p") {
-        placeParagraph(blk.text, false, h, mb, blk.lineStart, blk.lineEnd);
-        continue;
-      }
-
-      if (blk.kind === "table" && blk.rows.length > 0 && metrics.tableRowHeights) {
-        placeTable(blk, metrics.tableHeaderHeight || 0, metrics.tableRowHeights, mt, mb);
-        continue;
-      }
-
-      if (blk.kind === "figure_group" && metrics.figureSectionHeights) {
-        const heights = metrics.figureSectionHeights;
-        let start = 0;
-        while (start < heights.length) {
-          const fragmentMt = start === 0 ? mt : 0;
-          const gap = currentPage.length ? Math.max(prevMb, fragmentMt) : fragmentMt;
-          const available = safeMaxHeightPx - usedHeight - gap;
-          let end = start;
-          let height = 0;
-          while (end < heights.length && height + heights[end] <= available) {
-            height += heights[end++];
-          }
-          if (end === start) {
-            if (currentPage.length) {
-              flushPage();
-              continue;
-            }
-            height = heights[end++];
-          }
-          const images = blk.images.slice(start * blk.columns, end * blk.columns);
-          const total = end === heights.length ? blk.total : undefined;
-          pushWholeBlock({
-            ...blk, images, total, continued: start > 0,
-            lineStart: images[0].lineStart,
-            lineEnd: total?.line ?? images[images.length - 1].lineEnd,
-          }, fragmentMt, height, total ? mb : 0);
-          start = end;
-          if (start < heights.length) flushPage();
-        }
-        continue;
-      }
-
-      // Split long lists between items if current page still has meaningful space
-      if ((blk.kind === "ul" || blk.kind === "ol") && blk.items.length > 2 && metrics.listItemHeights) {
-        const itemHeights = metrics.listItemHeights;
-        let start = 0;
-        while (start < blk.items.length) {
-          const curGap = currentPage.length === 0 ? mt : Math.max(prevMb, mt);
-          const avail = safeMaxHeightPx - usedHeight - curGap;
-          let accH = 0;
-          let take = 0;
-          for (let k = start; k < itemHeights.length; k++) {
-            const lh = itemHeights[k] + (k > start ? 4 : 0);
-            if (accH + lh <= avail) {
-              accH += lh;
-              take++;
-            } else {
-              break;
-            }
-          }
-          if (take === 0) {
-            if (currentPage.length > 0) {
-              flushPage();
-              continue;
-            }
-            take = 1;
-            accH = itemHeights[start] ?? lineHeightPx;
-          }
-          const sliceItems = blk.items.slice(start, start + take);
-          const sliceLines = blk.itemLines.slice(start, start + take);
-          const sStart = sliceLines[0] ?? blk.lineStart;
-          const sEnd = sliceLines[sliceLines.length - 1] ?? blk.lineEnd;
-          const subBlk: PreviewBlock =
-            blk.kind === "ol"
-              ? { kind: "ol", items: sliceItems, itemLines: sliceLines, startIndex: start + 1, lineStart: sStart, lineEnd: sEnd }
-              : { kind: "ul", items: sliceItems, itemLines: sliceLines, lineStart: sStart, lineEnd: sEnd };
-          pushWholeBlock(subBlk, start === 0 ? mt : 0, accH, start + take >= blk.items.length ? mb : 0);
-          start += take;
-          if (start < blk.items.length) flushPage();
-        }
-        continue;
-      }
-
-      // Non-splittable block (table, quote, etc.): move to next page if current isn't empty
-      if (currentPage.length > 0) {
-        flushPage();
-      }
-      pushWholeBlock(blk, mt, h, mb);
+      flushPage();
     }
 
-    flushPage();
-    const nextPages = resultPages.length > 0 ? resultPages : [[]];
-    setPages((prevPages) => reuseUnchangedPages(prevPages, nextPages, resolvedImages));
-    setMeasuredSig(measureSig);
-  }, [showMeasure, measureSig, blocks, blockKeys, unmeasuredIndices, layoutEnvVersion, contentMaxHeightPx, rules, body.font_size_pt, body.line_spacing, body.first_line_indent_chars, body.align, monoStack, fontStack, resolvedImages]);
+    const pagination = paginate();
+    let frame = 0;
+    const advancePagination = () => {
+      try {
+        const deadline = performance.now() + PAGINATION_FRAME_BUDGET_MS;
+        do {
+          if (pagination.next().done) {
+            // Keep the full pass available until pagination completes, even if the
+            // reusable cache would evict some of its metrics.
+            for (const [key, { value, cacheable }] of measuredThisPass) {
+              if (!cacheable) continue;
+              if (cache.blocks.size >= 2000) {
+                const oldest = cache.blocks.keys().next().value;
+                if (oldest !== undefined) cache.blocks.delete(oldest);
+              }
+              cache.blocks.set(key, value);
+            }
+            measuredThisPass.clear();
+            const nextPages = resultPages.length ? resultPages : [{ blocks: [], scrollable: false }];
+            setPages((previous) => reuseUnchangedPages(previous, nextPages, resolvedImages));
+            setMeasuredSig(measureSig);
+            return;
+          }
+        } while (performance.now() < deadline);
+        frame = frameWindow.requestAnimationFrame(advancePagination);
+      } catch (error) {
+        setLayoutError({ signature: measureSig, error });
+      }
+    };
+    advancePagination();
+    return () => frameWindow.cancelAnimationFrame(frame);
+  }, [visible, ownerDocument, showMeasure, measureSig, blocks, blockKeys, unmeasuredIndices, measurementBatch, measurementOffset, layoutEnvVersion, contentMaxHeightPx, rules, body.font_size_pt, body.line_spacing, body.first_line_indent_chars, body.align, monoStack, fontStack, resolvedImages]);
 
   const headerResolved = (header_footer.header_text || "")
     .replace("{title}", fileName)
@@ -2321,13 +2394,23 @@ const PaginatedWordSheets = React.memo<{
   };
 
   const totalPages = pages.length;
+  const mountedPageCount = Math.min(renderedLimit, totalPages);
+  const isPaginating = showMeasure || mountedPageCount < totalPages;
+  useEffect(() => {
+    if (!visible) return;
+    const frameWindow = ownerDocument.defaultView ?? window;
+    const nextLimit = Math.max(PAGE_RENDER_BATCH_SIZE, Math.min(mountedPageCount + PAGE_RENDER_BATCH_SIZE, totalPages));
+    if (nextLimit === renderedLimit) return;
+    const frame = frameWindow.requestAnimationFrame(() => setRenderedLimit(nextLimit));
+    return () => frameWindow.cancelAnimationFrame(frame);
+  }, [visible, ownerDocument, mountedPageCount, totalPages, renderedLimit]);
   const contentStats = useMemo(() => countPreviewBlocks(blocks), [blocks]);
   const onStatsChangeRef = useRef(onStatsChange);
   onStatsChangeRef.current = onStatsChange;
   useEffect(() => {
     // Wait until the current blocks have completed their pagination measurement so
     // the page count and text counts always describe the same rendered revision.
-    if (showMeasure) return;
+    if (!visible || isPaginating) return;
     onStatsChangeRef.current?.({
       pages: totalPages,
       words: contentStats.words,
@@ -2335,7 +2418,7 @@ const PaginatedWordSheets = React.memo<{
       tables: contentStats.tables,
       formulas: contentStats.formulas,
     });
-  }, [showMeasure, totalPages, contentStats, docPath, onStatsChange]);
+  }, [visible, isPaginating, totalPages, contentStats, docPath, onStatsChange]);
   // Auto multi-page layout just like Microsoft Word: split into 2/3/N columns when zoomed out enough
   const availViewportW = Math.max(240, (viewportWidth || 800) - 48);
   const scaledPageW = pageWidthPx * zoom;
@@ -2376,11 +2459,11 @@ const PaginatedWordSheets = React.memo<{
       ? "text-right"
       : "text-center";
 
-  // Mount offscreen measurement nodes ONLY for uncached blocks during the single synchronous measurement frame
+  // Mount only the uncached blocks in the current measurement batch.
   const measureNodes = useMemo(
     () =>
-      showMeasure && unmeasuredIndices.length > 0
-        ? unmeasuredIndices.map((idx) =>
+      visible && showMeasure
+        ? measurementBatch.map((idx) =>
             renderSingleBlock(
               blocks[idx],
               idx,
@@ -2394,13 +2477,13 @@ const PaginatedWordSheets = React.memo<{
             )
           )
         : null,
-    [showMeasure, unmeasuredIndices, blocks, rules, resolvedImages, handleImageLoaded]
+    [visible, showMeasure, measurementBatch, blocks, rules, resolvedImages, handleImageLoaded]
   );
 
   // Precompute page line bounds once per pagination pass so cursor movement only re-renders the active page(s).
   const pageRanges = useMemo(
     () =>
-      pages.map((pageBlocks) => {
+      pages.map(({ blocks: pageBlocks }) => {
         if (pageBlocks.length === 0) return { start: 0, end: 0 };
         let start = pageBlocks[0].lineStart;
         let end = pageBlocks[0].lineEnd;
@@ -2416,7 +2499,7 @@ const PaginatedWordSheets = React.memo<{
   // Each sheet is laid out at 100% and visually scaled inside a fixed-size viewport.
   // Using transform (instead of CSS zoom) keeps line wrapping identical at every zoom
   // level to the unzoomed height measurement, so a zoomed page can never grow a clipped tail line.
-  const renderedPageCards = pages.map((pageBlocks, pIdx) => {
+  const renderedPageCards = pages.slice(0, mountedPageCount).map(({ blocks: pageBlocks, scrollable }, pIdx) => {
     const pageNum = pIdx + 1;
     const range = pageRanges[pIdx] || { start: 0, end: 0 };
     const pageActiveSourceLine =
@@ -2433,6 +2516,7 @@ const PaginatedWordSheets = React.memo<{
         pIdx={pIdx}
         pageNum={pageNum}
         pageBlocks={pageBlocks}
+        bodyScrollable={scrollable}
         pageLineStart={range.start}
         pageLineEnd={range.end}
         pageActiveSourceLine={pageActiveSourceLine}
@@ -2462,15 +2546,18 @@ const PaginatedWordSheets = React.memo<{
     );
   });
 
+  if (layoutError?.signature === measureSig) throw layoutError.error;
+
   return (
     <div
       style={{ fontFamily: fontStack }}
       className="relative flex flex-col items-center"
       data-word-preview-root="true"
       data-word-total-pages={totalPages}
+      aria-busy={isPaginating}
     >
-      {/* On-demand offscreen measurement container: mounted ONLY during pagination measurement, 0 DOM nodes at rest */}
-      {showMeasure && (
+      {isPaginating && <div role="status" className="py-2 text-xs text-(--text-secondary)">{tr("mord.preview.paginating")}</div>}
+      {visible && showMeasure && (
         <div
           aria-hidden="true"
           style={{

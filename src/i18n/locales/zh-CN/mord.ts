@@ -31,6 +31,7 @@ export const zhMord = {
   "mord.toolbar.exportExt": "导出 .{ext}",
   "mord.toolbar.exportWord": "导出 Word",
   "mord.preview.errorBoundary": "预览刷新异常",
+  "mord.preview.paginating": "正在生成预览…",
   "mord.preview.sampleFileName": "示例文档",
   "mord.preview.missingImage": "未找到图片：{path}",
   "mord.preview.pageOfTotal": "第 {page} 页 / 共 {total} 页",

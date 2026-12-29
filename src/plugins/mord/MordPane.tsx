@@ -549,12 +549,13 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
   const publishDocumentStats = useCallback(
     (stats: PreviewRenderStats) => {
       if (!showWordPanel) return;
+      onLayoutChange();
       publishPreviewStats({
         ...stats,
         hasDocument,
       });
     },
-    [hasDocument, showWordPanel]
+    [hasDocument, onLayoutChange, showWordPanel]
   );
 
   const previewSourceMarkdown = useMemo(() => {

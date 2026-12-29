@@ -33,6 +33,7 @@ export const enMord: Record<keyof typeof zhMord, string> = {
   "mord.toolbar.exportExt": "Export .{ext}",
   "mord.toolbar.exportWord": "Export Word",
   "mord.preview.errorBoundary": "Preview refresh error",
+  "mord.preview.paginating": "Generating preview…",
   "mord.preview.sampleFileName": "Sample Document",
   "mord.preview.missingImage": "Image not found: {path}",
   "mord.preview.pageOfTotal": "Page {page} of {total}",
