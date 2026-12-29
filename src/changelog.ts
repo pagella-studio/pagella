@@ -16,6 +16,20 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.5.0",
+    date: "2026-12-29",
+    summary: "新增 Folio 配色方案，优化主题与编辑区显示，并修复改写审查与右键菜单遮挡",
+    items: [
+      { tag: "feat", text: "新增 Folio 配色方案，支持浅色与深色，应用于界面、编辑区和 mord 预览" },
+      { tag: "ui", text: "配色方案显示选中勾号和键盘焦点轮廓" },
+      { tag: "ui", text: "提亮 Folio 深色编辑区，加强浅色灰绿配色" },
+      { tag: "ui", text: "增强编辑区当前行边框与行号提示，减轻 mord 预览的高亮底色" },
+      { tag: "fix", text: "切换浅色和深色时，mord 纸张与界面同步更新" },
+      { tag: "fix", text: "打开编辑区右键菜单时，滚动条不会遮挡菜单" },
+      { tag: "fix", text: "从插件打开改写审查时，自动显示目标文档，并在编辑器中显示表格差异" },
+    ],
+  },
+  {
     version: "1.4.1",
     date: "2026-12-29",
     summary: "修复保存时 mord 预览高亮框闪烁与编辑器交叉引用悬停误触发",
@@ -134,6 +148,20 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.5.0",
+    date: "2026-12-29",
+    summary: "Add the Folio color scheme, refine theme and editor visuals, and fix review and context menu issues",
+    items: [
+      { tag: "feat", text: "Add the Folio color scheme with light and dark modes for the app chrome, editor, and mord preview" },
+      { tag: "ui", text: "Show a selected checkmark and keyboard focus outline on color scheme cards" },
+      { tag: "ui", text: "Brighten the Folio dark editor surface and strengthen the light Sage palette" },
+      { tag: "ui", text: "Strengthen the editor active-line border and gutter indicator while softening the mord preview highlight fill" },
+      { tag: "fix", text: "Keep mord preview paper synchronized with the interface when switching between light and dark modes" },
+      { tag: "fix", text: "Prevent overlay scrollbars from covering the editor context menu" },
+      { tag: "fix", text: "Reveal the target document automatically when opening a rewrite review from a plugin and show table diffs in the editor" },
+    ],
+  },
   {
     version: "1.4.1",
     date: "2026-12-29",
