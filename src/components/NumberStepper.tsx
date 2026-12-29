@@ -41,7 +41,7 @@ export const NumberStepper: React.FC<NumberStepperProps> = ({
   return (
     <div
       title={title}
-      className={`inline-flex items-stretch h-8 ${widthClass} rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] overflow-hidden focus-within:border-zinc-500 dark:focus-within:border-[#63666c] transition-colors`}
+      className={`inline-flex items-stretch h-8 ${widthClass} rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) overflow-hidden focus-within:border-(--pagella-accent) transition-colors`}
     >
       <input
         type="number"
@@ -55,23 +55,23 @@ export const NumberStepper: React.FC<NumberStepperProps> = ({
             onChange(clampAndRound(parsed));
           }
         }}
-        className="w-full min-w-0 bg-transparent pl-2 pr-1 text-[12.5px] font-mono text-zinc-800 dark:text-zinc-100 focus:outline-none"
+        className="w-full min-w-0 bg-transparent pl-2 pr-1 text-[12.5px] font-mono text-(--text-primary) focus:outline-none"
       />
-      <div className="flex flex-col border-l border-zinc-200/80 dark:border-[#353638] w-5 shrink-0 bg-zinc-50/80 dark:bg-[#2a2a2d]">
+      <div className="flex flex-col border-l border-(--border-subtle) w-5 shrink-0 bg-(--surface-1)">
         <button
           type="button"
           tabIndex={-1}
           onClick={() => adjust(step)}
-          className="flex-1 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-[#353638] hover:text-zinc-900 dark:hover:text-[#f9fafb] transition-colors cursor-pointer"
+          className="flex-1 flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) transition-colors cursor-pointer"
         >
           <ChevronUp className="w-3 h-3" />
         </button>
-        <div className="h-px bg-zinc-200/80 dark:bg-[#353638]" />
+        <div className="h-px bg-(--surface-2)" />
         <button
           type="button"
           tabIndex={-1}
           onClick={() => adjust(-step)}
-          className="flex-1 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-[#353638] hover:text-zinc-900 dark:hover:text-[#f9fafb] transition-colors cursor-pointer"
+          className="flex-1 flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) transition-colors cursor-pointer"
         >
           <ChevronDown className="w-3 h-3" />
         </button>
@@ -156,24 +156,24 @@ export const WordFontSizePicker: React.FC<WordFontSizePickerProps> = ({
         options={sizeOptions}
         onChange={(next) => onChange(parseFloat(next) || 10.5)}
         ariaLabel={t("fontSize.ariaLabel")}
-        className="h-8 flex-1 min-w-0 w-full rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] px-2 text-[12px] text-zinc-800 dark:text-[#f9fafb] focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
+        className="h-8 flex-1 min-w-0 w-full rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px] text-(--text-primary) focus:outline-none focus-visible:border-(--pagella-accent)"
       />
       {showStepButtons && (
-        <div className="inline-flex shrink-0 items-center rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] overflow-hidden h-8">
+        <div className="inline-flex shrink-0 items-center rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) overflow-hidden h-8">
           <button
             type="button"
             title={t("fontSize.decrease")}
             onClick={() => stepSize(-1)}
-            className="px-2 h-full text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] cursor-pointer"
+            className="px-2 h-full text-[11.5px] font-semibold text-(--text-primary) hover:bg-(--pagella-accent-fill) cursor-pointer"
           >
             A<span className="text-[9px] align-top">-</span>
           </button>
-          <div className="w-px h-4 bg-zinc-200 dark:bg-[#353638]" />
+          <div className="w-px h-4 bg-(--surface-2)" />
           <button
             type="button"
             title={t("fontSize.increase")}
             onClick={() => stepSize(1)}
-            className="px-2 h-full text-[12px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] cursor-pointer"
+            className="px-2 h-full text-[12px] font-semibold text-(--text-primary) hover:bg-(--pagella-accent-fill) cursor-pointer"
           >
             A<span className="text-[9px] align-top">+</span>
           </button>

@@ -30,7 +30,7 @@
   font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
   transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
 }
-.pdf-text-layer ::selection { background: rgb(64 145 255 / 35%); color: transparent; }
+.pdf-text-layer ::selection { background: color-mix(in srgb, var(--pagella-accent) 35%, transparent); color: transparent; }
 .pdf-text-layer br::selection { background: transparent; }
 .pdf-link-layer {
   position: absolute;
@@ -45,7 +45,7 @@
   transition: background-color 120ms ease, outline-color 120ms ease;
 }
 .pdf-link-layer a[data-hovered="true"] {
-  background: rgb(64 145 255 / 9%);
+  background: color-mix(in srgb, var(--pagella-accent) 12%, transparent);
 }
 .pdf-view[data-ctrl="true"] .pdf-link-layer a {
   pointer-events: auto;
@@ -53,8 +53,8 @@
 }
 .pdf-view[data-ctrl="true"] .pdf-link-layer a:hover,
 .pdf-view[data-ctrl="true"] .pdf-link-layer a[data-hovered="true"] {
-  background: rgb(64 145 255 / 18%);
-  outline: 1px solid rgb(64 145 255 / 60%);
+  background: color-mix(in srgb, var(--pagella-accent) 20%, transparent);
+  outline: 1px solid var(--pagella-accent);
 }
 .pdf-link-tooltip {
   max-width: 360px;
@@ -67,24 +67,25 @@
   display: flex;
   align-items: center;
   padding: 2px;
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--pagella-radius-md);
 }
 .pdf-control-group button {
   display: grid;
   place-items: center;
   height: 22px;
   padding: 0 6px;
-  border-radius: 4px;
+  border-radius: var(--pagella-radius-sm);
   cursor: pointer;
 }
 .pdf-control-group button:hover, .pdf-control-group button[aria-pressed="true"] {
-  background: color-mix(in srgb, currentColor 13%, transparent);
+  background: var(--pagella-accent-fill);
+  color: var(--pagella-accent);
 }
 .pdf-control-group button:disabled { opacity: .35; cursor: default; }
 .pdf-controls svg { width: 14px; height: 14px; }
-.pdf-thumbnail { outline: 1px solid #a1a1aa55; }
+.pdf-thumbnail { outline: 1px solid var(--border-subtle); }
 .pdf-thumbnail canvas { position: absolute; inset: 0; }
-.pdf-thumbnails button:hover .pdf-thumbnail { outline: 2px solid #93b4eb; }
-.pdf-thumbnails button[aria-current] .pdf-thumbnail { outline: 3px solid #4385ef; }
-.pdf-thumbnails button[aria-current] { font-weight: 600; color: #4385ef; }
+.pdf-thumbnails button:hover .pdf-thumbnail { outline: 2px solid var(--pagella-accent); }
+.pdf-thumbnails button[aria-current] .pdf-thumbnail { outline: 2px solid var(--pagella-accent); }
+.pdf-thumbnails button[aria-current] { font-weight: 600; color: var(--pagella-accent); }

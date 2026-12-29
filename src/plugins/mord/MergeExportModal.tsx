@@ -153,22 +153,22 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
         {...listeners}
         data-merge-card-kind={item.kind}
         data-merge-card-id={item.id}
-        className={`group relative h-8 px-2 rounded-md border flex items-center justify-between gap-1.5 touch-none ${
+        className={`group relative h-8 px-2 rounded-(--pagella-radius-sm) border flex items-center justify-between gap-1.5 touch-none ${
           isDragging
-            ? "border-dashed border-zinc-400 dark:border-[#43454a] bg-zinc-100/70 dark:bg-[#2c2c2e]/50 opacity-35"
+            ? "border-dashed border-(--border-subtle) bg-(--surface-2) opacity-35"
             : isChapter
-            ? "border-dashed border-zinc-400/90 dark:border-[#55575d] bg-zinc-100/70 dark:bg-[#28282c] hover:border-zinc-500 dark:hover:border-[#6a6c73] cursor-grab transition-colors"
-            : "border-zinc-200/80 dark:border-[#2e2f32] bg-white dark:bg-[#222224] hover:border-zinc-300 dark:hover:border-[#43454a] cursor-grab transition-colors"
+            ? "border-dashed border-(--border-subtle) bg-(--surface-2) hover:border-(--border-subtle) cursor-grab transition-colors"
+            : "border-(--border-subtle) bg-(--surface-0) hover:border-(--border-subtle) cursor-grab transition-colors"
         }`}
       >
         {isChapter ? (
           <>
             <div className="flex items-center gap-1 min-w-0 flex-1">
-              <GripVertical className="w-3 h-3 text-zinc-400 dark:text-zinc-600 shrink-0" />
-              <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 w-4 shrink-0 text-right">
+              <GripVertical className="w-3 h-3 text-(--text-secondary) shrink-0" />
+              <span className="text-[11px] font-mono text-(--text-secondary) w-4 shrink-0 text-right">
                 {index + 1}
               </span>
-              <Heading className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+              <Heading className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
               <div
                 className="shrink-0 self-center"
                 onPointerDown={(e) => e.stopPropagation()}
@@ -180,7 +180,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                   onChange={(next) => onUpdateChapter(item.id, { level: Number(next) })}
                   title={t("mord.merge.outlineLevel")}
                   ariaLabel={t("mord.merge.outlineLevel")}
-                  className="app-select-compact h-5.5 min-w-[42px] rounded border border-zinc-300/80 dark:border-[#44464b] bg-white dark:bg-[#222224] px-1.5 font-mono text-[10px] leading-none text-zinc-600 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-[#5a5c62] focus-visible:border-zinc-500 focus-visible:ring-2 focus-visible:ring-zinc-400/25 focus:outline-none"
+                  className="app-select-compact h-5.5 min-w-[42px] rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-1.5 font-mono text-[10px] leading-none text-(--text-secondary) hover:border-(--border-subtle) focus-visible:border-(--pagella-accent) focus-visible:ring-2 focus-visible:ring-(--pagella-accent) focus:outline-none"
                 />
               </div>
               <input
@@ -198,7 +198,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                   e.stopPropagation();
                   if (e.key === "Enter") e.currentTarget.blur();
                 }}
-                className="flex-1 min-w-0 w-full h-5.5 px-1.5 rounded border border-transparent hover:border-zinc-300 dark:hover:border-[#43454a] bg-transparent focus:bg-white dark:focus:bg-[#222224] focus:border-zinc-400 dark:focus:border-[#52545a] text-[12px] font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                className="flex-1 min-w-0 w-full h-5.5 px-1.5 rounded-(--pagella-radius-sm) border border-transparent hover:border-(--border-subtle) bg-transparent focus:bg-(--surface-0) focus:border-(--pagella-accent) text-[12px] font-medium text-(--text-primary) focus:outline-none"
               />
             </div>
             <div
@@ -210,7 +210,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                 title={t("mord.merge.moveUp")}
                 disabled={index === 0}
                 onClick={() => onMove(index, -1)}
-                className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 hover:text-zinc-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
+                className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-25 cursor-pointer"
               >
                 <ArrowUp className="w-3 h-3" />
               </button>
@@ -219,7 +219,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                 title={t("mord.merge.moveDown")}
                 disabled={index === total - 1}
                 onClick={() => onMove(index, 1)}
-                className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 hover:text-zinc-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
+                className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-25 cursor-pointer"
               >
                 <ArrowDown className="w-3 h-3" />
               </button>
@@ -227,7 +227,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                 type="button"
                 title={t("mord.merge.remove")}
                 onClick={() => onRemove(item.id)}
-                className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-700 hover:text-rose-500 cursor-pointer"
+                className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-rose-500 cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -236,11 +236,11 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
         ) : (
           <>
             <div className="flex items-center gap-1.5 min-w-0">
-              <GripVertical className="w-3 h-3 text-zinc-400 dark:text-zinc-600 shrink-0" />
-              <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 w-4 shrink-0 text-right">
+              <GripVertical className="w-3 h-3 text-(--text-secondary) shrink-0" />
+              <span className="text-[11px] font-mono text-(--text-secondary) w-4 shrink-0 text-right">
                 {index + 1}
               </span>
-              <span title={item.path} className="text-[12px] text-zinc-800 dark:text-zinc-200 truncate">
+              <span title={item.path} className="text-[12px] text-(--text-primary) truncate">
                 {label}
               </span>
             </div>
@@ -255,7 +255,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                   e.stopPropagation();
                   onInsertChapter(item.id);
                 }}
-                className="h-5.5 px-1.5 rounded border border-dashed border-zinc-300 dark:border-[#4a4b50] text-[10.5px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:border-zinc-500 dark:hover:border-[#6a6c73] hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] inline-flex items-center gap-0.5 cursor-pointer shrink-0 transition-colors"
+                className="h-5.5 px-1.5 rounded-(--pagella-radius-sm) border border-dashed border-(--border-subtle) text-[10.5px] text-(--text-secondary) hover:text-(--text-primary) hover:border-(--border-subtle) hover:bg-(--pagella-accent-fill) inline-flex items-center gap-0.5 cursor-pointer shrink-0 transition-colors"
               >
                 <Plus className="w-2.5 h-2.5" />
                 <span>{t("mord.merge.insertChapter")}</span>
@@ -266,7 +266,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                   title={t("mord.merge.moveUp")}
                   disabled={index === 0}
                   onClick={() => onMove(index, -1)}
-                  className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
+                  className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-25 cursor-pointer"
                 >
                   <ArrowUp className="w-3 h-3" />
                 </button>
@@ -275,7 +275,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                   title={t("mord.merge.moveDown")}
                   disabled={index === total - 1}
                   onClick={() => onMove(index, 1)}
-                  className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
+                  className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-25 cursor-pointer"
                 >
                   <ArrowDown className="w-3 h-3" />
                 </button>
@@ -283,7 +283,7 @@ const SortableMergeCard = React.memo<SortableMergeCardProps>(
                   type="button"
                   title={t("mord.merge.remove")}
                   onClick={() => onRemove(item.id)}
-                  className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-rose-500 cursor-pointer"
+                  className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-rose-500 cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -630,14 +630,14 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
         <div key={node.path}>
           <div
             style={{ paddingLeft: `${depth * 14 + 6}px` }}
-            className="h-7.5 pr-2 rounded-md flex items-center gap-1.5 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50 transition-colors"
+            className="h-7.5 pr-2 rounded-(--pagella-radius-sm) flex items-center gap-1.5 hover:bg-(--pagella-accent-fill) transition-colors"
           >
             <button
               type="button"
               onClick={() =>
                 setCollapsedDirs((prev) => ({ ...prev, [node.path]: !prev[node.path] }))
               }
-              className="w-4 h-4 flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer shrink-0"
+              className="w-4 h-4 flex items-center justify-center text-(--text-secondary) hover:text-(--text-primary) cursor-pointer shrink-0"
             >
               {isCollapsed ? (
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -650,8 +650,8 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
               onClick={() => toggleDirNode(node)}
               className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                 allChecked || someChecked
-                  ? "bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100 text-white dark:text-zinc-950"
-                  : "border-zinc-300 dark:border-zinc-700 bg-transparent"
+                  ? "bg-(--pagella-primary) border-(--pagella-accent) text-(--pagella-on-primary)"
+                  : "border-(--border-subtle) bg-transparent"
               }`}
             >
               {allChecked ? (
@@ -668,14 +668,14 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
               className="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
             >
               {isCollapsed ? (
-                <Folder className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                <Folder className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
               ) : (
-                <FolderOpen className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                <FolderOpen className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
               )}
-              <span className="text-[12px] font-medium text-zinc-700 dark:text-zinc-300 truncate">
+              <span className="text-[12px] font-medium text-(--text-primary) truncate">
                 {node.name}
               </span>
-              <span className="text-[10.5px] font-mono text-zinc-400 dark:text-zinc-500 ml-auto shrink-0">
+              <span className="text-[10.5px] font-mono text-(--text-secondary) ml-auto shrink-0">
                 {checkedCount}/{leaves.length}
               </span>
             </button>
@@ -695,22 +695,22 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
         title={node.path}
         onClick={() => togglePath(node.path)}
         style={{ paddingLeft: `${depth * 14 + 24}px` }}
-        className={`w-full h-7.5 pr-2 rounded-md flex items-center gap-2 text-left transition-colors cursor-pointer ${
+        className={`w-full h-7.5 pr-2 rounded-(--pagella-radius-sm) flex items-center gap-2 text-left transition-colors cursor-pointer ${
           checked
-            ? "text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50"
-            : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100/60 dark:hover:bg-zinc-800/40"
+            ? "text-(--text-primary) hover:bg-(--pagella-accent-fill)"
+            : "text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
         }`}
       >
         <span
           className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 transition-colors ${
             checked
-              ? "bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100 text-white dark:text-zinc-950"
-              : "border-zinc-300 dark:border-zinc-700 bg-transparent"
+              ? "bg-(--pagella-primary) border-(--pagella-accent) text-(--pagella-on-primary)"
+              : "border-(--border-subtle) bg-transparent"
           }`}
         >
           {checked && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
         </span>
-        <FileText className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0" />
+        <FileText className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
         <span className="text-[12px] truncate">{node.name}</span>
       </button>
     );
@@ -737,13 +737,13 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 4 }}
             transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className="w-[90vw] max-w-[960px] h-[78vh] min-h-[540px] max-h-[820px] rounded-xl border border-zinc-200 dark:border-[#2c2c2e] bg-white dark:bg-[#1b1b1c] shadow-2xl flex flex-col overflow-hidden"
+            className="w-[90vw] max-w-[960px] h-[78vh] min-h-[540px] max-h-[820px] rounded-(--pagella-radius-lg) border border-(--border-subtle) bg-(--surface-0) shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="h-11 px-4 border-b border-zinc-200/80 dark:border-[#2c2c2e] flex items-center justify-between gap-3 shrink-0">
+            <div className="h-11 px-4 border-b border-(--border-subtle) flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <Layers className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" />
-                <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-[#f9fafb] truncate">
+                <Layers className="w-4 h-4 text-(--text-secondary) shrink-0" />
+                <h2 className="text-[13.5px] font-semibold text-(--text-primary) truncate">
                   {t("mord.contrib.mergeExport")}
                 </h2>
               </div>
@@ -751,7 +751,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={onClose}
-                className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] hover:text-zinc-700 dark:hover:text-[#f9fafb] cursor-pointer"
+                className="w-6.5 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -766,38 +766,38 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
               <div
                 ref={leftPaneRef}
                 style={{ width: `${leftPanePct}%` }}
-                className="shrink-0 flex flex-col min-w-0 min-h-0 bg-zinc-50/50 dark:bg-[#151517]"
+                className="shrink-0 flex flex-col min-w-0 min-h-0 bg-(--surface-1)"
               >
-                <div className="h-9 px-3 border-b border-zinc-200/70 dark:border-[#2c2c2e] flex items-center gap-2 shrink-0">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                <div className="h-9 px-3 border-b border-(--border-subtle) flex items-center gap-2 shrink-0">
+                  <Search className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t("mord.merge.filterPlaceholder")}
-                    className="flex-1 min-w-0 bg-transparent text-[12px] text-zinc-800 dark:text-[#f9fafb] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none"
+                    className="flex-1 min-w-0 bg-transparent text-[12px] text-(--text-primary) placeholder:text-(--text-secondary) focus:outline-none"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery("")}
-                      className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                      className="text-(--text-secondary) hover:text-(--text-primary) cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
                   )}
-                  <div className="flex items-center gap-1.5 text-[11px] shrink-0 pl-1 border-l border-zinc-200 dark:border-[#2c2c2e]">
+                  <div className="flex items-center gap-1.5 text-[11px] shrink-0 pl-1 border-l border-(--border-subtle)">
                     <button
                       type="button"
                       onClick={selectAllPaths}
-                      className="text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white cursor-pointer"
+                      className="text-(--text-secondary) hover:text-(--text-primary) cursor-pointer"
                     >
                       {t("mord.merge.selectAll")}
                     </button>
                     <button
                       type="button"
                       onClick={clearAllFiles}
-                      className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                      className="text-(--text-secondary) hover:text-(--text-primary) cursor-pointer"
                     >
                       {t("mord.merge.clear")}
                     </button>
@@ -806,7 +806,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
 
                 <div className="flex-1 overflow-y-auto p-2 space-y-0.5 select-none">
                   {filteredTrees.length === 0 ? (
-                    <div className="px-3 py-10 text-center text-[12px] text-zinc-400 dark:text-zinc-500">
+                    <div className="px-3 py-10 text-center text-[12px] text-(--text-secondary)">
                       {allFilePaths.length === 0
                         ? t("mord.merge.emptyWorkspace")
                         : t("mord.merge.noMatch")}
@@ -821,32 +821,32 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
               <div
                 onPointerDown={handleSplitterPointerDown}
                 title={t("mord.merge.resizeWidth")}
-                className="group relative z-10 w-px shrink-0 cursor-col-resize select-none bg-zinc-200/80 dark:bg-[#2a2a2d] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-zinc-400/90 dark:hover:bg-zinc-500 active:bg-zinc-600 dark:active:bg-zinc-300 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-px before:-right-px before:bg-zinc-400/50 dark:before:bg-zinc-400/35 before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:inset-y-0 after:-left-[5px] after:-right-[5px] after:z-20 after:cursor-col-resize"
+                className="group relative z-10 w-px shrink-0 cursor-col-resize select-none bg-(--surface-2) transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-(--pagella-accent-fill) active:bg-(--pagella-accent-fill) before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-px before:-right-px before:bg-(--surface-2) before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:inset-y-0 after:-left-[5px] after:-right-[5px] after:z-20 after:cursor-col-resize"
               />
 
               {/* Right: Compact Sortable Queue */}
-              <div className="flex-1 min-w-0 flex flex-col min-h-0 bg-white dark:bg-[#1b1b1c]">
-                <div className="h-9 px-3 border-b border-zinc-200/70 dark:border-[#2c2c2e] flex items-center justify-between shrink-0">
+              <div className="flex-1 min-w-0 flex flex-col min-h-0 bg-(--surface-0)">
+                <div className="h-9 px-3 border-b border-(--border-subtle) flex items-center justify-between shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[11.5px] font-medium text-zinc-600 dark:text-zinc-300">
+                    <span className="text-[11.5px] font-medium text-(--text-secondary)">
                       {t("mord.merge.exportOrder")}
-                      <span className="ml-1.5 font-mono text-zinc-400 dark:text-zinc-500">
+                      <span className="ml-1.5 font-mono text-(--text-secondary)">
                         {exportItems.length}
                       </span>
                     </span>
                     {chapterCount > 0 && (
-                      <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
+                      <span className="text-[10.5px] text-(--text-secondary) whitespace-nowrap">
                         {t("mord.merge.chapterCount", { count: chapterCount })}
                       </span>
                     )}
                   </div>
                   {exportItems.length > 1 && (
-                    <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500">{t("mord.merge.dragToReorder")}</span>
+                    <span className="text-[10.5px] text-(--text-secondary)">{t("mord.merge.dragToReorder")}</span>
                   )}
                 </div>
                 <div className="flex-1 overflow-y-auto p-2 select-none">
                   {exportItems.length === 0 ? (
-                    <div className="px-3 py-10 text-center text-[12px] text-zinc-400 dark:text-zinc-500">
+                    <div className="px-3 py-10 text-center text-[12px] text-(--text-secondary)">
                       {t("mord.merge.emptyQueueHint")}
                     </div>
                   ) : (
@@ -897,25 +897,25 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                           >
                             {activeDragItem ? (
                               <div
-                                className={`h-8 px-2 rounded-md border shadow-lg flex items-center gap-1.5 cursor-grabbing select-none ${
+                                className={`h-8 px-2 rounded-(--pagella-radius-sm) border shadow-lg flex items-center gap-1.5 cursor-grabbing select-none ${
                                   activeDragItem.kind === "chapter"
-                                    ? "border-dashed border-zinc-500 dark:border-[#6a6c73] bg-zinc-100 dark:bg-[#28282c]"
-                                    : "border-zinc-400 dark:border-zinc-600 bg-white dark:bg-[#1f1f23]"
+                                    ? "border-dashed border-(--border-subtle) bg-(--surface-2)"
+                                    : "border-(--border-subtle) bg-(--surface-0)"
                                 }`}
                               >
-                                <GripVertical className="w-3 h-3 text-zinc-500 shrink-0" />
-                                <span className="text-[11px] font-mono text-zinc-500 w-4 shrink-0 text-right">
+                                <GripVertical className="w-3 h-3 text-(--text-secondary) shrink-0" />
+                                <span className="text-[11px] font-mono text-(--text-secondary) w-4 shrink-0 text-right">
                                   {activeDragIndex >= 0 ? activeDragIndex + 1 : ""}
                                 </span>
                                 {activeDragItem.kind === "chapter" && (
                                   <>
-                                    <Heading className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                                    <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                                    <Heading className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
+                                    <span className="text-[10px] font-mono text-(--text-secondary) shrink-0">
                                       H{activeDragItem.level}
                                     </span>
                                   </>
                                 )}
-                                <span className="text-[12px] font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                                <span className="text-[12px] font-medium text-(--text-primary) truncate">
                                   {activeDragLabel}
                                 </span>
                               </div>
@@ -925,7 +925,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                         )}
                       </DndContext>
                       {selectedPaths.length === 0 && (
-                        <div className="px-2 pt-2 text-[11px] text-zinc-400 dark:text-zinc-500">
+                        <div className="px-2 pt-2 text-[11px] text-(--text-secondary)">
                           {t("mord.merge.needOneFile")}
                         </div>
                       )}
@@ -936,27 +936,23 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
             </div>
 
             {/* Monochrome Footer */}
-            <div className="px-4 py-2.5 border-t border-zinc-200/80 dark:border-[#2c2c2e] bg-zinc-50/70 dark:bg-[#18181a] flex items-center justify-between gap-4 flex-wrap shrink-0">
+            <div className="px-4 py-2.5 border-t border-(--border-subtle) bg-(--surface-1) flex items-center justify-between gap-4 flex-wrap shrink-0">
               <div className="flex items-center gap-4">
                 <button
                   type="button"
                   role="switch"
                   aria-checked={pageBreakBetweenFiles}
                   onClick={() => setPageBreakBetweenFiles((v) => !v)}
-                  className="inline-flex items-center gap-2 text-[12px] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer select-none transition-colors"
+                  className="inline-flex items-center gap-2 text-[12px] text-(--text-secondary) hover:text-(--text-primary) cursor-pointer select-none transition-colors"
                 >
                   <span
-                    className={`relative w-7.5 h-4 rounded-full transition-colors shrink-0 ${
-                      pageBreakBetweenFiles
-                        ? "bg-zinc-900 dark:bg-zinc-100"
-                        : "bg-zinc-300 dark:bg-zinc-700"
-                    }`}
+                    className="pagella-switch-track relative w-7.5 h-4 rounded-full transition-colors shrink-0"
                   >
                     <span
                       className={`absolute top-0.5 left-0.5 w-3 h-3 rounded-full transition-transform ${
                         pageBreakBetweenFiles
-                          ? "translate-x-3.5 bg-white dark:bg-zinc-950"
-                          : "translate-x-0 bg-white dark:bg-zinc-300"
+                          ? "translate-x-3.5"
+                          : "translate-x-0"
                       }`}
                     />
                   </span>
@@ -971,7 +967,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={onClose}
-                  className="h-7.5 px-3 rounded-md border border-zinc-200 dark:border-zinc-800 text-[12px] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer transition-colors"
+                  className="h-7.5 px-3 rounded-(--pagella-radius-sm) border border-(--border-subtle) text-[12px] text-(--text-secondary) hover:bg-(--pagella-accent-fill) cursor-pointer transition-colors"
                 >
                   {t("common.cancel")}
                 </button>
@@ -990,7 +986,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
                       setSubmitting(false);
                     }
                   }}
-                  className="h-7.5 px-3.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-white disabled:opacity-35 text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="h-7.5 px-3.5 rounded-(--pagella-radius-sm) pagella-primary disabled:opacity-35 text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   {busy ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

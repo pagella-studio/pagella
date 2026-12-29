@@ -71,13 +71,13 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
         onResizeWidth={resizeGroupWidth}
       >
         <div className="flex w-full min-w-0 flex-col gap-1">
-          <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.mathFont")}</span>
+          <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.mathFont")}</span>
           <SelectMenu
             value={selectedMathFont}
             options={mathFonts.map((f) => ({ value: f, label: f }))}
             onChange={(next) => updateMath({ font: next })}
             ariaLabel={t("mord.ribbon.mathFont")}
-            className="h-8 w-full min-w-0 rounded-md border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
+            className="h-8 w-full min-w-0 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px] text-(--text-primary) focus:outline-none focus-visible:border-(--pagella-accent)"
           />
         </div>
       </RibbonGroup>
@@ -112,7 +112,7 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
               />
             </div>
           )}
-          <div role="group" aria-label={t("mord.ribbon.blockMathAlignAria")} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center shrink-0">
+          <div role="group" aria-label={t("mord.ribbon.blockMathAlignAria")} className="flex rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-0.5 h-8 items-center shrink-0">
             {([
               ["left", t("mord.ribbon.alignLeft"), AlignLeft],
               ["center", t("mord.ribbon.alignCenterShort"), AlignCenter],
@@ -127,10 +127,10 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
                   aria-pressed={pressed}
                   title={title}
                   onClick={() => updateMath({ block_align: val })}
-                  className={`w-6.5 h-full rounded cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                  className={`w-6.5 h-full rounded-(--pagella-radius-sm) cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                     pressed
-                      ? "bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-                      : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
+                      ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                      : "text-(--text-secondary) hover:text-(--text-primary)"
                   }`}
                 >
                   <Icon aria-hidden="true" className="w-3.5 h-3.5" />

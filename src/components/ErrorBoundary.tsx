@@ -23,8 +23,8 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-zinc-500 dark:text-zinc-400">
-          <p className="text-[13px] font-medium text-zinc-700 dark:text-zinc-200">
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-(--text-secondary)">
+          <p className="text-[13px] font-medium text-(--text-primary)">
             {this.props.fallbackTitle || t("errorBoundary.defaultTitle")}
           </p>
           <p className="text-[11.5px] mt-1 font-mono opacity-80 max-w-md break-all">
@@ -33,7 +33,7 @@ export class ErrorBoundary extends React.Component<
           <button
             type="button"
             onClick={() => this.setState({ hasError: false, message: "" })}
-            className="mt-3 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] hover:bg-zinc-800 dark:hover:bg-white text-[12px] font-medium cursor-pointer"
+            className="mt-3 px-3 py-1.5 pagella-primary text-[12px] font-medium cursor-pointer"
           >
             {t("errorBoundary.recover")}
           </button>

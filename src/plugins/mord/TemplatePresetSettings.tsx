@@ -87,7 +87,7 @@ export function TemplatePresetSettings() {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+          <h1 className="text-[20px] font-semibold tracking-tight text-(--text-primary)">
             {tr("mord.templates.title")}
           </h1>
         </div>
@@ -96,7 +96,7 @@ export function TemplatePresetSettings() {
             type="button"
             onClick={handleCreateNewMaster}
             title={tr("mord.templates.createTitle")}
-            className="h-8 px-3 rounded-lg bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] text-[12px] font-medium hover:bg-zinc-800 dark:hover:bg-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 pagella-primary text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus aria-hidden="true" className="w-3.5 h-3.5" />
             <span>{tr("mord.templates.createBtn")}</span>
@@ -106,12 +106,12 @@ export function TemplatePresetSettings() {
 
       {/* Program-generated master summary */}
       <section className="space-y-3">
-        <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+        <h2 className="text-[13.5px] font-semibold text-(--text-primary)">
           {tr("mord.templates.currentSection")}
         </h2>
-        <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] p-4 flex items-center gap-2">
-          <FileText aria-hidden="true" className="w-4 h-4 text-zinc-600 dark:text-zinc-300 shrink-0" />
-          <span className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+        <div className="pagella-settings-card border p-4 flex items-center gap-2">
+          <FileText aria-hidden="true" className="w-4 h-4 text-(--text-secondary) shrink-0" />
+          <span className="text-[13.5px] font-semibold text-(--text-primary) truncate">
             {displayPresetName(activeMdPreset)}
           </span>
         </div>
@@ -119,19 +119,19 @@ export function TemplatePresetSettings() {
 
       {/* Saved Presets List */}
       <section className="space-y-3">
-        <h2 className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+        <h2 className="text-[13.5px] font-semibold text-(--text-primary)">
           {tr("mord.templates.listSection", { count: mdToWordPresets.length })}
         </h2>
 
         {mdToWordPresets.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 py-10 text-center space-y-2.5">
-            <FileUp aria-hidden="true" className="w-6 h-6 mx-auto text-zinc-400" />
-            <div className="text-[13px] text-zinc-500 dark:text-zinc-400">
+          <div className="rounded-(--pagella-radius-lg) border border-dashed border-(--border-subtle) py-10 text-center space-y-2.5">
+            <FileUp aria-hidden="true" className="w-6 h-6 mx-auto text-(--text-secondary)" />
+            <div className="text-[13px] text-(--text-secondary)">
               {tr("mord.templates.empty")}
             </div>
           </div>
         ) : (
-          <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
+          <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
             {mdToWordPresets.map((preset) => {
               const isActive = activeMdPreset.preset_id === preset.preset_id;
               const isBuiltin = isBuiltinMdPreset(preset);
@@ -146,8 +146,8 @@ export function TemplatePresetSettings() {
                     isRenaming ? "cursor-default" : "cursor-pointer"
                   } ${
                     isActive
-                      ? "bg-zinc-200/60 dark:bg-[#262628]"
-                      : "hover:bg-zinc-100/60 dark:hover:bg-[#222224]"
+                      ? "bg-(--surface-2)"
+                      : "hover:bg-(--pagella-accent-fill)"
                   }`}
                 >
                   <div className="min-w-0 flex-1">
@@ -155,8 +155,8 @@ export function TemplatePresetSettings() {
                       <span
                         className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                           isActive
-                            ? "border-zinc-900 dark:border-[#f9fafb] bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-                            : "border-zinc-300 dark:border-[#43454a]"
+                            ? "border-(--pagella-accent) bg-(--pagella-primary) text-(--pagella-on-primary)"
+                            : "border-(--border-subtle)"
                         }`}
                       >
                         {isActive && <Check aria-hidden="true" className="w-2.5 h-2.5" />}
@@ -189,7 +189,7 @@ export function TemplatePresetSettings() {
                                 commitRenamePreset(preset, e.currentTarget.value);
                               }
                             }}
-                            className="h-7 w-[180px] max-w-full rounded-md border border-zinc-300 bg-white px-2 text-[12.5px] font-medium text-zinc-900 outline-none focus:border-zinc-500 dark:border-[#55575c] dark:bg-[#18181a] dark:text-zinc-100 dark:focus:border-zinc-300"
+                            className="h-7 w-[180px] max-w-full rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12.5px] font-medium text-(--text-primary) outline-none focus:border-(--pagella-accent)"
                           />
                         </div>
                       ) : (
@@ -197,12 +197,12 @@ export function TemplatePresetSettings() {
                           <button
                             type="button"
                             aria-pressed={isActive}
-                            className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate text-left cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-zinc-500"
+                            className="text-[13px] font-semibold text-(--text-primary) truncate text-left cursor-pointer rounded-(--pagella-radius-sm) focus-visible:outline focus-visible:outline-zinc-500"
                           >
                             {displayPresetName(preset)}
                           </button>
                           {isActive && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-900/10 dark:bg-[#353638] text-zinc-800 dark:text-[#f9fafb] font-medium">
+                            <span className="px-1.5 py-0.5 rounded-(--pagella-radius-sm) text-[10px] bg-(--surface-2) text-(--text-primary) font-medium">
                               {tr("mord.templates.activeBadge")}
                             </span>
                           )}
@@ -221,7 +221,7 @@ export function TemplatePresetSettings() {
                           e.stopPropagation();
                           onDeleteMdPreset(preset.preset_id);
                         }}
-                        className="w-7.5 h-7.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer"
+                        className="w-7.5 h-7.5 rounded-(--pagella-radius-md) pagella-settings-control border text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
                       </button>
@@ -233,7 +233,7 @@ export function TemplatePresetSettings() {
                           e.stopPropagation();
                           startRenamePreset(preset);
                         }}
-                        className="w-7.5 h-7.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 hover:bg-zinc-50 dark:hover:bg-zinc-800 dark:text-zinc-300 flex items-center justify-center cursor-pointer"
+                        className="w-7.5 h-7.5 rounded-(--pagella-radius-md) pagella-settings-control border text-(--text-secondary) hover:bg-(--pagella-accent-fill) flex items-center justify-center cursor-pointer"
                       >
                         <Pencil aria-hidden="true" className="w-3.5 h-3.5" />
                       </button>

@@ -45,7 +45,7 @@ export function ColumbiaTabIcon({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex items-center justify-center rounded-[4px] bg-white text-[#111113] border border-zinc-200 dark:border-zinc-700/80 overflow-hidden shrink-0 ${className ?? "size-4"}`}
+      className={`inline-flex items-center justify-center rounded-[4px] bg-white text-[#111113] border border-(--border-subtle) overflow-hidden shrink-0 ${className ?? "size-4"}`}
     >
       <svg viewBox="0 0 100 100" fill="currentColor" fillRule="evenodd" className="w-[88%] h-[88%] block">
         <path d={COLUMBIA_LOGO_PATH} />
@@ -160,7 +160,7 @@ export function WorkspaceDockStrip({ side, externalTarget, tabs, children }: {
   return (
     <div
       data-workspace-dock={side}
-      className="workspace-tab-strip relative flex shrink-0 h-10 items-center gap-1 min-w-0 bg-[#f4f4f5] dark:bg-[#1b1b1c] pr-1.5 select-none"
+      className="workspace-tab-strip relative flex shrink-0 h-10 items-center gap-1 min-w-0 bg-(--surface-2) pr-1.5 select-none"
     >
       <div ref={setNodeRef} data-dock-tab-area className="relative isolate flex flex-1 min-w-0 h-full items-center">
         {tabs}
@@ -168,7 +168,7 @@ export function WorkspaceDockStrip({ side, externalTarget, tabs, children }: {
           <span
             aria-hidden="true"
             data-dock-highlight
-            className="pointer-events-none absolute inset-px z-30 rounded-xl bg-(--drag-highlight-fill) ring-1 ring-inset ring-(--drag-highlight)"
+            className="pointer-events-none absolute inset-px z-30 rounded-(--pagella-radius-lg) bg-(--drag-highlight-fill) ring-1 ring-inset ring-(--drag-highlight)"
           />
         )}
       </div>
@@ -190,9 +190,9 @@ export function openWorkspaceWindow(label: string, screenX: number, screenY: num
       if (copy instanceof HTMLLinkElement && style instanceof HTMLLinkElement) copy.href = style.href;
       doc.head.append(copy);
     }
-    doc.body.className = "m-0 h-screen overflow-hidden bg-white dark:bg-[#151517]";
+    doc.body.className = "m-0 h-screen overflow-hidden bg-(--surface-0)";
     const root = doc.createElement("div");
-    root.className = "flex flex-col h-full min-h-0 bg-white dark:bg-[#151517]";
+    root.className = "flex flex-col h-full min-h-0 bg-(--surface-0)";
     doc.body.replaceChildren(root);
     return { window: popup, root };
   } catch {
@@ -239,7 +239,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
         if (!event.currentTarget.contains(event.relatedTarget)) setShowChoices(false);
       }}
     >
-      <div className="workspace-tab-strip relative flex h-10 shrink-0 items-center gap-1 bg-[#f4f4f5] pr-1.5 dark:bg-[#1b1b1c]">
+      <div className="workspace-tab-strip relative flex h-10 shrink-0 items-center gap-1 bg-(--surface-2) pr-1.5">
         <div
           aria-label={t("dock.panelTabs", { side: sideLabel })}
           role="tablist"
@@ -270,8 +270,8 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
                 data-detached-tab={key}
                 className={`workspace-tab group relative flex h-9 shrink-0 max-w-[min(80%,15rem)] items-center rounded-t-[10px] border border-transparent pl-2.5 pr-1 transition-colors duration-150 ${
                   selected
-                    ? "workspace-tab-active text-zinc-900 dark:text-zinc-100"
-                    : "text-zinc-500 hover:bg-zinc-200/55 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-[#242427] dark:hover:text-zinc-200"
+                    ? "workspace-tab-active text-(--text-primary)"
+                    : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
                 } ${selected && !focused ? "opacity-80" : ""} ${dragging === key ? "opacity-50" : ""}`}
               >
                 {before === key && <span aria-hidden="true" className="absolute -left-0.5 top-1.5 bottom-1.5 w-0.5 rounded-full bg-(--drag-highlight)" />}
@@ -306,14 +306,14 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
                     pointer.current = null;
                     onDrag(key, event, "cancel");
                   }}
-                  className={`flex h-full min-w-0 items-center gap-1.5 pr-0.5 cursor-grab active:cursor-grabbing touch-none select-none text-left text-[12px] leading-[18px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 dark:focus-visible:ring-zinc-500 rounded-md ${selected ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-500 dark:text-zinc-400"}`}
+                  className={`flex h-full min-w-0 items-center gap-1.5 pr-0.5 cursor-grab active:cursor-grabbing touch-none select-none text-left text-[12px] leading-[18px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) rounded-(--pagella-radius-sm) ${selected ? "text-(--text-primary)" : "text-(--text-secondary)"}`}
                 >
                   {key.endsWith("columbia:assistant") || label === "Columbia" ? (
                     <ColumbiaTabIcon className="size-4" />
                   ) : key.endsWith("canvas:clipboard") || label === "Canvas" ? (
-                    <CanvasFrameIcon className={`size-3.5 shrink-0 ${selected ? "text-zinc-700 dark:text-zinc-200" : "text-zinc-400 dark:text-zinc-500"}`} />
+                    <CanvasFrameIcon className={`size-3.5 shrink-0 ${selected ? "text-(--text-primary)" : "text-(--text-secondary)"}`} />
                   ) : (
-                    <TabIcon aria-hidden="true" className={`size-3.5 shrink-0 ${selected ? "text-zinc-700 dark:text-zinc-200" : "text-zinc-400 dark:text-zinc-500"}`} />
+                    <TabIcon aria-hidden="true" className={`size-3.5 shrink-0 ${selected ? "text-(--text-primary)" : "text-(--text-secondary)"}`} />
                   )}
                   <span className="truncate">{label}</span>
                 </button>
@@ -322,7 +322,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
                   title={t("dock.returnToMain")}
                   aria-label={t("dock.returnTabAria", { label })}
                   onClick={() => onReturn(key)}
-                  className="flex size-5 shrink-0 items-center justify-center rounded-full cursor-pointer text-zinc-400 transition-colors hover:bg-zinc-200/80 dark:text-zinc-400 dark:hover:bg-zinc-700/80 hover:text-zinc-900 dark:hover:text-zinc-100"
+                  className="flex size-5 shrink-0 items-center justify-center rounded-full cursor-pointer text-(--text-secondary) transition-colors hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
                 >
                   {dirty && <span className="size-1.5 rounded-full bg-amber-500 group-hover:hidden group-focus-within:hidden" />}
                   <X aria-hidden="true" className={dirty ? "size-3 hidden group-hover:block group-focus-within:block" : "size-3"} />
@@ -338,7 +338,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
           aria-expanded={showChoices}
           disabled={!choices.length}
           onClick={() => setShowChoices((open) => !open)}
-          className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-200/70 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-[#2a2a2d] dark:hover:text-zinc-100 disabled:opacity-40 disabled:cursor-default"
+          className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-(--text-secondary) transition-colors hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-40 disabled:cursor-default"
         >
           <Plus aria-hidden="true" className="size-3.5" />
         </button>
@@ -352,7 +352,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
               exit={{ opacity: 0, y: -4, scale: 0.97 }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               aria-label={t("dock.moveTabToSide", { side: sideLabel })}
-              className="absolute right-1 top-full z-40 mt-1 max-h-60 w-52 max-w-[95%] origin-top-right overflow-auto rounded-md border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-[#232325]"
+              className="absolute right-1 top-full z-40 mt-1 max-h-60 w-52 max-w-[95%] origin-top-right overflow-auto rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-1 shadow-lg"
             >
               {choices.map(({ key, label }) => (
                 <button
@@ -363,7 +363,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
                     onAdd(key);
                     setShowChoices(false);
                   }}
-                  className="block w-full truncate rounded px-2 py-1.5 text-left text-xs text-zinc-700 cursor-pointer hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                  className="block w-full truncate rounded-(--pagella-radius-sm) px-2 py-1.5 text-left text-xs text-(--text-primary) cursor-pointer hover:bg-(--pagella-accent-fill)"
                 >
                   {label}
                 </button>
@@ -380,7 +380,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
         className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden"
       />
       {!tabs.length && (
-        <div className="pointer-events-none absolute inset-0 top-10 grid place-items-center text-xs text-zinc-500">
+        <div className="pointer-events-none absolute inset-0 top-10 grid place-items-center text-xs text-(--text-secondary)">
           {t("dock.dropTabsHere")}
         </div>
       )}
@@ -388,7 +388,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
         <span
           aria-hidden="true"
           data-dock-highlight
-          className="pointer-events-none absolute inset-px z-30 rounded-sm bg-(--drag-highlight-fill) ring-1 ring-inset ring-(--drag-highlight)"
+          className="pointer-events-none absolute inset-px z-30 rounded-(--pagella-radius-sm) bg-(--drag-highlight-fill) ring-1 ring-inset ring-(--drag-highlight)"
         />
       )}
     </div>
@@ -490,7 +490,7 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, items, drop
       aria-label={splitTitle}
       aria-pressed={paneCount > 1}
       onClick={onSplit}
-      className="flex size-7 shrink-0 items-center justify-center rounded-full cursor-pointer text-zinc-500 transition-colors hover:bg-zinc-200/70 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-[#2a2a2d] dark:hover:text-zinc-100"
+      className="flex size-7 shrink-0 items-center justify-center rounded-full cursor-pointer text-(--text-secondary) transition-colors hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
     >
       <SplitIcon aria-hidden="true" className="size-3.5" />
     </button>
@@ -512,13 +512,13 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, items, drop
           style={previewStyle}
           className="pointer-events-none absolute bottom-0 top-10 z-20 p-1.5"
         >
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-md border-2 border-zinc-400/80 bg-zinc-400/25 text-zinc-700 dark:border-zinc-300/70 dark:bg-zinc-300/20 dark:text-zinc-100">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-(--pagella-radius-sm) border-2 border-(--border-subtle) bg-(--surface-2) text-(--text-primary)">
             {preview.kind === "split-right" ? (
               paneCount === 2 ? <Columns3 className="w-5 h-5 opacity-80" /> : <Columns2 className="w-5 h-5 opacity-80" />
             ) : (
               <FileText className="w-5 h-5 opacity-80" />
             )}
-            <span className="rounded-md bg-white/90 px-2.5 py-1 text-xs font-medium text-zinc-800 shadow-sm dark:bg-[#2a2a2d] dark:text-zinc-100">
+            <span className="rounded-(--pagella-radius-sm) bg-(--surface-0) px-2.5 py-1 text-xs font-medium text-(--text-primary) shadow-sm">
               {preview.kind === "split-right"
                 ? paneCount === 2 ? t("dock.drop.splitThird") : t("dock.drop.splitRight")
                 : preview.side === "left"

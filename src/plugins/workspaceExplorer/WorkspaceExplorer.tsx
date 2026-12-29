@@ -228,7 +228,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
         className="pr-1.5 py-0.5 flex items-center gap-1"
       >
         {inlineEdit.kind === "new_dir" ? (
-          <Folder className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          <Folder className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
         ) : (
           <FileText className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
         )}
@@ -238,7 +238,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
           onChange={(e) => setInlineEdit({ ...inlineEdit, value: e.target.value })}
           onKeyDown={handleInlineKeyDown}
           onBlur={dismissInlineEdit}
-          className="flex-1 min-w-0 h-6 px-1.5 rounded text-[12px] bg-white dark:bg-[#222224] border border-zinc-400 dark:border-[#52545a] text-zinc-900 dark:text-[#f9fafb] focus:outline-none"
+          className="flex-1 min-w-0 h-6 px-1.5 rounded-(--pagella-radius-sm) text-[12px] bg-(--surface-0) border border-(--border-subtle) text-(--text-primary) focus:outline-none"
         />
       </div>
     );
@@ -265,22 +265,22 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
             }}
             style={{ paddingLeft: `${isRoot ? 4 : 6 + depth * 12}px` }}
             title={node.path}
-            className={`group flex items-center justify-between gap-1 pr-1 py-1 rounded-md cursor-pointer transition-colors ${
+            className={`group flex items-center justify-between gap-1 pr-1 py-1 rounded-(--pagella-radius-sm) cursor-pointer transition-colors ${
               isRoot
-                ? "text-zinc-800 dark:text-[#f9fafb] font-medium hover:bg-zinc-200/55 dark:hover:bg-[#262628]"
-                : "text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/50 dark:hover:bg-[#262628] hover:text-zinc-900 dark:hover:text-[#f9fafb]"
+                ? "text-(--text-primary) font-medium hover:bg-(--pagella-accent-fill)"
+                : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
             }`}
           >
             <div className="flex items-center gap-1 min-w-0 flex-1">
               <ChevronRight
-                className={`w-3.5 h-3.5 text-zinc-400 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`w-3.5 h-3.5 text-(--text-secondary) shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isExpanded ? "rotate-90" : "rotate-0"
                 }`}
               />
               {isExpanded ? (
-                <FolderOpen className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+                <FolderOpen className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
               ) : (
-                <Folder className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+                <Folder className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
               )}
               {isRenaming ? (
                 <input
@@ -290,7 +290,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   onChange={(e) => setInlineEdit({ ...inlineEdit, value: e.target.value })}
                   onKeyDown={handleInlineKeyDown}
                   onBlur={dismissInlineEdit}
-                  className="flex-1 min-w-0 h-5.5 px-1 rounded text-[12px] bg-white dark:bg-[#222224] border border-zinc-400 dark:border-[#52545a] text-zinc-900 dark:text-[#f9fafb] focus:outline-none"
+                  className="flex-1 min-w-0 h-5.5 px-1 rounded-(--pagella-radius-sm) text-[12px] bg-(--surface-0) border border-(--border-subtle) text-(--text-primary) focus:outline-none"
                 />
               ) : (
                 <span className="text-[12px] truncate">{node.name}</span>
@@ -306,7 +306,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                     e.stopPropagation();
                     startCreateInDir("new_file", node.path);
                   }}
-                  className="p-0.5 rounded text-zinc-400 hover:text-zinc-900 dark:hover:text-[#f9fafb] hover:bg-zinc-200/70 dark:hover:bg-[#353638] cursor-pointer"
+                  className="p-0.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill) cursor-pointer"
                 >
                   <FilePlus className="w-3 h-3" />
                 </button>
@@ -317,7 +317,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                     e.stopPropagation();
                     startCreateInDir("new_dir", node.path);
                   }}
-                  className="p-0.5 rounded text-zinc-400 hover:text-zinc-900 dark:hover:text-[#f9fafb] hover:bg-zinc-200/70 dark:hover:bg-[#353638] cursor-pointer"
+                  className="p-0.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill) cursor-pointer"
                 >
                   <FolderPlus className="w-3 h-3" />
                 </button>
@@ -329,7 +329,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                       e.stopPropagation();
                       onRemoveWorkspaceFolder(node.path);
                     }}
-                    className="p-0.5 rounded text-zinc-400 hover:text-rose-500 hover:bg-zinc-200/70 dark:hover:bg-zinc-700/70 cursor-pointer"
+                    className="p-0.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:text-rose-500 hover:bg-(--pagella-accent-fill) cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -374,18 +374,18 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
         }}
         style={{ paddingLeft: `${10 + depth * 12}px` }}
         title={node.path}
-        className={`group flex items-center justify-between gap-1.5 pr-1.5 py-1 rounded-md cursor-pointer transition-colors ${
+        className={`group flex items-center justify-between gap-1.5 pr-1.5 py-1 rounded-(--pagella-radius-sm) cursor-pointer transition-colors ${
           isActiveFile
             ? "pagella-tree-active"
-            : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-[#262628] hover:text-zinc-900 dark:hover:text-[#f9fafb]"
+            : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
         }`}
       >
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <FileIcon
             className={`w-3.5 h-3.5 shrink-0 ${
               isActiveFile
-                ? "text-zinc-900 dark:text-[#f9fafb]"
-                : "text-zinc-400 dark:text-zinc-500"
+                ? "text-(--text-primary)"
+                : "text-(--text-secondary)"
             }`}
           />
           {isRenaming ? (
@@ -396,7 +396,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
               onChange={(e) => setInlineEdit({ ...inlineEdit, value: e.target.value })}
               onKeyDown={handleInlineKeyDown}
               onBlur={dismissInlineEdit}
-              className="flex-1 min-w-0 h-5.5 px-1 rounded text-[12px] bg-white dark:bg-[#222224] border border-zinc-400 dark:border-[#52545a] text-zinc-900 dark:text-[#f9fafb] focus:outline-none"
+              className="flex-1 min-w-0 h-5.5 px-1 rounded-(--pagella-radius-sm) text-[12px] bg-(--surface-0) border border-(--border-subtle) text-(--text-primary) focus:outline-none"
             />
           ) : (
             <span className="text-[12px] truncate">{node.name}</span>
@@ -442,13 +442,13 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
               }}
               className="pagella-workspace-switcher h-8 w-full min-w-0 flex items-center gap-1.5 px-2 cursor-pointer transition-colors overflow-hidden"
             >
-              <FolderOpen className="w-3.5 h-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+              <FolderOpen className="w-3.5 h-3.5 shrink-0 text-(--text-secondary)" />
               {drawerOpen && (
                 <>
                   <span className="flex-1 min-w-0 text-left text-[12px] font-medium truncate">
                     {primaryFolder ? workspaceName(primaryFolder) : t("explorer.switchWorkspace")}
                   </span>
-                  <ChevronDown className="w-3.5 h-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0 text-(--text-secondary)" />
                 </>
               )}
             </button>
@@ -461,7 +461,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: switcherUp ? 4 : -4, scale: 0.98 }}
                   transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                  className={`absolute left-0 w-full rounded-lg bg-white dark:bg-[#252527] border border-zinc-300 dark:border-[#43454a] text-zinc-800 dark:text-zinc-100 shadow-xl p-1 text-[12px] ${switcherUp ? "bottom-full mb-1 origin-bottom" : "top-full mt-1 origin-top"}`}
+                  className={`absolute left-0 w-full rounded-(--pagella-radius-md) bg-(--surface-0) border border-(--border-subtle) text-(--text-primary) shadow-xl p-1 text-[12px] ${switcherUp ? "bottom-full mb-1 origin-bottom" : "top-full mt-1 origin-top"}`}
                 >
                   <button
                     type="button"
@@ -470,13 +470,13 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                       switcherButtonRef.current?.focus();
                       void onOpenWorkspaceFolder();
                     }}
-                    className="w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-[#353638] cursor-pointer"
+                    className="w-full flex items-center gap-2 rounded-(--pagella-radius-sm) px-2 py-1.5 text-left hover:bg-(--pagella-accent-fill) cursor-pointer"
                   >
                     <FolderOpen className="w-3.5 h-3.5 shrink-0" />
                     {t("explorer.openFolderAsWorkspaceEllipsis")}
                   </button>
                   {workspaceSelection.profiles.length > 0 && (
-                    <div className="border-t border-zinc-200 dark:border-[#3a3a3d] mt-1 pt-1 max-h-60 overflow-y-auto">
+                    <div className="border-t border-(--border-subtle) mt-1 pt-1 max-h-60 overflow-y-auto">
                       {workspaceSelection.profiles.map((profile) => (
                         <button
                           key={profile.id}
@@ -488,14 +488,14 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                             switcherButtonRef.current?.focus();
                             onSelectWorkspace(profile.id);
                           }}
-                          className="w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-[#353638] cursor-pointer"
+                          className="w-full flex items-center gap-2 rounded-(--pagella-radius-sm) px-2 py-1.5 text-left hover:bg-(--pagella-accent-fill) cursor-pointer"
                         >
                           <span className="w-3.5 shrink-0">
                             {profile.id === workspaceSelection.activeId && <Check className="w-3.5 h-3.5" />}
                           </span>
                           <span className="min-w-0">
                             <span className="block truncate font-medium">{workspaceName(profile.folders[0])}</span>
-                            <span className="block truncate text-[10px] text-zinc-500 dark:text-zinc-400" dir="rtl">
+                            <span className="block truncate text-[10px] text-(--text-secondary)" dir="rtl">
                               {profile.folders[0]}
                             </span>
                           </span>
@@ -513,7 +513,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
               title={t("explorer.addFolder")}
               aria-label={t("explorer.addFolderAria")}
               onClick={onAddWorkspaceFolder}
-              className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] cursor-pointer transition-colors"
+              className="h-8 w-8 shrink-0 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill)/[0.08] cursor-pointer transition-colors"
             >
               <FolderPlus className="w-4 h-4" />
             </button>
@@ -525,7 +525,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
         {drawerOpen && (
           <div className="flex-1 min-h-0 flex flex-col pt-2">
             <div className="px-3 pb-1.5 flex items-center justify-between gap-1 shrink-0">
-              <span className="text-[11px] font-medium text-zinc-500/85 dark:text-zinc-400/85 truncate">
+              <span className="text-[11px] font-medium text-(--text-secondary) truncate">
                 {t("explorer.workspace")}
               </span>
               <div className="flex items-center gap-0.5 shrink-0">
@@ -533,7 +533,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   type="button"
                   title={t("explorer.openFile")}
                   onClick={onPickSingleFile}
-                  className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                  className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) cursor-pointer"
                 >
                   <FileUp className="w-3 h-3" />
                 </button>
@@ -544,10 +544,10 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                     setFilterOpen((v) => !v);
                     if (filterOpen) setFilterQuery("");
                   }}
-                  className={`w-5.5 h-5.5 rounded flex items-center justify-center cursor-pointer ${
+                  className={`w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer ${
                     filterOpen || filterQuery
-                      ? "bg-zinc-200 dark:bg-[#2d2d2e] text-zinc-900 dark:text-[#f9fafb]"
-                      : "text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-[#262628] hover:text-zinc-700 dark:hover:text-zinc-200"
+                      ? "bg-(--surface-2) text-(--text-primary)"
+                      : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
                   }`}
                 >
                   <Search className="w-3 h-3" />
@@ -556,7 +556,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   type="button"
                   title={t("explorer.refresh")}
                   onClick={onRefreshWorkspaces}
-                  className="w-5.5 h-5.5 rounded flex items-center justify-center text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                  className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) cursor-pointer"
                 >
                   <RefreshCw className={`w-3 h-3 ${loadingWorkspaces ? "animate-spin" : ""}`} />
                 </button>
@@ -574,20 +574,20 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   className="overflow-hidden shrink-0"
                 >
                   <div className="px-1.5 pb-1.5">
-                    <div className="flex items-center gap-1 px-2 h-7 rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224]">
-                      <Search className="w-3 h-3 text-zinc-400 shrink-0" />
+                    <div className="flex items-center gap-1 px-2 h-7 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0)">
+                      <Search className="w-3 h-3 text-(--text-secondary) shrink-0" />
                       <input
                         value={filterQuery}
                         onChange={(e) => setFilterQuery(e.target.value)}
                         placeholder={t("explorer.filterPlaceholder")}
                         autoFocus
-                        className="flex-1 min-w-0 bg-transparent text-[11.5px] text-zinc-800 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
+                        className="flex-1 min-w-0 bg-transparent text-[11.5px] text-(--text-primary) placeholder:text-(--text-secondary) focus:outline-none"
                       />
                       {filterQuery && (
                         <button
                           type="button"
                           onClick={() => setFilterQuery("")}
-                          className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                          className="text-(--text-secondary) hover:text-(--text-secondary) cursor-pointer"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -599,7 +599,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
             </AnimatePresence>
 
             {inlineError && (
-              <div className="mx-1.5 mb-1.5 px-2 py-1 rounded text-[11px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+              <div className="mx-1.5 mb-1.5 px-2 py-1 rounded-(--pagella-radius-sm) text-[11px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                 {inlineError}
               </div>
             )}
@@ -608,14 +608,14 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
               {workspaceTrees.length === 0 ? (
                 <div className="px-1.5 py-4 flex flex-col items-center gap-2 text-center">
                   {loadingWorkspaces || primaryFolder ? (
-                    <span className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                    <span className="text-[11.5px] text-(--text-secondary)">
                       {loadingWorkspaces ? t("explorer.loadingWorkspace") : t("explorer.unreadableWorkspace")}
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={onOpenWorkspaceFolder}
-                      className="w-full py-2.5 px-2 rounded-lg border border-dashed border-zinc-300 dark:border-[#3a3b3f] text-[11.5px] text-zinc-500 dark:text-zinc-400 hover:border-zinc-500 hover:text-zinc-900 dark:hover:border-[#52545a] dark:hover:text-[#f9fafb] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      className="w-full py-2.5 px-2 rounded-(--pagella-radius-md) border border-dashed border-(--border-subtle) text-[11.5px] text-(--text-secondary) hover:border-(--pagella-accent) hover:text-(--text-primary) flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <FolderPlus className="w-3.5 h-3.5" />
                       <span>{t("explorer.openFolderAsWorkspace")}</span>
@@ -623,7 +623,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   )}
                 </div>
               ) : visibleTrees.length === 0 ? (
-                <div className="px-2 py-4 text-[11.5px] text-zinc-400 dark:text-zinc-500">
+                <div className="px-2 py-4 text-[11.5px] text-(--text-secondary)">
                   {t("explorer.noMatchingFiles")}
                 </div>
               ) : (
@@ -648,7 +648,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                 left: `${Math.min(ctxMenu.x, window.innerWidth - 190)}px`,
                 top: `${Math.min(ctxMenu.y, window.innerHeight - 240)}px`,
               }}
-              className="fixed z-[9995] min-w-[188px] py-1 rounded-lg border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#1b1b1c] shadow-xl text-[12px] text-zinc-700 dark:text-zinc-200"
+              className="fixed z-[9995] min-w-[188px] py-1 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
             >
           {ctxMenu.node.is_dir ? (
             <>
@@ -659,9 +659,9 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   setCtxMenu(null);
                   startCreateInDir("new_file", target);
                 }}
-                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-(--pagella-accent-fill) cursor-pointer"
               >
-                <FilePlus className="w-3.5 h-3.5 text-zinc-400" />
+                <FilePlus className="w-3.5 h-3.5 text-(--text-secondary)" />
                 <span>{t("explorer.newMarkdownFile")}</span>
               </button>
               <button
@@ -671,9 +671,9 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   setCtxMenu(null);
                   startCreateInDir("new_dir", target);
                 }}
-                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-(--pagella-accent-fill) cursor-pointer"
               >
-                <FolderPlus className="w-3.5 h-3.5 text-zinc-400" />
+                <FolderPlus className="w-3.5 h-3.5 text-(--text-secondary)" />
                 <span>{t("explorer.newFolder")}</span>
               </button>
               {!ctxMenu.isRoot && (
@@ -684,13 +684,13 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                     setCtxMenu(null);
                     startRename(n);
                   }}
-                  className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-(--pagella-accent-fill) cursor-pointer"
                 >
-                  <Pencil className="w-3.5 h-3.5 text-zinc-400" />
+                  <Pencil className="w-3.5 h-3.5 text-(--text-secondary)" />
                   <span>{t("explorer.rename")}</span>
                 </button>
               )}
-              <div className="my-1 h-px bg-zinc-200/80 dark:bg-zinc-800" />
+              <div className="my-1 h-px bg-(--surface-2)" />
               <button
                 type="button"
                 onClick={() => {
@@ -698,9 +698,9 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   setCtxMenu(null);
                   onRevealInExplorer(target);
                 }}
-                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-(--pagella-accent-fill) cursor-pointer"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
+                <ExternalLink className="w-3.5 h-3.5 text-(--text-secondary)" />
                 <span>{t("explorer.revealInExplorer")}</span>
               </button>
               {ctxMenu.isRoot ? (
@@ -711,9 +711,9 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                       setCtxMenu(null);
                       onRefreshWorkspaces();
                     }}
-                    className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                    className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-(--pagella-accent-fill) cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
+                    <RefreshCw className="w-3.5 h-3.5 text-(--text-secondary)" />
                     <span>{t("explorer.refresh")}</span>
                   </button>
                   <button
@@ -753,9 +753,9 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   setCtxMenu(null);
                   onOpenFile(target);
                 }}
-                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-(--pagella-accent-fill) cursor-pointer"
               >
-                <FileText className="w-3.5 h-3.5 text-zinc-400" />
+                <FileText className="w-3.5 h-3.5 text-(--text-secondary)" />
                 <span>{t("explorer.open")}</span>
               </button>
               <button
@@ -765,9 +765,9 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   setCtxMenu(null);
                   startRename(n);
                 }}
-                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-(--pagella-accent-fill) cursor-pointer"
               >
-                <Pencil className="w-3.5 h-3.5 text-zinc-400" />
+                <Pencil className="w-3.5 h-3.5 text-(--text-secondary)" />
                 <span>{t("explorer.rename")}</span>
               </button>
               <button
@@ -777,12 +777,12 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   setCtxMenu(null);
                   onRevealInExplorer(target);
                 }}
-                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-(--pagella-accent-fill) cursor-pointer"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
+                <ExternalLink className="w-3.5 h-3.5 text-(--text-secondary)" />
                 <span>{t("explorer.revealInExplorer")}</span>
               </button>
-              <div className="my-1 h-px bg-zinc-200/80 dark:bg-zinc-800" />
+              <div className="my-1 h-px bg-(--surface-2)" />
               <button
                 type="button"
                 onClick={() => {
@@ -799,7 +799,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
           )}
           {fileTreeMenuItems.length > 0 && (
             <>
-              <div className="my-1 h-px bg-zinc-200/80 dark:bg-zinc-800" />
+              <div className="my-1 h-px bg-(--surface-2)" />
               {fileTreeMenuItems.map((item) => (
                 <button
                   key={item.id}
@@ -815,9 +815,9 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                       isRoot,
                     });
                   }}
-                  className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-(--pagella-accent-fill) cursor-pointer"
                 >
-                  <Puzzle className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+                  <Puzzle className="w-3.5 h-3.5 text-(--text-secondary)" />
                   <span className="truncate">{item.label}</span>
                 </button>
               ))}
@@ -848,21 +848,21 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.97, y: 4 }}
                 transition={{ duration: 0.13, ease: [0.22, 1, 0.36, 1] }}
-                className="w-full max-w-[360px] rounded-lg border border-zinc-200 dark:border-[#2c2c2e] bg-white dark:bg-[#1b1b1c] shadow-2xl overflow-hidden"
+                className="w-full max-w-[360px] rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-2xl overflow-hidden"
               >
                 <div className="px-5 pt-4 pb-3.5 space-y-1.5">
-                  <h3 className="text-[13.5px] font-semibold text-zinc-900 dark:text-[#f9fafb]">
+                  <h3 className="text-[13.5px] font-semibold text-(--text-primary)">
                     {pendingDelete.is_dir ? t("explorer.deleteFolderTitle") : t("explorer.deleteFileTitle")}
                   </h3>
-                  <p className="text-[12px] leading-relaxed text-zinc-500 dark:text-zinc-400 break-all">
+                  <p className="text-[12px] leading-relaxed text-(--text-secondary) break-all">
                     {t("explorer.deleteConfirm", { name: pendingDelete.name })}
                   </p>
                 </div>
-                <div className="px-4 py-2.5 border-t border-zinc-200/80 dark:border-[#2c2c2e] bg-zinc-50/70 dark:bg-[#18181a] flex items-center justify-end gap-2">
+                <div className="px-4 py-2.5 border-t border-(--border-subtle) bg-(--surface-1) flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setPendingDelete(null)}
-                    className="h-7.5 px-3 rounded-md border border-zinc-200 dark:border-[#353638] text-[12px] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] cursor-pointer transition-colors"
+                    className="h-7.5 px-3 rounded-(--pagella-radius-sm) border border-(--border-subtle) text-[12px] text-(--text-secondary) hover:bg-(--pagella-accent-fill) cursor-pointer transition-colors"
                   >
                     {t("common.cancel")}
                   </button>
@@ -873,7 +873,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                       setPendingDelete(null);
                       void onDeletePath(target).catch((error) => notify(t("explorer.cannotDelete", { error: formatBackendError(error) })));
                     }}
-                    className="h-7.5 px-3 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-[12px] font-medium cursor-pointer transition-colors"
+                    className="h-7.5 px-3 rounded-(--pagella-radius-sm) bg-rose-600 hover:bg-rose-500 text-white text-[12px] font-medium cursor-pointer transition-colors"
                   >
                     {t("explorer.delete")}
                   </button>

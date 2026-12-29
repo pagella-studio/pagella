@@ -67,10 +67,10 @@ export function HeadingRibbon({
               type="button"
               aria-pressed={activeHeading?.level === lvl}
               onClick={() => onSelectLevel(lvl)}
-              className={`flex-1 min-w-[32px] h-8 rounded-md text-[12.5px] font-semibold border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+              className={`flex-1 min-w-[32px] h-8 rounded-(--pagella-radius-sm) text-[12.5px] font-semibold border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                 activeHeading?.level === lvl
-                  ? "border-zinc-900 dark:border-[#f9fafb] bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-                  : "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-500"
+                  ? "border-(--pagella-accent) bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                  : "border-(--border-subtle) bg-(--surface-0) text-(--text-secondary)"
               }`}
             >
               H{lvl}
@@ -94,7 +94,7 @@ export function HeadingRibbon({
               const current = activeHeading[field] || "";
               return (
                 <label key={field} className="flex flex-1 min-w-0 flex-col gap-1">
-                  <span className="text-[11px] leading-none text-zinc-400">{label}</span>
+                  <span className="text-[11px] leading-none text-(--text-secondary)">{label}</span>
                   <SelectMenu
                     ariaLabel={t("mord.ribbon.headingFontAria", { lang: label })}
                     value={current}
@@ -104,7 +104,7 @@ export function HeadingRibbon({
                       ...fonts.map((font) => ({ value: font, label: font })),
                     ]}
                     onChange={(next) => updateHeading(activeHeading.level, { [field]: next })}
-                    className="h-8 w-full min-w-0 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
+                    className="h-8 w-full min-w-0 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px] text-(--text-primary) focus:outline-none focus-visible:border-(--pagella-accent)"
                   />
                 </label>
               );
@@ -125,7 +125,7 @@ export function HeadingRibbon({
         >
           <div className="flex w-full items-center gap-1.5">
             <div className="flex flex-1 min-w-[84px] flex-col gap-1">
-              <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.fontSize")}</span>
+              <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.fontSize")}</span>
               <WordFontSizePicker
                 value={activeHeading.size_pt}
                 showStepButtons={false}
@@ -165,7 +165,7 @@ export function HeadingRibbon({
               }
             />
             <div className="flex flex-col items-center gap-1 shrink-0">
-              <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.color")}</span>
+              <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.color")}</span>
               <RgbColorPicker
                 title={t("mord.ribbon.headingColorTitle")}
                 value={activeHeading.color}
@@ -183,10 +183,10 @@ export function HeadingRibbon({
                 onClick={() =>
                   updateHeading(activeHeading.level, { bold: !activeHeading.bold })
                 }
-                className={`w-8 h-8 rounded-md border flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                className={`w-8 h-8 rounded-(--pagella-radius-sm) border flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                   activeHeading.bold
-                    ? "border-zinc-900 dark:border-[#f9fafb] bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-                    : "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-500"
+                    ? "border-(--pagella-accent) bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                    : "border-(--border-subtle) bg-(--surface-0) text-(--text-secondary)"
                 }`}
               >
                 <Bold aria-hidden="true" className="w-4 h-4" />

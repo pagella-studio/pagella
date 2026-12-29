@@ -25,7 +25,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
             ["en_font", t("mord.ribbon.en")],
           ] as const).map(([field, label]) => (
             <div key={field} className="flex flex-1 min-w-0 flex-col gap-1">
-              <span className="text-[11px] leading-none text-zinc-400">{label}</span>
+              <span className="text-[11px] leading-none text-(--text-secondary)">{label}</span>
               <SelectMenu
                 value={activeMdPreset.fonts[field]}
                 options={[
@@ -41,7 +41,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
                   })
                 }
                 ariaLabel={t("mord.ribbon.fontAria", { lang: label })}
-                className="h-8 w-full min-w-0 rounded-md border border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
+                className="h-8 w-full min-w-0 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px] text-(--text-primary) focus:outline-none focus-visible:border-(--pagella-accent)"
               />
             </div>
           ))}
@@ -57,7 +57,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
         onResizeWidth={resizeGroupWidth}
       >
         <div className="flex w-full flex-col gap-1">
-          <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.fontSize")}</span>
+          <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.fontSize")}</span>
           <WordFontSizePicker
             value={activeMdPreset.body.font_size_pt}
             onChange={(pt) =>
@@ -81,7 +81,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
       >
         <div className="flex w-full items-center gap-1.5">
           <div className="flex flex-1 min-w-[54px] flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.lineSpacing")}</span>
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.lineSpacing")}</span>
             <NumberStepper
               value={activeMdPreset.body.line_spacing}
               min={1.0}
@@ -147,7 +147,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
             }
           />
           <div className="flex flex-1 min-w-[52px] flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.indent")}</span>
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.indent")}</span>
             <NumberStepper
               value={activeMdPreset.body.first_line_indent_chars}
               min={0}
@@ -174,7 +174,7 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
       >
         <div className="flex w-full items-center gap-2">
           <div className="flex flex-col items-center gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.textColor")}</span>
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.textColor")}</span>
             <RgbColorPicker
               title={t("mord.ribbon.bodyColorTitle")}
               value={activeMdPreset.body.color}
@@ -187,8 +187,8 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
             />
           </div>
           <div className="flex flex-1 flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.align")}</span>
-            <div role="group" aria-label={t("mord.ribbon.bodyAlignAria")} className="flex w-full rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center">
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.align")}</span>
+            <div role="group" aria-label={t("mord.ribbon.bodyAlignAria")} className="flex w-full rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-0.5 h-8 items-center">
               {([
                 ["left", t("mord.ribbon.alignLeft"), AlignLeft],
                 ["center", t("mord.ribbon.alignCenter"), AlignCenter],
@@ -209,10 +209,10 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
                         body: { ...activeMdPreset.body, align: val },
                       })
                     }
-                    className={`flex-1 h-full rounded cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                    className={`flex-1 h-full rounded-(--pagella-radius-sm) cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                       pressed
-                        ? "bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-                        : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
+                        ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                        : "text-(--text-secondary) hover:text-(--text-primary)"
                     }`}
                   >
                     <Icon aria-hidden="true" className="w-3.5 h-3.5" />

@@ -336,10 +336,10 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
         type="button"
         title={title ? `${title} · ${tooltipColor}` : tooltipColor}
         onClick={() => setOpen((o) => !o)}
-        className={`${sizeClass} rounded-md border border-zinc-300 dark:border-[#353638] p-0.5 bg-white dark:bg-[#222224] cursor-pointer shrink-0 hover:border-zinc-500 dark:hover:border-[#63666c] transition-colors`}
+        className={`${sizeClass} rounded-(--pagella-radius-sm) border border-(--border-subtle) p-0.5 bg-(--surface-0) cursor-pointer shrink-0 hover:border-(--border-subtle) transition-colors`}
       >
         <span
-          className="relative block w-full h-full rounded-[4px] border border-black/10 dark:border-white/10 overflow-hidden"
+          className="relative block w-full h-full rounded-[4px] border border-(--border-subtle) overflow-hidden"
           style={
             displayTransparent
               ? { background: CHECKERBOARD_BG }
@@ -357,7 +357,7 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
           <div
             ref={popoverRef}
             style={{ top: `${pos.top}px`, left: `${pos.left}px` }}
-            className="fixed z-[9999] w-[246px] rounded-xl border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#1b1b1c] shadow-xl p-3 space-y-2.5 select-none"
+            className="fixed z-[9999] w-[246px] rounded-(--pagella-radius-lg) border border-(--border-subtle) bg-(--surface-0) shadow-xl p-3 space-y-2.5 select-none"
           >
             {/* 2D Saturation / Value Plane */}
             <div
@@ -373,7 +373,7 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
               onPointerUp={() => commitDragColor()}
               onPointerCancel={() => commitDragColor()}
               style={{ backgroundColor: hueColor }}
-              className="relative h-32 w-full rounded-lg overflow-hidden cursor-crosshair border border-black/10 dark:border-white/10"
+              className="relative h-32 w-full rounded-(--pagella-radius-md) overflow-hidden cursor-crosshair border border-(--border-subtle)"
             >
               <div
                 className="absolute inset-0"
@@ -402,7 +402,7 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
             {/* Hue Slider + Current Swatch */}
             <div className="flex items-center gap-2">
               <span
-                className="relative w-6 h-6 rounded-full border border-zinc-300 dark:border-zinc-600 shrink-0 overflow-hidden"
+                className="relative w-6 h-6 rounded-full border border-(--border-subtle) shrink-0 overflow-hidden"
                 style={displayTransparent ? { background: CHECKERBOARD_BG } : { backgroundColor: localColor }}
               >
                 {displayTransparent && (
@@ -437,13 +437,13 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
             {/* Unified Single RGB Input + Copy + Transparent Toggle */}
             <div className="flex items-center gap-1.5">
               <div
-                className={`flex-1 flex items-center h-8 rounded-lg border px-2 bg-zinc-50 dark:bg-[#222224] transition-colors ${
+                className={`flex-1 flex items-center h-8 rounded-(--pagella-radius-md) border px-2 bg-(--surface-1) transition-colors ${
                   invalid
                     ? "border-rose-500"
-                    : "border-zinc-200 dark:border-[#353638] focus-within:border-zinc-500 dark:focus-within:border-[#63666c]"
+                    : "border-(--border-subtle) focus-within:border-(--pagella-accent)"
                 }`}
               >
-                <span className="text-[10.5px] font-mono text-zinc-400 mr-1.5 shrink-0">RGB</span>
+                <span className="text-[10.5px] font-mono text-(--text-secondary) mr-1.5 shrink-0">RGB</span>
                 <input
                   type="text"
                   value={rgbText}
@@ -460,14 +460,14 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
                     }
                   }}
                   placeholder="0, 0, 0"
-                  className="w-full min-w-0 bg-transparent text-[12px] font-mono text-zinc-800 dark:text-zinc-100 focus:outline-none select-text"
+                  className="w-full min-w-0 bg-transparent text-[12px] font-mono text-(--text-primary) focus:outline-none select-text"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleCopyRgb}
                 title={t("colorPicker.copyRgb")}
-                className="w-8 h-8 shrink-0 rounded-lg border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-500 hover:text-zinc-900 dark:hover:text-[#f9fafb] hover:bg-zinc-50 dark:hover:bg-[#2d2d2e] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 shrink-0 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill) flex items-center justify-center cursor-pointer"
               >
                 {copied ? (
                   <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -483,10 +483,10 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
                   setInvalid(false);
                 }}
                 title={t("colorPicker.setTransparent")}
-                className={`h-8 px-2 shrink-0 rounded-lg border text-[11.5px] font-medium cursor-pointer transition-colors ${
+                className={`h-8 px-2 shrink-0 rounded-(--pagella-radius-md) border text-[11.5px] font-medium cursor-pointer transition-colors ${
                   transparent
-                    ? "border-zinc-900 dark:border-[#f9fafb] bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-                    : "border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-[#2d2d2e]"
+                    ? "border-(--pagella-accent) bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                    : "border-(--border-subtle) bg-(--surface-0) text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
                 }`}
               >
                 {t("colorPicker.transparent")}
@@ -511,10 +511,10 @@ export const RgbColorPicker: React.FC<RgbColorPickerProps> = ({
                       setInvalid(false);
                     }}
                     style={isTrans ? { background: CHECKERBOARD_BG } : { backgroundColor: c }}
-                    className={`relative w-4.5 h-4.5 rounded-sm border cursor-pointer overflow-hidden ${
+                    className={`relative w-4.5 h-4.5 rounded-(--pagella-radius-sm) border cursor-pointer overflow-hidden ${
                       active
-                        ? "border-zinc-900 dark:border-[#f9fafb] ring-1 ring-zinc-900 dark:ring-[#f9fafb]"
-                        : "border-black/15 dark:border-white/15 hover:scale-110 transition-transform"
+                        ? "border-(--pagella-accent) ring-1 ring-(--border-subtle)"
+                        : "border-(--border-subtle) hover:scale-110 transition-transform"
                     }`}
                   >
                     {isTrans && (

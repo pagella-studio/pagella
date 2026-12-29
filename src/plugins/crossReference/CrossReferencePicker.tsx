@@ -183,10 +183,10 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
       exit={{ opacity: 0, y: -6, scale: 0.98, pointerEvents: "none" }}
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       style={{ transformOrigin: "top right" }}
-      className="absolute right-3 top-3 z-30 w-[min(26rem,calc(100%-1.5rem))] overflow-hidden rounded-lg border border-zinc-200/90 bg-white text-zinc-700 shadow-[0_10px_28px_rgba(24,24,27,0.14),0_2px_5px_rgba(24,24,27,0.08)] dark:border-[#3a3b3f] dark:bg-[#222224] dark:text-zinc-200 dark:shadow-[0_12px_32px_rgba(0,0,0,0.46)]"
+      className="absolute right-3 top-3 z-30 w-[min(26rem,calc(100%-1.5rem))] overflow-hidden rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) text-(--text-primary) shadow-[0_10px_28px_rgba(24,24,27,0.14),0_2px_5px_rgba(24,24,27,0.08)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.46)]"
     >
-      <div className="flex h-9 items-center gap-1.5 border-b border-zinc-200/80 pl-2.5 pr-1 dark:border-[#343538]">
-        <BookMarked className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
+      <div className="flex h-9 items-center gap-1.5 border-b border-(--border-subtle) pl-2.5 pr-1">
+        <BookMarked className="h-3.5 w-3.5 shrink-0 text-(--text-secondary)" />
         <div className="relative shrink-0">
           <SelectMenu
             ariaLabel={t("editor.crossRef.typeAria")}
@@ -196,7 +196,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
               { value: "bibliography", label: t("editor.crossRef.typeBib") },
             ]}
             onChange={(next) => onModeChange(next === "bibliography" ? "bibliography" : "caption")}
-            className="h-6.5 rounded-md bg-transparent pl-2 pr-1.5 text-[11.5px] font-medium text-zinc-700 outline-none hover:bg-zinc-100 focus-visible:ring-1 focus-visible:ring-zinc-400 dark:text-zinc-200 dark:hover:bg-[#2d2d2e]"
+            className="h-6.5 rounded-(--pagella-radius-sm) bg-transparent pl-2 pr-1.5 text-[11.5px] font-medium text-(--text-primary) outline-none hover:bg-(--pagella-accent-fill) focus-visible:ring-1 focus-visible:ring-(--pagella-accent)"
           />
         </div>
         <input
@@ -240,9 +240,9 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
-          className="h-full min-w-0 flex-1 bg-transparent px-1 text-[12.5px] leading-none text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+          className="h-full min-w-0 flex-1 bg-transparent px-1 text-[12.5px] leading-none text-(--text-primary) outline-none placeholder:text-(--text-secondary)"
         />
-        <span className="shrink-0 px-1 text-[10.5px] tabular-nums text-zinc-400 dark:text-zinc-500">
+        <span className="shrink-0 px-1 text-[10.5px] tabular-nums text-(--text-secondary)">
           {entries.length}/{allTargets.length + 1}
         </span>
         <button
@@ -250,7 +250,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
           onClick={onClose}
           title={t("editor.search.closeTitle")}
           aria-label={t("editor.crossRef.closeAria", { label })}
-          className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100"
+          className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-(--pagella-radius-sm) text-(--text-secondary) transition-colors hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -261,7 +261,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
         id="crossref-quick-list"
         role="listbox"
         aria-label={t("editor.crossRef.listAria", { label })}
-        className="max-h-[284px] overflow-y-auto scroll-py-1.5 p-1"
+        className="max-h-[284px] space-y-0.5 overflow-y-auto scroll-py-1.5 p-1"
       >
         {entries.map((entry, index) => {
           const selected = index === selectedIndex;
@@ -277,7 +277,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
               {showGroup && (
                 <div
                   title={entry.groupLabel}
-                  className={`truncate px-2 pb-0.5 text-[10px] font-medium text-zinc-400 dark:text-zinc-500 ${
+                  className={`truncate px-2 pb-0.5 text-[10px] font-medium text-(--text-secondary) ${
                     index === 0 ? "pt-0.5" : "pt-1.5"
                   }`}
                 >
@@ -298,28 +298,28 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
                     onInsert(entry.reference);
                   }
                 }}
-                className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors ${
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-(--pagella-radius-sm) px-2 py-1.5 text-left transition-colors ${
                   selected
-                    ? "bg-zinc-100 text-zinc-900 dark:bg-[#303033] dark:text-zinc-50"
-                    : "text-zinc-600 hover:bg-zinc-100/70 dark:text-zinc-400 dark:hover:bg-[#28282b]"
+                    ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                    : "text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
                 }`}
               >
                 <span
-                  className={`flex h-5 min-w-6 px-1 shrink-0 items-center justify-center rounded text-[10px] font-semibold ${
+                  className={`flex h-5 min-w-6 px-1 shrink-0 items-center justify-center rounded-(--pagella-radius-sm) text-[10px] font-semibold ${
                     selected
-                      ? "bg-white text-zinc-800 shadow-[0_0_0_1px_rgba(24,24,27,0.10)] dark:bg-[#3a3b3f] dark:text-zinc-100 dark:shadow-none"
-                      : "bg-zinc-100 text-zinc-500 dark:bg-[#2d2d2e] dark:text-zinc-400"
+                      ? "bg-(--surface-0) text-(--text-primary) shadow-[0_0_0_1px_rgba(24,24,27,0.10)] dark:shadow-none"
+                      : "bg-(--surface-2) text-(--text-secondary)"
                   }`}
                 >
                   {badge}
                 </span>
-                <span className="w-[72px] shrink-0 truncate font-mono text-[11.5px] text-zinc-700 dark:text-zinc-200">
+                <span className="w-[72px] shrink-0 truncate font-mono text-[11.5px] text-(--text-primary)">
                   {numberText}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[12px]">
                   {titleText}
                 </span>
-                <span className="ml-1 max-w-[112px] shrink-0 truncate font-mono text-[10.5px] text-zinc-400 dark:text-zinc-500">
+                <span className="ml-1 max-w-[112px] shrink-0 truncate font-mono text-[10.5px] text-(--text-secondary)">
                   {entry.reference}
                 </span>
               </button>
@@ -328,7 +328,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
         })}
 
         {realFiltered.length === 0 && (
-          <div className="px-3 py-3 text-center text-[11.5px] text-zinc-400 dark:text-zinc-500">
+          <div className="px-3 py-3 text-center text-[11.5px] text-(--text-secondary)">
             {indexing
               ? t("editor.search.readingWorkspace")
               : query
@@ -340,7 +340,7 @@ export const CrossReferencePicker: React.FC<CrossReferencePickerProps> = ({
         )}
       </div>
 
-      <div className="flex h-7 items-center justify-between gap-2 border-t border-zinc-200/80 px-3 text-[10.5px] text-zinc-400 dark:border-[#343538] dark:text-zinc-500">
+      <div className="flex h-7 items-center justify-between gap-2 border-t border-(--border-subtle) px-3 text-[10.5px] text-(--text-secondary)">
         <span className="truncate">{t("editor.crossRef.footerHints")}</span>
         {shortcutLabel ? (
           <span className="shrink-0 font-mono">{shortcutLabel}</span>

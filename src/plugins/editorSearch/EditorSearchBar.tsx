@@ -81,7 +81,7 @@ function renderSnippet(result: WorkspaceSearchResult) {
     parts.push(
       <mark
         key={index}
-        className="rounded-[2px] bg-blue-500/15 px-0 text-inherit dark:bg-[#e8c870]/20"
+        className="rounded-[2px] bg-(--cm-search-match) px-0 text-inherit"
       >
         {result.preview.slice(from, to)}
       </mark>
@@ -496,10 +496,10 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
       exit={{ opacity: 0, y: -6, scale: 0.98, pointerEvents: "none" }}
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       style={{ transformOrigin: "top right" }}
-      className="absolute right-3 top-3 z-30 w-[min(26rem,calc(100%-1.5rem))] overflow-hidden rounded-lg border border-zinc-200/90 bg-white text-zinc-700 shadow-[0_8px_24px_rgba(24,24,27,0.12),0_1px_3px_rgba(24,24,27,0.08)] dark:border-[#3a3b3f] dark:bg-[#222224] dark:text-zinc-200 dark:shadow-[0_10px_28px_rgba(0,0,0,0.42)]"
+      className="absolute right-3 top-3 z-30 w-[min(26rem,calc(100%-1.5rem))] overflow-hidden rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) text-(--text-primary) shadow-[0_8px_24px_rgba(24,24,27,0.12),0_1px_3px_rgba(24,24,27,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.42)]"
     >
       <div className="flex h-9 items-center gap-0.5 py-1 pl-2 pr-1">
-        <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
+        <Search className="h-3.5 w-3.5 shrink-0 text-(--text-secondary)" />
         <div className="relative ml-0.5 shrink-0">
           <SelectMenu
             value={scope}
@@ -516,10 +516,10 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
             ]}
             ariaLabel={t("editor.search.scopeAria")}
             title={t("editor.search.scopeAria")}
-            className="h-6.5 max-w-[108px] rounded-md bg-transparent pl-2 pr-1.5 text-[11.5px] font-medium text-zinc-600 outline-none transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-1 focus-visible:ring-zinc-400 dark:text-zinc-300 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100"
+            className="h-6.5 max-w-[108px] rounded-(--pagella-radius-sm) bg-transparent pl-2 pr-1.5 text-[11.5px] font-medium text-(--text-secondary) outline-none transition-colors hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) focus-visible:ring-1 focus-visible:ring-(--pagella-accent)"
           />
         </div>
-        <span className="mx-0.5 h-4 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700" />
+        <span className="mx-0.5 h-4 w-px shrink-0 bg-(--surface-2)" />
         <input
           ref={inputRef}
           type="text"
@@ -551,7 +551,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
-          className="h-full min-w-0 flex-1 bg-transparent px-1.5 text-[12.5px] leading-none text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+          className="h-full min-w-0 flex-1 bg-transparent px-1.5 text-[12.5px] leading-none text-(--text-primary) outline-none placeholder:text-(--text-secondary)"
         />
         <button
           type="button"
@@ -559,10 +559,10 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           title={caseSensitive ? t("editor.search.caseOn") : t("editor.search.caseOff")}
           aria-label={t("editor.search.caseAria")}
           aria-pressed={caseSensitive}
-          className={`h-6.5 w-6 shrink-0 cursor-pointer rounded-md text-[11px] font-semibold leading-none tracking-tight transition-colors ${
+          className={`h-6.5 w-6 shrink-0 cursor-pointer rounded-(--pagella-radius-sm) text-[11px] font-semibold leading-none tracking-tight transition-colors ${
             caseSensitive
-              ? "bg-zinc-200/80 text-zinc-900 dark:bg-[#353638] dark:text-zinc-50"
-              : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-200"
+              ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+              : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
           }`}
         >
           Aa
@@ -572,20 +572,20 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           aria-atomic="true"
           className={`min-w-[46px] shrink-0 px-1 text-center text-[11px] tabular-nums leading-none ${
             query && !hasMatches && counterLabel !== "…"
-              ? "text-zinc-400 dark:text-zinc-500"
-              : "text-zinc-500 dark:text-zinc-400"
+              ? "text-(--text-secondary)"
+              : "text-(--text-secondary)"
           }`}
         >
           {counterLabel}
         </span>
-        <span className="mx-0.5 h-4 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700" />
+        <span className="mx-0.5 h-4 w-px shrink-0 bg-(--surface-2)" />
         <button
           type="button"
           onClick={() => stepActive(-1)}
           disabled={!hasMatches}
           title={navTitlePrev}
           aria-label={scope === "workspace" ? t("editor.search.prevResult") : t("editor.search.prevMatch")}
-          className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 dark:text-zinc-400 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100 dark:disabled:hover:bg-transparent dark:disabled:hover:text-zinc-400"
+          className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-(--pagella-radius-sm) text-(--text-secondary) transition-colors hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-(--text-secondary) dark:disabled:hover:bg-transparent"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
@@ -595,7 +595,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           disabled={!hasMatches}
           title={navTitleNext}
           aria-label={scope === "workspace" ? t("editor.search.nextResult") : t("editor.search.nextMatch")}
-          className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-500 dark:text-zinc-400 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100 dark:disabled:hover:bg-transparent dark:disabled:hover:text-zinc-400"
+          className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-(--pagella-radius-sm) text-(--text-secondary) transition-colors hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-(--text-secondary) dark:disabled:hover:bg-transparent"
         >
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
@@ -604,7 +604,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           onClick={closeSearch}
           title={t("editor.search.closeTitle")}
           aria-label={t("editor.search.close")}
-          className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-[#2d2d2e] dark:hover:text-zinc-100"
+          className="flex h-6.5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-(--pagella-radius-sm) text-(--text-secondary) transition-colors hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -618,10 +618,10 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="overflow-hidden border-t border-zinc-200/80 dark:border-[#343538]"
+            className="overflow-hidden border-t border-(--border-subtle)"
           >
           {workspaceIndexing && (
-            <div className="flex h-7 items-center gap-1.5 border-b border-zinc-200/70 px-3 text-[10.5px] text-zinc-400 dark:border-[#343538] dark:text-zinc-500">
+            <div className="flex h-7 items-center gap-1.5 border-b border-(--border-subtle) px-3 text-[10.5px] text-(--text-secondary)">
               <Loader2 className="h-3 w-3 animate-spin" />
               <span>
                 {t("editor.search.readingProgress", { done: workspaceProgress.done, total: workspaceProgress.total })}
@@ -631,14 +631,14 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
 
           {query.length === 0 ? (
             workspaceTrees.length === 0 || (!workspaceIndexing && workspaceFiles.length === 0) ? (
-              <div className="px-3 py-6 text-center text-[12px] text-zinc-400 dark:text-zinc-500">
+              <div className="px-3 py-6 text-center text-[12px] text-(--text-secondary)">
                 {workspaceTrees.length === 0
                   ? t("editor.search.noWorkspaceFolder")
                   : t("editor.search.noMarkdownFiles")}
               </div>
             ) : null
           ) : workspaceResults.length === 0 ? (
-            <div className="px-3 py-6 text-center text-[12px] text-zinc-400 dark:text-zinc-500">
+            <div className="px-3 py-6 text-center text-[12px] text-(--text-secondary)">
               {workspaceIndexing ? t("editor.search.readingWorkspace") : t("editor.search.noWorkspaceMatches")}
             </div>
           ) : (
@@ -660,15 +660,15 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
                     title={`${result.path}:${result.lineNumber}`}
                     onMouseEnter={() => setWorkspaceSelectedIndex(index)}
                     onClick={() => openWorkspaceResult(result)}
-                    className={`flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors ${
+                    className={`flex w-full cursor-pointer items-start gap-2 rounded-(--pagella-radius-sm) px-2 py-1.5 text-left transition-colors ${
                       selected
-                        ? "bg-zinc-100 text-zinc-900 dark:bg-[#303033] dark:text-zinc-50"
-                        : "text-zinc-600 hover:bg-zinc-100/70 dark:text-zinc-400 dark:hover:bg-[#28282b]"
+                        ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                        : "text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
                     }`}
                   >
                     <FileText
                       className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                        selected ? "text-zinc-600 dark:text-zinc-300" : "text-zinc-400"
+                        selected ? "text-(--text-secondary)" : "text-(--text-secondary)"
                       }`}
                     />
                     <span className="min-w-0 flex-1">
@@ -676,14 +676,14 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
                         <span className="truncate text-[12px] font-medium">
                           {result.fileName}
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-[10.5px] font-normal text-zinc-400 dark:text-zinc-500">
+                        <span className="min-w-0 flex-1 truncate text-[10.5px] font-normal text-(--text-secondary)">
                           {result.relativeDir}
                         </span>
-                        <span className="shrink-0 font-mono text-[10.5px] font-normal tabular-nums text-zinc-400 dark:text-zinc-500">
+                        <span className="shrink-0 font-mono text-[10.5px] font-normal tabular-nums text-(--text-secondary)">
                           {result.lineNumber}:{result.column + 1}
                         </span>
                       </span>
-                      <span className="mt-0.5 block truncate text-[11.5px] font-normal text-zinc-500 dark:text-zinc-400">
+                      <span className="mt-0.5 block truncate text-[11.5px] font-normal text-(--text-secondary)">
                         {renderSnippet(result)}
                       </span>
                     </span>
@@ -694,13 +694,13 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
           )}
 
           {workspaceLoadError && (
-            <div className="border-t border-zinc-200/70 px-3 py-1.5 text-[10.5px] text-amber-600 dark:border-[#343538] dark:text-amber-400">
+            <div className="border-t border-(--border-subtle) px-3 py-1.5 text-[10.5px] text-amber-600 dark:text-amber-400">
               {workspaceLoadError}
             </div>
           )}
 
           {showWorkspaceFooter && (
-            <div className="flex h-7 items-center justify-between gap-2 border-t border-zinc-200/80 px-3 text-[10.5px] text-zinc-400 dark:border-[#343538] dark:text-zinc-500">
+            <div className="flex h-7 items-center justify-between gap-2 border-t border-(--border-subtle) px-3 text-[10.5px] text-(--text-secondary)">
               <span className="truncate">{t("editor.search.footerHints")}</span>
               <span className="shrink-0">
                 {workspaceSearch.truncated

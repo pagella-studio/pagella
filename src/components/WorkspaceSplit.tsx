@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 const clampPct = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 export function workspaceSeparatorClass(sideBySide: boolean) {
-  return `relative z-10 shrink-0 touch-none bg-zinc-200/80 dark:bg-[#2a2a2d] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-zinc-400/90 dark:hover:bg-zinc-500 active:bg-zinc-600 dark:active:bg-zinc-300 before:content-[''] before:pointer-events-none before:absolute before:bg-zinc-400/50 dark:before:bg-zinc-400/35 before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:z-20 ${
+  return `relative z-10 shrink-0 touch-none bg-(--surface-2) transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-(--pagella-accent-fill) active:bg-(--pagella-accent-fill) before:content-[''] before:pointer-events-none before:absolute before:bg-(--surface-2) before:opacity-0 before:transition-opacity before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] hover:before:opacity-100 active:before:opacity-100 after:content-[''] after:absolute after:z-20 ${
     sideBySide
       ? "w-px cursor-col-resize before:inset-y-0 before:-left-px before:-right-px after:inset-y-0 after:-left-[5px] after:-right-[5px] after:cursor-col-resize"
       : "h-px cursor-row-resize before:inset-x-0 before:-top-px before:-bottom-px after:inset-x-0 after:-top-[5px] after:-bottom-[5px] after:cursor-row-resize"

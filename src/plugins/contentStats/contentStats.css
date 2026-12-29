@@ -1,16 +1,16 @@
 .mdx-content-stats {
-  --mdx-bg: #ffffff;
-  --mdx-border: #e4e4e7;
-  --mdx-text: #71717a;
-  --mdx-strong: #27272a;
-  --mdx-divider: #e4e4e7;
+  --mdx-bg: var(--surface-0);
+  --mdx-border: var(--border-subtle);
+  --mdx-text: var(--text-secondary);
+  --mdx-strong: var(--text-primary);
+  --mdx-divider: var(--border-subtle);
   display: inline-flex;
   align-items: center;
   height: 26px;
   max-width: 100%;
   padding: 0 2px;
   border: 1px solid var(--mdx-border);
-  border-radius: 8px;
+  border-radius: var(--pagella-radius-md);
   background: var(--mdx-bg);
   color: var(--mdx-text);
   font-size: 11.5px;
@@ -19,14 +19,6 @@
   user-select: none;
   box-sizing: border-box;
   overflow: hidden;
-}
-
-.dark .mdx-content-stats {
-  --mdx-bg: #18181b;
-  --mdx-border: #35363a;
-  --mdx-text: #a1a1aa;
-  --mdx-strong: #f4f4f5;
-  --mdx-divider: #35363a;
 }
 
 .mdx-content-stats .mdx-items {
@@ -92,43 +84,40 @@
   }
 }
 
-.pagella-preview-footer .mdx-content-stats {
+.pagella-preview-stats .mdx-content-stats {
   background: transparent;
   border: 0;
   color: var(--text-secondary);
-  --mdx-text: var(--text-secondary);
-  --mdx-strong: var(--text-primary);
-  --mdx-divider: var(--border-subtle);
   padding-inline: 0;
 }
-.pagella-preview-footer .mdx-stat {
+.pagella-preview-stats .mdx-stat {
   padding-inline: 5px;
 }
-.pagella-preview-footer .mdx-label-full {
+.pagella-preview-stats .mdx-label-full {
   display: none;
 }
-.pagella-preview-footer .mdx-label-short {
+.pagella-preview-stats .mdx-label-short {
   display: inline;
 }
 
 
 /* Keep the entire summary in the existing tooltip/accessible group name.
    On narrow panes, display only the most useful metrics rather than clipping them. */
-@container pagella-preview (max-width: 450px) {
-  .pagella-preview-footer .mdx-stat:not([data-metric="pages"]):not([data-metric="words"]) {
+@container pagella-preview (541px <= width <= 720px) or (max-width: 400px) {
+  .pagella-preview-stats .mdx-stat:not([data-metric="pages"]):not([data-metric="words"]) {
     display: none;
   }
 }
 @container pagella-preview (max-width: 285px) {
-  .pagella-preview-footer .mdx-stat:not([data-metric="pages"]) {
+  .pagella-preview-stats .mdx-stat:not([data-metric="pages"]) {
     display: none;
   }
-  .pagella-preview-footer .mdx-stat-value {
+  .pagella-preview-stats .mdx-stat-value {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .pagella-preview-footer .mdx-stat {
+  .pagella-preview-stats .mdx-stat {
     min-width: 0;
     padding-inline: 2px;
   }

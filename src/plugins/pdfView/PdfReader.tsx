@@ -55,7 +55,7 @@ export default function PdfReader({ path, visible, openContextMenu }: ReaderProp
   }, [path, attempt]);
 
   if (book) return <Pages book={book} path={path} visible={visible} openContextMenu={openContextMenu} />;
-  return <div className="m-auto p-5 text-center text-sm text-zinc-600 dark:text-zinc-300">
+  return <div className="m-auto p-5 text-center text-sm text-(--text-secondary)">
     {error ? <><p>{tr("pdf.cannotOpen")}</p><p className="my-2 break-all">{error}</p>
       <button className="cursor-pointer underline" onClick={() => setAttempt(n => n + 1)}>{tr("pdf.retry")}</button></> : tr("pdf.reading")}
   </div>;
@@ -159,14 +159,14 @@ function ThumbnailPanel({ book, current, jump, visible, width, setWidth }: {
     exit={{ "--outline-open": 0, opacity: 0 }}
     transition={{ duration: reducedMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
     style={{ width: `calc(${panelWidth} * var(--outline-open, 1))` }}
-    className="relative flex shrink-0 bg-zinc-50 dark:bg-[#1c1c1e]">
+    className="relative flex shrink-0 bg-(--surface-1)">
     <div ref={scroll} className="pdf-thumbnails min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
       <div ref={grid} style={{ width: `calc(${panelWidth} - 1px)` }} className="relative flex flex-col gap-4 px-5 py-4">
         {Array.from({ length: book.pdf.numPages }, (_, i) => {
           const number = i + 1;
           return <button key={number} data-number={number} aria-label={tr("pdf.viewPageAria", { page: number })}
             aria-current={current === number ? "page" : undefined} onClick={() => jump(number)}
-            className="group flex cursor-pointer flex-col items-center gap-1.5 text-xs tabular-nums text-zinc-600 dark:text-zinc-300">
+            className="group flex cursor-pointer flex-col items-center gap-1.5 text-xs tabular-nums text-(--text-secondary)">
             <span className="pdf-thumbnail relative block w-full bg-white shadow-sm" style={{ aspectRatio: book.width / book.height }}>
               {visible && near.has(number) && <Sheet pdf={book.pdf} number={number} width={width - 40} />}
             </span>
@@ -784,7 +784,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
   }
 
   return <section className="pdf-view flex min-h-0 min-w-0 flex-1 flex-col" data-paper={paperTheme} data-ctrl={ctrlHeld ? "true" : undefined}>
-    <div className="pdf-controls flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-[#18181a] dark:text-zinc-200">
+    <div className="pdf-controls flex flex-wrap items-center justify-between gap-2 border-b border-(--border-subtle) bg-(--surface-0) px-2 py-1 text-xs text-(--text-primary)">
       <div className="pdf-control-group shrink-0">
         <button title={outline ? tr("pdf.collapseOutline") : tr("pdf.expandOutline")} aria-expanded={outline} aria-pressed={outline}
           onClick={() => setOutline(value => !value)}><PanelLeft /></button>
@@ -810,7 +810,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
         {outline && <ThumbnailPanel key="pdf-outline" book={book} current={current} jump={jump}
           visible={visible} width={outlineWidth} setWidth={setOutlineWidth} />}
       </AnimatePresence>
-      <div ref={scroll} onScroll={trackPage} onMouseMove={handleScrollPointerMove} onMouseLeave={hideLinkTooltip} onMouseDownCapture={handleScrollMouseDown} className="pdf-scroll min-w-0 min-h-0 flex-1 overflow-auto bg-[#e7e7eb] dark:bg-[#151517]"
+      <div ref={scroll} onScroll={trackPage} onMouseMove={handleScrollPointerMove} onMouseLeave={hideLinkTooltip} onMouseDownCapture={handleScrollMouseDown} className="pdf-scroll min-w-0 min-h-0 flex-1 overflow-auto bg-(--pagella-canvas)"
         onContextMenu={event => {
           const doc = event.currentTarget.ownerDocument;
           const selection = doc.getSelection();

@@ -46,10 +46,10 @@ const COLLAPSE_THRESHOLD = 72;
 const EXPAND_THRESHOLD = 136;
 
 const activityButtonClass = (active: boolean) =>
-  `pagella-rail-button group relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-500 dark:focus-visible:ring-zinc-400 ${
+  `pagella-rail-button group relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--pagella-accent) ${
     active
       ? "pagella-rail-active"
-      : "text-zinc-500 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-[#8b8b8f] dark:hover:bg-white/[0.06] dark:hover:text-[#f4f4f5]"
+      : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
   }`;
 
 const ActiveIndicator = () => (
@@ -480,7 +480,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
                 <Settings aria-hidden="true" className="h-[21px] w-[21px]" strokeWidth={1.7} />
                 <span
                   aria-hidden="true"
-                  className={`absolute -bottom-0.5 -right-1 h-2 w-2 rounded-full ring-2 ring-[#f3f3f4] dark:ring-[#18181a] ${statusDotClass}`}
+                  className={`absolute -bottom-0.5 -right-1 h-2 w-2 rounded-full ring-2 ring-(--border-subtle) ${statusDotClass}`}
                 />
               </span>
             </button>
@@ -500,7 +500,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
             <header className="flex h-10 shrink-0 items-center px-3.5">
               <span
                 title={activeViewLabel}
-                className="truncate text-[12.5px] font-medium text-zinc-700 dark:text-zinc-200"
+                className="truncate text-[12.5px] font-medium text-(--text-primary)"
               >
                 {activeViewLabel}
               </span>
@@ -527,8 +527,8 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
                     ))
                   ) : (
                     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-                      <Files aria-hidden="true" className="h-5 w-5 text-zinc-400 dark:text-zinc-500" />
-                      <span className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                      <Files aria-hidden="true" className="h-5 w-5 text-(--text-secondary)" />
+                      <span className="text-[11.5px] text-(--text-secondary)">
                         {t("rail.noSidebar")}
                       </span>
                     </div>
@@ -585,8 +585,8 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
           }}
           className={`group absolute bottom-0 right-[-5px] top-0 z-30 w-[11px] cursor-col-resize touch-none bg-transparent outline-none before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-translate-x-1/2 before:w-[2px] before:transition-all before:duration-200 before:ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:before:w-[2px] focus-visible:before:bg-zinc-500/70 ${
             tensionActive
-              ? "before:bg-zinc-500 dark:before:bg-zinc-300/80 before:opacity-100"
-              : "before:bg-zinc-400/70 dark:before:bg-zinc-400/50 before:opacity-0 hover:before:opacity-100 active:before:opacity-100"
+              ? "before:bg-(--surface-2) before:opacity-100"
+              : "before:bg-(--surface-2) before:opacity-0 hover:before:opacity-100 active:before:opacity-100"
           }`}
         />
       )}

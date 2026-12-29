@@ -228,11 +228,11 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
       onWheel={resetIdleTimer}
       onKeyDown={resetIdleTimer}
       onFocus={resetIdleTimer}
-      className="mord-format-drawer shrink-0 w-full bg-[#fafafa] dark:bg-[#18181a] select-none"
+      className="mord-format-drawer shrink-0 w-full bg-(--surface-1) select-none"
     >
       <div className="mord-format-drawer-inner min-h-0 overflow-hidden">
         {/* Compact Formatting Tabs Header */}
-        <div className="h-8 px-2 flex items-center justify-between gap-2 border-b border-zinc-200/70 dark:border-[#2c2c2e] bg-white/95 dark:bg-[#1b1b1c]">
+        <div className="h-8 px-2 flex items-center justify-between gap-2 border-b border-(--border-subtle) bg-(--surface-0)">
           <div
             ref={tablistRef}
             role="tablist"
@@ -267,7 +267,7 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
                   onFocus={() => {
                     if (activeTabId !== tab.id) setActiveTabId(tab.id);
                   }}
-                  className="mord-format-tab relative shrink-0 h-full px-2.5 text-[12px] font-medium whitespace-nowrap cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-400/70 dark:focus-visible:ring-zinc-500"
+                  className="mord-format-tab relative shrink-0 h-full px-2.5 text-[12px] font-medium whitespace-nowrap cursor-pointer rounded-(--pagella-radius-sm) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--pagella-accent)"
                 >
                   {t(tab.labelKey)}
                 </button>
@@ -282,10 +282,10 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
               aria-pressed={locked}
               title={locked ? t("mord.format.unlock") : t("mord.format.lock")}
               onClick={() => onLockedChange(!locked)}
-              className={`min-w-6 min-h-6 w-6.5 h-6.5 rounded-md flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+              className={`min-w-6 min-h-6 w-6.5 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                 locked
-                  ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-zinc-100"
-                  : "text-zinc-500 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
+                  ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                  : "text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
               }`}
             >
               <Pin aria-hidden="true" className={`w-3.5 h-3.5 ${locked ? "fill-current" : "rotate-45"}`} />
@@ -298,10 +298,10 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
               onClick={() => {
                 if (!locked) onRequestClose();
               }}
-              className={`min-w-6 min-h-6 w-6.5 h-6.5 rounded-md flex items-center justify-center text-zinc-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+              className={`min-w-6 min-h-6 w-6.5 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                 locked
                   ? "opacity-40 cursor-default"
-                  : "hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer"
+                  : "hover:bg-(--pagella-accent-fill) cursor-pointer"
               }`}
             >
               <ChevronUp aria-hidden="true" className="w-3.5 h-3.5" />
@@ -313,7 +313,7 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
         <div
           role="tabpanel"
           aria-labelledby={activeTabDomId}
-          className="w-full border-b border-zinc-200/80 dark:border-[#2c2c2e] bg-[#fafafa] dark:bg-[#18181a]"
+          className="w-full border-b border-(--border-subtle) bg-(--surface-1)"
         >
           <div className="w-full flex flex-wrap items-stretch gap-1.5 p-1.5">
             <RibbonLayoutContext.Provider value={ribbonLayout}>

@@ -1,18 +1,15 @@
 import React from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Download, Loader2, Minus, Search, Square, X } from "lucide-react";
+import { Minus, Search, Square, X } from "lucide-react";
 import appIconUrl from "../assets/app-icon.svg";
 import { useI18n } from "../i18n";
 
 interface TitleBarProps {
   activeFileName?: string;
   onQuickOpen?: () => void;
-  onExportWord?: () => Promise<void>;
-  exportDisabled?: boolean;
-  exporting?: boolean;
 }
 
-export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName, onQuickOpen, onExportWord, exportDisabled, exporting }) => {
+export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName, onQuickOpen }) => {
   const { t } = useI18n();
   const handleMinimize = async () => {
     try {
@@ -71,37 +68,24 @@ export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName, onQuickOpen,
 
       {/* Right Window Controls */}
       <div className="flex shrink-0 items-center gap-1">
-        {onExportWord && (
-          <button
-            type="button"
-            aria-label={t("mord.toolbar.exportWord")}
-            title={t("mord.toolbar.exportWord")}
-            disabled={exportDisabled}
-            onClick={() => { void onExportWord(); }}
-            className="pagella-primary flex items-center gap-1.5 px-3 h-8 text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-default mr-2"
-          >
-            {exporting ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Download aria-hidden="true" className="size-4" />}
-            <span className="hidden sm:inline">{t("mord.toolbar.exportWord")}</span>
-          </button>
-        )}
         <button
           onClick={handleMinimize}
           aria-label={t("titleBar.minimize")}
-          className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-[#2d2d2e] hover:text-zinc-900 dark:hover:text-[#f9fafb] transition-colors cursor-pointer"
+          className="w-7 h-7 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) transition-colors cursor-pointer"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={handleMaximize}
           aria-label={t("titleBar.maximize")}
-          className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-[#2d2d2e] hover:text-zinc-900 dark:hover:text-[#f9fafb] transition-colors cursor-pointer"
+          className="w-7 h-7 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) transition-colors cursor-pointer"
         >
           <Square className="w-3 h-3" />
         </button>
         <button
           onClick={handleClose}
           aria-label={t("titleBar.close")}
-          className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
+          className="w-7 h-7 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>

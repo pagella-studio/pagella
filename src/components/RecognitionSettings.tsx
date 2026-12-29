@@ -21,17 +21,17 @@ const groupLabelKeys: Record<string, MessageKey> = {
   equationReferences: "recognition.group.equationReferences",
 };
 
-const input = "h-8 min-w-0 w-full rounded-md border border-zinc-200 dark:border-[#39393d] bg-transparent px-2.5 font-mono text-xs outline-none focus:border-zinc-500 dark:focus:border-zinc-400";
-const muted = "text-xs text-zinc-500 dark:text-zinc-400";
-const quiet = muted + " cursor-pointer hover:text-zinc-950 dark:hover:text-white";
-const icon = "inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 " + quiet;
+const input = "h-8 min-w-0 w-full rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-transparent px-2.5 font-mono text-xs outline-none focus:border-(--pagella-accent)";
+const muted = "text-xs text-(--text-secondary)";
+const quiet = muted + " cursor-pointer hover:text-(--text-primary)";
+const icon = "inline-flex h-7 w-7 items-center justify-center rounded-(--pagella-radius-sm) hover:bg-(--pagella-accent-fill) " + quiet;
 
 type Props = { value?: Recognition; update: (value: Recognition) => void };
 
 type Field = typeof fields[number][0];
 const row = "grid grid-cols-[6.75rem_minmax(0,1fr)] gap-x-3 items-start px-4 py-2.5";
 const syntaxColumns = "grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-2";
-const add = icon + " border border-dashed border-zinc-300 dark:border-zinc-600 shrink-0";
+const add = icon + " border border-dashed border-(--border-subtle) shrink-0";
 const separatorNameKeys: Record<string, MessageKey> = {
   "-": "recognition.sep.hyphen",
   "—": "recognition.sep.emDash",
@@ -82,7 +82,7 @@ export function RecognitionSettings({ value, update }: Props) {
     if (!validationError(next)) update(next);
   }
 
-  return <section className="space-y-3 text-[13px] text-zinc-900 dark:text-zinc-100" aria-labelledby="syntax-title">
+  return <section className="space-y-3 text-[13px] text-(--text-primary)" aria-labelledby="syntax-title">
     <header className="flex items-center justify-between gap-3">
       <h2 id="syntax-title" className="text-[13.5px] font-semibold">{t("recognition.title")}</h2>
       <button type="button" className={quiet + " disabled:opacity-40 disabled:cursor-default"}
@@ -92,7 +92,7 @@ export function RecognitionSettings({ value, update }: Props) {
           change(defaults);
         }}>{t("recognition.resetDefaults")}</button>
     </header>
-    <div className="rounded-xl border border-zinc-200/90 dark:border-[#2c2c2e] bg-zinc-50/50 dark:bg-[#1b1b1c] divide-y divide-zinc-200/80 dark:divide-zinc-800/90 overflow-hidden">
+    <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
       {fields.map(([key, labelKey]) => {
         const label = t(labelKey);
         const items = splitItems(key, draft[key]);
@@ -114,7 +114,7 @@ export function RecognitionSettings({ value, update }: Props) {
           <span className="font-medium leading-7">{label}</span>
           <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5 min-w-0">
             {items.map((item, i) =>
-              <span key={item} className="inline-flex items-center gap-1 h-7 max-w-full rounded-md bg-zinc-100 dark:bg-[#2c2c2f] pl-2 pr-1 text-xs">
+              <span key={item} className="inline-flex items-center gap-1 h-7 max-w-full rounded-(--pagella-radius-sm) bg-(--surface-2) pl-2 pr-1 text-xs">
                 <span className={"truncate " + (separator ? "min-w-3 text-center text-sm" : "")}
                   title={separator ? (separatorNameKeys[item] ? t(separatorNameKeys[item]) : item) : item}>{item}</span>
                 <button type="button" aria-label={t("recognition.removeItemAria", { label, item })} disabled={items.length === 1}
@@ -124,7 +124,7 @@ export function RecognitionSettings({ value, update }: Props) {
               </span>)}
             {editing ?
               <input autoFocus aria-label={t("recognition.newItemAria", { label })} placeholder={t("recognition.inputEnter")} maxLength={120}
-                className="h-7 w-24 rounded-md border border-zinc-400 dark:border-zinc-600 px-2 text-xs outline-none bg-transparent"
+                className="h-7 w-24 rounded-(--pagella-radius-sm) border border-(--border-subtle) px-2 text-xs outline-none bg-transparent"
                 value={pending.text} onChange={e => setPending({ key, text: e.target.value })}
                 onBlur={commit}
                 onKeyDown={e => {

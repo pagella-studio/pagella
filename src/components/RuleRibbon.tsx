@@ -103,14 +103,14 @@ export const RuleRibbon: React.FC<RuleRibbonProps> = React.memo(
 
     return (
       <div
-        className="shrink-0 border-b border-zinc-200/90 dark:border-[#2c2c2e] bg-[#fafafa] dark:bg-[#18181a] select-none"
+        className="shrink-0 border-b border-(--border-subtle) bg-(--surface-1) select-none"
         onPointerMove={resetIdleTimer}
         onPointerDown={resetIdleTimer}
         onWheel={resetIdleTimer}
         onKeyDown={resetIdleTimer}
         onFocus={resetIdleTimer}
       >
-        <div className="h-9 px-3 flex items-center justify-between gap-3 border-b border-zinc-200/70 dark:border-[#2c2c2e] bg-white/95 dark:bg-[#1b1b1c]">
+        <div className="h-9 px-3 flex items-center justify-between gap-3 border-b border-(--border-subtle) bg-(--surface-0)">
           <div className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
             {tabs.map((t) => {
               const active = !collapsed && activeTab?.id === t.id;
@@ -121,8 +121,8 @@ export const RuleRibbon: React.FC<RuleRibbonProps> = React.memo(
                   onClick={() => handleSelectRibbonTab(t.id)}
                   className={`relative px-3 h-9 text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     active
-                      ? "text-zinc-950 dark:text-[#f9fafb]"
-                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-[#f9fafb]"
+                      ? "text-(--text-primary)"
+                      : "text-(--text-secondary) hover:text-(--text-primary)"
                   }`}
                 >
                   <span>{t.label}</span>
@@ -130,7 +130,7 @@ export const RuleRibbon: React.FC<RuleRibbonProps> = React.memo(
                     <motion.span
                       layoutId="ribbon-active-indicator"
                       transition={{ type: "spring", stiffness: 520, damping: 36 }}
-                      className="absolute bottom-0 left-1.5 right-1.5 h-[2px] rounded-full bg-zinc-900 dark:bg-[#f9fafb]"
+                      className="absolute bottom-0 left-1.5 right-1.5 h-[2px] rounded-full bg-(--pagella-primary)"
                     />
                   )}
                 </button>
@@ -147,7 +147,7 @@ export const RuleRibbon: React.FC<RuleRibbonProps> = React.memo(
               title={locked ? t("ribbon.locked") : collapsed ? t("ribbon.expand") : t("ribbon.collapse")}
               disabled={locked || !activeTab}
               onClick={() => setAutoCollapsed((value) => !value)}
-              className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-500 enabled:hover:bg-zinc-200/70 dark:enabled:hover:bg-zinc-800 enabled:cursor-pointer disabled:opacity-40"
+              className="w-7 h-7 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) enabled:hover:bg-(--pagella-accent-fill) enabled:cursor-pointer disabled:opacity-40"
             >
               {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
             </button>
@@ -160,10 +160,10 @@ export const RuleRibbon: React.FC<RuleRibbonProps> = React.memo(
                 setAutoCollapsed(false);
                 onLockedChange(!locked);
               }}
-              className={`w-7 h-7 rounded-md flex items-center justify-center cursor-pointer ${
+              className={`w-7 h-7 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer ${
                 locked
-                  ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-zinc-100"
-                  : "text-zinc-500 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
+                  ? "bg-(--surface-2) text-(--text-primary)"
+                  : "text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
               }`}
             >
               <Pin className={`w-4 h-4 ${locked ? "fill-current" : "rotate-45"}`} />
@@ -187,7 +187,7 @@ export const RuleRibbon: React.FC<RuleRibbonProps> = React.memo(
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: tabDir * -8 }}
                 transition={{ duration: 0.13, ease: [0.22, 1, 0.36, 1] }}
-                className="h-[86px] w-full flex items-stretch overflow-hidden bg-[#fafafa] dark:bg-[#18181a] px-1"
+                className="h-[86px] w-full flex items-stretch overflow-hidden bg-(--surface-1) px-1"
               >
                 {"renderView" in activeTab ? (
                   activeTab.renderView({ activeMdPreset, fonts, availableMathFonts, groupWidths, onUpdateMdPreset, resizeGroupWidth })

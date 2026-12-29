@@ -159,14 +159,14 @@ export function MarkdownEditorPane({ context, views }: {
           ))}
 
           {activeDoc && detached && (
-            <div aria-label={t("editor.filePathAria")} className="flex min-w-0 items-center gap-1 text-[11.5px] text-zinc-600 dark:text-zinc-400">
+            <div aria-label={t("editor.filePathAria")} className="flex min-w-0 items-center gap-1 text-[11.5px] text-(--text-secondary)">
               {activeDoc.isVirtual ? (
-                <span className="truncate text-zinc-500 dark:text-zinc-400">{t("editor.unsavedOnDisk")}</span>
+                <span className="truncate text-(--text-secondary)">{t("editor.unsavedOnDisk")}</span>
               ) : (
                 <ol title={activeDoc.path} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
                   {pathParts.map((part, index) => (
                     <li key={index} className="flex min-w-0 items-center gap-0.5">
-                      {index > 0 && <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-zinc-400 dark:text-zinc-500" />}
+                      {index > 0 && <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-(--text-secondary)" />}
                       <span className="truncate" aria-current={index === pathParts.length - 1 ? "page" : undefined}>{part}</span>
                     </li>
                   ))}
@@ -177,9 +177,9 @@ export function MarkdownEditorPane({ context, views }: {
                   type="button"
                   title={currentHeading.text}
                   onClick={() => navigateToEditorLine(currentHeading.lineNumber)}
-                  className="pagella-toolbar-button flex min-w-0 items-center gap-0.5 rounded pr-1 cursor-pointer hover:bg-zinc-200/60 dark:hover:bg-zinc-800"
+                  className="pagella-toolbar-button flex min-w-0 items-center gap-0.5 rounded-(--pagella-radius-sm) pr-1 cursor-pointer hover:bg-(--pagella-accent-fill)"
                 >
-                  <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                  <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-(--text-secondary)" />
                   <span className="truncate">{currentHeading.text}</span>
                 </button>
               )}
@@ -188,7 +188,7 @@ export function MarkdownEditorPane({ context, views }: {
           {activeDoc && !detached && (
             <span
               title={activeDoc.path || activeDoc.name}
-              className="text-[11.5px] text-zinc-400 dark:text-zinc-500 truncate"
+              className="text-[11.5px] text-(--text-secondary) truncate"
             >
               {activeDoc.isVirtual ? t("editor.unsavedOnDisk") : activeDoc.path}
             </span>
@@ -206,7 +206,7 @@ export function MarkdownEditorPane({ context, views }: {
                 disabled={!historyState.canUndo}
                 title={t("editor.undoShortcut")}
                 aria-label={t("editor.undoShortcut")}
-                className="pagella-toolbar-button w-5.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+                className="pagella-toolbar-button w-5.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
               >
                 <Undo2 aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
@@ -216,7 +216,7 @@ export function MarkdownEditorPane({ context, views }: {
                 disabled={!historyState.canRedo}
                 title={t("editor.redoShortcut")}
                 aria-label={t("editor.redoShortcut")}
-                className="pagella-toolbar-button w-5.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+                className="pagella-toolbar-button w-5.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
               >
                 <Redo2 aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
@@ -229,7 +229,7 @@ export function MarkdownEditorPane({ context, views }: {
                 type="button"
                 onClick={() => adjustEditorFontSize(-1)}
                 title={t("editor.decreaseFont")}
-                className="pagella-toolbar-button px-1.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
+                className="pagella-toolbar-button px-1.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) font-semibold cursor-pointer"
               >
                 A-
               </button>
@@ -237,7 +237,7 @@ export function MarkdownEditorPane({ context, views }: {
                 type="button"
                 onClick={resetEditorFontSize}
                 title={t("editor.resetFont", { size: configuredEditorDefault })}
-                className="pagella-toolbar-button px-1 h-5.5 rounded font-mono text-[11px] text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 min-w-[26px] text-center cursor-pointer"
+                className="pagella-toolbar-button px-1 h-5.5 rounded-(--pagella-radius-sm) font-mono text-[11px] text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) min-w-[26px] text-center cursor-pointer"
               >
                 {editorFontSize}
               </button>
@@ -245,7 +245,7 @@ export function MarkdownEditorPane({ context, views }: {
                 type="button"
                 onClick={() => adjustEditorFontSize(1)}
                 title={t("editor.increaseFont")}
-                className="pagella-toolbar-button px-1.5 h-5.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
+                className="pagella-toolbar-button px-1.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) font-semibold cursor-pointer"
               >
                 A+
               </button>
@@ -254,7 +254,7 @@ export function MarkdownEditorPane({ context, views }: {
                 onClick={resetEditorFontSize}
                 disabled={editorFontSize === configuredEditorDefault}
                 title={t("editor.resetFont", { size: configuredEditorDefault })}
-                className="pagella-toolbar-button w-5.5 h-5.5 rounded text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-800 dark:hover:text-zinc-200 disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+                className="pagella-toolbar-button w-5.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
               >
                 <RotateCcw className="w-3 h-3" />
               </button>
@@ -271,10 +271,10 @@ export function MarkdownEditorPane({ context, views }: {
               aria-label={t("editor.openSplit")}
               aria-pressed={surface.split}
               onClick={surface.toggleSplit}
-              className={`pagella-toolbar-button w-7 h-6.5 rounded-md border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+              className={`pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                 surface.split
-                  ? "border-zinc-400 dark:border-[#52545a] bg-zinc-200/80 dark:bg-[#2d2d2e] text-zinc-900 dark:text-[#f9fafb]"
-                  : "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  ? "border-(--border-subtle) bg-(--surface-2) text-(--text-primary)"
+                  : "border-(--border-subtle) bg-(--surface-0) text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
               }`}
             >
               <Rows2 aria-hidden="true" className="w-3.5 h-3.5" />
@@ -284,7 +284,7 @@ export function MarkdownEditorPane({ context, views }: {
               onClick={() => void handleSaveSource(activeDoc)}
               disabled={!sourceDirty && !activeDoc.isVirtual}
               title={showsSavedNotice ? t("editor.saved") : t("editor.saveShortcut")}
-              className="pagella-toolbar-button w-7 h-6.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+              className="pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) text-(--text-primary) hover:bg-(--pagella-accent-fill) disabled:opacity-40 flex items-center justify-center cursor-pointer"
             >
               {showsSavedNotice ? (
                 <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -308,15 +308,15 @@ export function MarkdownEditorPane({ context, views }: {
               onClick={() => void handlePickFile()}
               title={t("editor.openDocument")}
               aria-label={t("editor.openOrDropMd")}
-              className="w-full max-w-sm h-52 rounded-2xl border border-dashed border-zinc-300 dark:border-[#353638] bg-zinc-50/60 dark:bg-[#1b1b1c]/60 hover:border-zinc-500 dark:hover:border-[#52545a] hover:bg-zinc-100/70 dark:hover:bg-[#222224] flex items-center justify-center transition-all cursor-pointer group"
+              className="w-full max-w-sm h-52 rounded-(--pagella-radius-lg) border border-dashed border-(--border-subtle) bg-(--surface-1) hover:border-(--border-subtle) hover:bg-(--pagella-accent-fill) flex items-center justify-center transition-all cursor-pointer group"
             >
-              <div className="w-14 h-14 rounded-2xl bg-white dark:bg-[#2c2c2e] border border-zinc-200 dark:border-[#3a3b3f] group-hover:border-zinc-400 dark:group-hover:border-[#52545a] flex items-center justify-center shadow-xs transition-colors">
-                <FileUp className="w-6 h-6 text-zinc-700 dark:text-[#f9fafb]" />
+              <div className="w-14 h-14 rounded-(--pagella-radius-lg) bg-(--surface-0) border border-(--border-subtle) group-hover:border-(--border-subtle) flex items-center justify-center shadow-xs transition-colors">
+                <FileUp className="w-6 h-6 text-(--text-primary)" />
               </div>
             </button>
           </div>
         ) : loadingSource ? (
-          <div className="flex-1 flex items-center justify-center text-zinc-400 gap-2 text-[12.5px]">
+          <div className="flex-1 flex items-center justify-center text-(--text-secondary) gap-2 text-[12.5px]">
             <Loader2 className="w-4 h-4 animate-spin" />
           </div>
         ) : (

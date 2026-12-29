@@ -121,10 +121,10 @@ export const RibbonGroup: React.FC<{
           minWidth: `${Math.min(minWidth, 120)}px`,
           maxWidth: hasCustom ? "100%" : maxWidth ? `${maxWidth}px` : "100%",
         }}
-        className="mord-ribbon-group relative flex flex-col justify-between gap-1 rounded-lg border border-zinc-200/80 dark:border-[#2c2c2e] bg-white/70 dark:bg-[#1f1f22]/75 px-2.5 py-1.5 min-h-[70px] overflow-hidden"
+        className="mord-ribbon-group relative flex flex-col justify-between gap-1 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) px-2.5 py-1.5 min-h-[70px] overflow-hidden"
       >
         <div className="min-h-[44px] w-full min-w-0 flex items-center gap-1.5">{children}</div>
-        <div className="h-[12px] leading-[12px] text-[10.5px] text-center text-zinc-400 dark:text-zinc-500 select-none truncate">
+        <div className="h-[12px] leading-[12px] text-[10.5px] text-center text-(--text-secondary) select-none truncate">
           {label}
         </div>
         <div
@@ -137,7 +137,7 @@ export const RibbonGroup: React.FC<{
           onDoubleClick={() => onResizeWidth(groupKey, undefined)}
           className="absolute top-1.5 bottom-1.5 right-0 w-2 flex items-center justify-end pr-[1px] cursor-col-resize group touch-none"
         >
-          <span className="w-[2px] h-6 rounded-full bg-transparent group-hover:bg-zinc-400/75 dark:group-hover:bg-[#52545a] group-active:bg-zinc-600 dark:group-active:bg-zinc-300 transition-colors" />
+          <span className="w-[2px] h-6 rounded-full bg-transparent group-hover:bg-(--pagella-accent-fill) group-active:bg-(--pagella-accent-fill) transition-colors" />
         </div>
       </div>
     );
@@ -220,7 +220,7 @@ export const RibbonGroup: React.FC<{
       className="relative h-full flex flex-col justify-between pl-2.5 pr-3 py-2 overflow-hidden"
     >
       <div className="h-[52px] w-full min-w-0 flex items-center gap-1.5">{children}</div>
-      <div className="h-[14px] leading-[14px] text-[11px] text-center text-zinc-400 dark:text-zinc-500 select-none truncate">
+      <div className="h-[14px] leading-[14px] text-[11px] text-center text-(--text-secondary) select-none truncate">
         {label}
       </div>
 
@@ -233,7 +233,7 @@ export const RibbonGroup: React.FC<{
         onDoubleClick={() => onResizeWidth(groupKey, undefined)}
         className="absolute top-2 bottom-2 right-0 w-2.5 flex justify-end pr-[1px] cursor-col-resize group touch-none"
       >
-        <span className="w-[1.5px] h-full rounded-full bg-zinc-300 dark:bg-[#353638] group-hover:w-[2.5px] group-hover:bg-zinc-500 dark:group-hover:bg-[#63666c] transition-colors" />
+        <span className="w-[1.5px] h-full rounded-full bg-(--surface-2) group-hover:w-[2.5px] group-hover:bg-(--pagella-accent-fill) transition-colors" />
       </div>
     </div>
   );
@@ -267,15 +267,15 @@ export const SpacingField: React.FC<{
   return (
     <div className={`flex ${fixedWidthClass || "flex-1 min-w-[68px]"} flex-col gap-1`}>
       <div className="flex items-center justify-between gap-1">
-        <span className="text-[11px] leading-none text-zinc-400 truncate">{label}</span>
+        <span className="text-[11px] leading-none text-(--text-secondary) truncate">{label}</span>
         <button
           type="button"
           onClick={() => onChangeUnit(isLines ? "pt" : "lines")}
           title={isLines ? t("ribbon.spacing.switchToPt") : t("ribbon.spacing.switchToLines")}
-          className={`px-1 py-[1px] rounded text-[9.5px] leading-none border cursor-pointer transition-colors shrink-0 ${
+          className={`px-1 py-[1px] rounded-(--pagella-radius-sm) text-[9.5px] leading-none border cursor-pointer transition-colors shrink-0 ${
             isLines
-              ? "border-zinc-400 dark:border-zinc-500 bg-zinc-200/80 dark:bg-zinc-700/80 text-zinc-800 dark:text-zinc-100"
-              : "border-zinc-200 dark:border-zinc-700 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              ? "border-(--border-subtle) bg-(--surface-2) text-(--text-primary)"
+              : "border-(--border-subtle) text-(--text-secondary) hover:text-(--text-primary)"
           }`}
         >
           {isLines ? t("ribbon.spacing.lines") : t("ribbon.spacing.fixed")}
@@ -305,12 +305,12 @@ export const MiniToggle: React.FC<{
     aria-pressed={active}
     title={title}
     onClick={onClick}
-    className={`h-8 px-2.5 rounded-md text-[12.5px] font-medium border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+    className={`h-8 px-2.5 rounded-(--pagella-radius-sm) text-[12.5px] font-medium border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
       stretch ? "flex-1 min-w-0 truncate" : "shrink-0"
     } ${
       active
-        ? "border-zinc-900 dark:border-[#f9fafb] bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-        : "border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-[#2d2d2e]"
+        ? "border-(--pagella-accent) pagella-primary"
+        : "border-(--border-subtle) bg-(--surface-0) text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
     }`}
   >
     {label}

@@ -44,7 +44,7 @@ export function ImageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, res
       >
         <div className="flex w-full min-w-0 items-center gap-1.5">
           <div className="flex-1 min-w-[82px] flex flex-col gap-1">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.maxWidthPct")}</span>
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.maxWidthPct")}</span>
             <NumberStepper
               value={activeImage.max_width_pct}
               min={10}
@@ -55,7 +55,7 @@ export function ImageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, res
             />
           </div>
           <div className="flex flex-col gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.inlineWidth")}</span>
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.inlineWidth")}</span>
             <MiniToggle
               label={t("mord.ribbon.prefer")}
               title={t("mord.ribbon.preferMdWidth")}
@@ -66,7 +66,7 @@ export function ImageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, res
             />
           </div>
           <div className="flex flex-col gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.aspectRatio")}</span>
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.aspectRatio")}</span>
             <MiniToggle
               label={t("mord.ribbon.lock")}
               title={t("mord.ribbon.lockAspectRatio")}
@@ -90,8 +90,8 @@ export function ImageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, res
       >
         <div className="flex w-full min-w-0 items-center gap-1.5">
           <div className="flex flex-col gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.align")}</span>
-            <div role="group" aria-label={t("mord.ribbon.imgAlignAria")} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center">
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.align")}</span>
+            <div role="group" aria-label={t("mord.ribbon.imgAlignAria")} className="flex rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-0.5 h-8 items-center">
               {([
                 ["left", t("mord.ribbon.alignLeft"), AlignLeft],
                 ["center", t("mord.ribbon.alignCenterShort"), AlignCenter],
@@ -106,10 +106,10 @@ export function ImageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, res
                     aria-pressed={pressed}
                     title={title}
                     onClick={() => updateImage({ align: val })}
-                    className={`w-6.5 h-full rounded cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                    className={`w-6.5 h-full rounded-(--pagella-radius-sm) cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                       pressed
-                        ? "bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-                        : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
+                        ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                        : "text-(--text-secondary) hover:text-(--text-primary)"
                     }`}
                   >
                     <Icon aria-hidden="true" className="w-3.5 h-3.5" />
@@ -150,7 +150,7 @@ export function ImageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, res
       >
         <div className="flex w-full min-w-0 items-center gap-1.5">
           <div className="flex flex-col gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.border")}</span>
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.border")}</span>
             <MiniToggle
               label={t("mord.ribbon.border")}
               title={t("mord.ribbon.imgBorderTitle")}
@@ -159,7 +159,7 @@ export function ImageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, res
             />
           </div>
           <div className="flex flex-col items-center gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.borderColor")}</span>
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.borderColor")}</span>
             <RgbColorPicker
               title={t("mord.ribbon.imgBorderColorTitle")}
               sizeClass="w-7.5 h-8"
@@ -168,7 +168,7 @@ export function ImageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, res
             />
           </div>
           <div className="flex flex-col gap-1 shrink-0">
-            <span className="text-[11px] leading-none text-zinc-400">{t("mord.ribbon.display")}</span>
+            <span className="text-[11px] leading-none text-(--text-secondary)">{t("mord.ribbon.display")}</span>
             <MiniToggle
               label={t("mord.ribbon.figureCaptionShort")}
               title={t("mord.ribbon.showCaptionTitle")}

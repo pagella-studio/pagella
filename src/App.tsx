@@ -1858,9 +1858,6 @@ export default function App() {
         onQuickOpen={pluginRuntime.editorCommands.some((command) => command.id === QUICK_OPEN_COMMAND_ID)
           ? () => { executeRegisteredCommand(QUICK_OPEN_COMMAND_ID); }
           : undefined}
-        onExportWord={activeTab === "workspace" && pluginRuntime.wordExport ? handleRunConvert : undefined}
-        exportDisabled={!activeDoc || conversionStatus.isConverting}
-        exporting={conversionStatus.isConverting}
       />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -2015,19 +2012,19 @@ export default function App() {
       </WorkspaceDocumentsContext.Provider>
 
       {review && <div className="fixed inset-0 z-[10001] bg-black/50 flex items-center justify-center p-6">
-        <section role="dialog" aria-modal="true" aria-label={t("app.reviewRef.title")} className="w-full max-w-xl max-h-[80vh] bg-white dark:bg-zinc-900 dark:text-zinc-100 rounded-xl shadow-xl p-5 flex flex-col gap-3 text-sm">
+        <section role="dialog" aria-modal="true" aria-label={t("app.reviewRef.title")} className="w-full max-w-xl max-h-[80vh] bg-(--surface-0) text-(--text-primary) border border-(--border-subtle) rounded-(--pagella-radius-lg) shadow-xl p-5 flex flex-col gap-3 text-sm">
           <h2 className="font-semibold">{t("app.reviewRef.heading", { count: review.issues.length })}</h2>
-          <p className="text-xs text-zinc-500">{t("app.reviewRef.desc")}</p>
+          <p className="text-xs text-(--text-secondary)">{t("app.reviewRef.desc")}</p>
           <div className="overflow-y-auto min-h-0">
             {review.issues.map((issue,i)=><button key={i} title={issue.path} onClick={()=>showIssue(issue)}
-              className="block w-full text-left p-2 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer">
+              className="block w-full text-left p-2 rounded-(--pagella-radius-sm) hover:bg-(--pagella-accent-fill) cursor-pointer">
               <span className="block truncate">{issue.path.split(/[\\/]/).pop() || t("app.reviewRef.currentDoc")} · {t("app.reviewRef.line", { line: issue.line })} · {issue.raw}</span>
               <span className="text-xs text-amber-600 dark:text-amber-400">{issue.reason}</span>
             </button>)}
           </div>
           <div className="flex justify-end gap-3">
             <button className="cursor-pointer" onClick={()=>review.finish(false)}>{t("common.cancel")}</button>
-            <button className="rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-3 py-1.5 cursor-pointer" onClick={()=>review.finish(true)}>{t("app.reviewRef.continueExport")}</button>
+            <button className="pagella-primary px-3 py-1.5 cursor-pointer" onClick={()=>review.finish(true)}>{t("app.reviewRef.continueExport")}</button>
           </div>
         </section>
       </div>}
@@ -2053,17 +2050,17 @@ export default function App() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 4 }}
               transition={{ duration: 0.13, ease: [0.22, 1, 0.36, 1] }}
-              className={`w-full ${pluginModal.width === "wide" ? "max-w-4xl" : "max-w-lg"} max-h-[80vh] rounded-xl border border-zinc-200 dark:border-[#2c2c2e] bg-white dark:bg-[#1b1b1c] shadow-2xl flex flex-col overflow-hidden`}
+              className={`w-full ${pluginModal.width === "wide" ? "max-w-4xl" : "max-w-lg"} max-h-[80vh] rounded-(--pagella-radius-lg) border border-(--border-subtle) bg-(--surface-0) shadow-2xl flex flex-col overflow-hidden`}
             >
-              <div className="h-11 shrink-0 px-4 border-b border-zinc-200/80 dark:border-[#2c2c2e] flex items-center justify-between gap-3">
-                <span id="plugin-modal-title" className="truncate text-[13.5px] font-semibold text-zinc-900 dark:text-[#f9fafb]">
+              <div className="h-11 shrink-0 px-4 border-b border-(--border-subtle) flex items-center justify-between gap-3">
+                <span id="plugin-modal-title" className="truncate text-[13.5px] font-semibold text-(--text-primary)">
                   {pluginModal.title}
                 </span>
                 <button
                   type="button"
                   aria-label={t("app.closePluginModal")}
                   onClick={() => setPluginModal(null)}
-                  className="w-6.5 h-6.5 shrink-0 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] cursor-pointer"
+                  className="w-6.5 h-6.5 shrink-0 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2100,17 +2097,17 @@ export default function App() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 4 }}
               transition={{ duration: 0.13, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full max-w-[380px] rounded-lg border border-zinc-200 dark:border-[#2c2c2e] bg-white dark:bg-[#1b1b1c] shadow-2xl overflow-hidden"
+              className="w-full max-w-[380px] rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-2xl overflow-hidden"
             >
               <div className="px-5 pt-4 pb-3.5 space-y-1.5">
-                <h3 id="workspace-close-title" className="text-[13.5px] font-semibold text-zinc-900 dark:text-[#f9fafb]">
+                <h3 id="workspace-close-title" className="text-[13.5px] font-semibold text-(--text-primary)">
                   {pendingWorkspaceRemoval ? t("app.closeConfirm.removeWorkspaceTitle") : t("app.closeConfirm.saveDocTitle", { name: currentPendingClose?.name ?? "" })}
                 </h3>
-                <p className="text-[12px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                <p className="text-[12px] leading-relaxed text-(--text-secondary)">
                   {t("app.closeConfirm.unsavedWarning")}
                 </p>
                 {pendingWorkspaceRemoval && (
-                  <ul className="max-h-32 overflow-y-auto text-xs text-zinc-600 dark:text-zinc-300">
+                  <ul className="max-h-32 overflow-y-auto text-xs text-(--text-secondary)">
                     {pendingWorkspaceRemoval.dirtyTabs.map((tab) => (
                       <li key={tab.id} title={tab.path} className="truncate py-0.5">{tab.name}</li>
                     ))}
@@ -2120,14 +2117,14 @@ export default function App() {
                   <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{workspaceRemovalError}</p>
                 )}
               </div>
-              <div className="px-4 py-2.5 border-t border-zinc-200/80 dark:border-[#2c2c2e] bg-zinc-50/70 dark:bg-[#18181a] flex items-center justify-end gap-2">
+              <div className="px-4 py-2.5 border-t border-(--border-subtle) bg-(--surface-1) flex items-center justify-end gap-2">
                 <button
                   type="button"
                   disabled={removingWorkspace}
                   onClick={() => pendingWorkspaceRemoval
                     ? setPendingWorkspaceRemoval(null)
                     : setPendingCloseQueue((prev) => prev.slice(1))}
-                  className="h-7.5 px-3 rounded-md border border-zinc-200 dark:border-[#353638] text-[12px] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-[#2d2d2e] cursor-pointer transition-colors"
+                  className="h-7.5 px-3 rounded-(--pagella-radius-sm) border border-(--border-subtle) text-[12px] text-(--text-secondary) hover:bg-(--pagella-accent-fill) cursor-pointer transition-colors"
                 >
                   {t("common.cancel")}
                 </button>
@@ -2144,7 +2141,7 @@ export default function App() {
                     setPendingCloseQueue((prev) => prev.slice(1));
                     forceRemoveTabs(new Set([id]));
                   }}
-                  className="h-7.5 px-3 rounded-md border border-zinc-200 dark:border-[#353638] text-[12px] text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/30 cursor-pointer transition-colors"
+                  className="h-7.5 px-3 rounded-(--pagella-radius-sm) border border-(--border-subtle) text-[12px] text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/30 cursor-pointer transition-colors"
                 >
                   {pendingWorkspaceRemoval ? t("app.closeConfirm.discardAndRemove") : t("app.closeConfirm.discard")}
                 </button>
@@ -2164,7 +2161,7 @@ export default function App() {
                       forceRemoveTabs(new Set([saved.id]), saved.content);
                     }
                   }}
-                  className="h-7.5 px-3 rounded-md bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517] hover:bg-zinc-800 dark:hover:bg-white text-[12px] font-medium cursor-pointer transition-colors"
+                  className="h-7.5 px-3 pagella-primary text-[12px] font-medium cursor-pointer transition-colors"
                 >
                   {pendingWorkspaceRemoval ? t("app.closeConfirm.saveAndRemove") : t("app.closeConfirm.saveAndClose")}
                 </button>
@@ -2181,7 +2178,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.97 }}
             transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed bottom-4 right-4 z-[9999] max-w-sm px-3.5 py-2 rounded-md border border-zinc-200 dark:border-[#353638] bg-white dark:bg-[#222224] text-[12px] text-zinc-800 dark:text-[#f9fafb] shadow-lg"
+            className="fixed bottom-4 right-4 z-[9999] max-w-sm px-3.5 py-2 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) text-[12px] text-(--text-primary) shadow-lg"
           >
             {pluginToast}
           </motion.div>

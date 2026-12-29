@@ -34,7 +34,7 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
               })
             }
             ariaLabel={t("mord.ribbon.paperSizeAria")}
-            className="h-8 flex-1 min-w-[64px] rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-[12.5px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
+            className="h-8 flex-1 min-w-[64px] rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12.5px] text-(--text-primary) focus:outline-none focus-visible:border-(--pagella-accent)"
           />
           <MiniToggle
             stretch
@@ -73,7 +73,7 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
             ["margin_right_cm", t("mord.ribbon.marginRight")],
           ] as const).map(([field, label]) => (
             <div key={field} className="flex flex-1 min-w-[56px] flex-col gap-1">
-              <span className="text-[11px] leading-none text-zinc-400">{label}</span>
+              <span className="text-[11px] leading-none text-(--text-secondary)">{label}</span>
               <NumberStepper
                 value={activeMdPreset.page[field]}
                 min={0.5}
@@ -143,9 +143,9 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
                   })
                 }
                 placeholder="{title} {date}"
-                className="h-8 flex-1 min-w-[78px] rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-[12px]"
+                className="h-8 flex-1 min-w-[78px] rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px]"
               />
-              <div role="group" aria-label={t("mord.ribbon.headerAlignAria")} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center shrink-0">
+              <div role="group" aria-label={t("mord.ribbon.headerAlignAria")} className="flex rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-0.5 h-8 items-center shrink-0">
                 {([
                   ["left", t("mord.ribbon.headerAlignLeft"), AlignLeft],
                   ["center", t("mord.ribbon.headerAlignCenter"), AlignCenter],
@@ -169,10 +169,10 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
                           },
                         })
                       }
-                      className={`w-6 h-full rounded cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                      className={`w-6 h-full rounded-(--pagella-radius-sm) cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                         pressed
-                          ? "bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-                          : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
+                          ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                          : "text-(--text-secondary) hover:text-(--text-primary)"
                       }`}
                     >
                       <Icon aria-hidden="true" className="w-3.5 h-3.5" />
@@ -219,9 +219,9 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
                   })
                 }
                 ariaLabel={t("mord.ribbon.pageNumberFormatAria")}
-                className="h-8 flex-1 min-w-[78px] rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 text-[12px] text-zinc-800 dark:text-zinc-100 focus:outline-none focus-visible:border-zinc-500 dark:focus-visible:border-[#63666c]"
+                className="h-8 flex-1 min-w-[78px] rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px] text-(--text-primary) focus:outline-none focus-visible:border-(--pagella-accent)"
               />
-              <div role="group" aria-label={t("mord.ribbon.pageNumberAlignAria")} className="flex rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 h-8 items-center shrink-0">
+              <div role="group" aria-label={t("mord.ribbon.pageNumberAlignAria")} className="flex rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-0.5 h-8 items-center shrink-0">
                 {([
                   ["left", t("mord.ribbon.pageNumberAlignLeft"), AlignLeft],
                   ["center", t("mord.ribbon.pageNumberAlignCenter"), AlignCenter],
@@ -245,10 +245,10 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
                           },
                         })
                       }
-                      className={`w-6 h-full rounded cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/70 ${
+                      className={`w-6 h-full rounded-(--pagella-radius-sm) cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                         pressed
-                          ? "bg-zinc-900 dark:bg-[#f9fafb] text-white dark:text-[#151517]"
-                          : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
+                          ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                          : "text-(--text-secondary) hover:text-(--text-primary)"
                       }`}
                     >
                       <Icon aria-hidden="true" className="w-3.5 h-3.5" />

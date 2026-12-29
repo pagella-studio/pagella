@@ -175,36 +175,36 @@ function QuickOpenModal({
             exit={{ opacity: 0, scale: 0.97, y: -6 }}
             transition={{ duration: 0.13, ease: [0.22, 1, 0.36, 1] }}
             onKeyDown={handleKeyDown}
-            className="w-full max-w-lg rounded-xl border border-zinc-200 dark:border-[#2c2c2e] bg-white dark:bg-[#1b1b1c] shadow-2xl overflow-hidden flex flex-col"
+            className="w-full max-w-lg rounded-(--pagella-radius-lg) border border-(--border-subtle) bg-(--surface-0) shadow-2xl overflow-hidden flex flex-col"
           >
-            <div className="flex items-center gap-2 px-3.5 h-11 border-b border-zinc-200/80 dark:border-[#2c2c2e]">
-              <Search className="w-4 h-4 text-zinc-400 shrink-0" />
+            <div className="flex items-center gap-2 px-3.5 h-11 border-b border-(--border-subtle)">
+              <Search className="w-4 h-4 text-(--text-secondary) shrink-0" />
               <input
                 ref={inputRef}
                 aria-label={tr("editor.quickOpen.searchAria")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={tr("editor.quickOpen.placeholder")}
-                className="flex-1 bg-transparent text-[13px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
+                className="flex-1 bg-transparent text-[13px] text-(--text-primary) placeholder:text-(--text-secondary) focus:outline-none"
               />
               {query && (
                 <button
                   type="button"
                   aria-label={tr("editor.quickOpen.clearAria")}
                   onClick={() => setQuery("")}
-                  className="p-0.5 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                  className="p-0.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:text-(--text-secondary) cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
-              <kbd className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+              <kbd className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-(--pagella-radius-sm) bg-(--surface-2) text-(--text-secondary)">
                 ESC
               </kbd>
             </div>
 
-            <div className="max-h-[340px] overflow-y-auto scroll-py-1.5 py-1.5">
+            <div className="max-h-[340px] overflow-y-auto scroll-py-1.5 p-1.5">
               {filtered.length === 0 ? (
-                <div className="px-4 py-8 text-center text-[12.5px] text-zinc-400 dark:text-zinc-500">
+                <div className="px-4 py-8 text-center text-[12.5px] text-(--text-secondary)">
                   {allItems.length === 0 ? tr("editor.quickOpen.emptyWorkspace") : tr("editor.quickOpen.noMatch")}
                 </div>
               ) : (
@@ -218,16 +218,16 @@ function QuickOpenModal({
                       aria-current={selected ? "true" : undefined}
                       onMouseEnter={() => setSelectedIdx(idx)}
                       onClick={() => selectFile(item.path)}
-                      className={`w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                      className={`w-full rounded-(--pagella-radius-sm) px-2 py-2 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                         selected
-                          ? "bg-zinc-100 dark:bg-[#2d2d2e] text-zinc-900 dark:text-[#f9fafb]"
-                          : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/60 dark:hover:bg-[#262628]"
+                          ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                          : "text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <FileText
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            selected ? "text-zinc-800 dark:text-zinc-200" : "text-zinc-400"
+                            selected ? "text-(--text-primary)" : "text-(--text-secondary)"
                           }`}
                         />
                         <span className="text-[12.5px] font-medium truncate">{item.name}</span>
@@ -235,12 +235,12 @@ function QuickOpenModal({
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                         )}
                         {item.isOpen && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 shrink-0">
+                          <span className="text-[10px] px-1.5 py-0.2 rounded-(--pagella-radius-sm) bg-(--surface-2) text-(--text-secondary) shrink-0">
                             {tr("editor.quickOpen.openedBadge")}
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate max-w-[200px]">
+                      <span className="text-[11px] text-(--text-secondary) truncate max-w-[200px]">
                         {item.rootName}/{item.relPath}
                       </span>
                     </button>
