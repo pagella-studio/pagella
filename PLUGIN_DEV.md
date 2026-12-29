@@ -91,7 +91,7 @@ plugins/
 | `api.getPluginDir()` | 返回当前插件所在目录的绝对路径，可用于读取随插件附带的只读配置文件 |
 | `api.editor.getSnapshot()` | 返回当前文档 ID、路径、Markdown、`dirty`/`isVirtual` 状态、选区范围/文本与光标行号；无活动编辑器时返回 `null` |
 | `api.editor.applyRangeEdit({ docId?, from, to, expectedText, text })` | 校验文档、范围和原始文本未变化后执行单次可撤销替换；返回 `{ ok, reason? }` |
-| `api.editor.startReview({ docId?, from, to, expectedText, proposed, label?, diffHtml?, onDecision? })` | 在 Markdown 编辑器中打开内嵌改动审查块：编辑器进入只读预览，由宿主提供「拒绝 / 接受修改」操作；接受后通过一次可撤销事务替换指定范围，拒绝或切换文档会取消预览。`diffHtml` 为插件提供的可信差异视图 HTML |
+| `api.editor.startReview({ docId?, from, to, expectedText, proposed, label?, diffHtml?, onDecision? })` | 在 Markdown 编辑器中打开内嵌改动审查块：编辑器进入只读预览，由宿主提供「拒绝 / 接受修改」操作；接受后通过一次可撤销事务替换指定范围，拒绝或切换文档会取消预览。`diffHtml` 为插件提供的可信差异视图 HTML。`onDecision` 签名为 `(accepted: boolean) => void`（注意：预览会隐藏 `from..to` 所在的完整行，调用方应传入整行范围及对应 `expectedText`/`proposed`，避免预览与提交结果不一致）。 |
 | `api.ui.openWorkspaceTab(tabId)` | 聚焦当前插件注册的工作区标签，例如 `api.ui.openWorkspaceTab("assistant")` |
 | `api.ui.openSettings(pageId?)` | 打开宿主的设置视图并定位到当前插件注册的 `pageId` 设置页 |
 | `api.ui.openSelectMenu({ anchor, options, value, onSelect, align?, prefer?, ariaLabel? })` | 打开全程序统一的自绘下拉列表（不使用系统原生 `<select>` 弹窗）；`anchor` 为触发按钮，选项支持 `{ value, label, hint?, disabled? }` |
