@@ -1,4 +1,4 @@
-const IGNORE_SELECTOR = ".no-scrollbar, .word-preview-controls";
+const IGNORE_SELECTOR = ".no-scrollbar, .word-preview-controls, [data-workspace-context-menu]";
 const MIN_THUMB_SIZE = 28;
 const SCROLL_HIDE_DELAY = 800;
 const LEAVE_HIDE_DELAY = 160;

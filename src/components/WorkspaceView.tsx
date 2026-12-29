@@ -2108,6 +2108,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
             id={id}
             label={(active && itemByKey.get(active)?.label) || t("dock.workspaceTitle")}
             dark={isDarkUi}
+            themeMode={settings.theme}
             colorScheme={colorScheme}
             detached={detached}
             items={detachedItems}
@@ -2152,6 +2153,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
           {editorCtxMenu && editorCtxMenu.items.length > 0 && (
             <motion.div
               ref={editorCtxMenuRef}
+              data-workspace-context-menu
               initial={{ opacity: 0, scale: 0.96, y: -4 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: -4 }}

@@ -54,8 +54,9 @@
     --cm-gutter-fg: #8c959f;
     --cm-gutter-border: color-mix(in srgb, var(--border-subtle) 75%, transparent);
     --cm-active-gutter-fg: #1f2328;
-    --cm-active-line-bg: rgba(24, 24, 27, 0.045);
-    --cm-active-line-border: rgba(24, 24, 27, 0.24);
+    --cm-active-line-bg: color-mix(in srgb, var(--pagella-accent) 7%, transparent);
+    --cm-active-line-border: color-mix(in srgb, var(--pagella-accent) 44%, transparent);
+    --cm-active-gutter-bg: color-mix(in srgb, var(--pagella-accent) 15%, var(--cm-gutter-bg));
     --cm-selection-bg: rgba(9, 105, 218, 0.16);
     --cm-heading: #0550ae;
     --cm-strong: #cf222e;
@@ -128,8 +129,9 @@
     --cm-gutter-fg: #5c6370;
     --cm-gutter-border: color-mix(in srgb, var(--border-subtle) 80%, transparent);
     --cm-active-gutter-fg: #cccccc;
-    --cm-active-line-bg: rgba(255, 255, 255, 0.06);
-    --cm-active-line-border: rgba(255, 255, 255, 0.3);
+    --cm-active-line-bg: color-mix(in srgb, var(--pagella-accent) 9%, transparent);
+    --cm-active-line-border: color-mix(in srgb, var(--pagella-accent) 48%, transparent);
+    --cm-active-gutter-bg: color-mix(in srgb, var(--pagella-accent) 18%, var(--cm-gutter-bg));
     --cm-selection-bg: rgba(38, 79, 120, 0.68);
     --cm-heading: #e8c870;
     --cm-strong: #f46084;
@@ -165,19 +167,19 @@
 
   /* Optional Color Scheme: sage (gray-green workspace chrome) */
   :root[data-color-scheme="sage"] {
-    --surface-0: #fffefa;
-    --surface-1: #f2f2ee;
-    --surface-2: #e7e8e2;
-    --border-subtle: #deded7;
+    --surface-0: #f5faf4;
+    --surface-1: #e5eee3;
+    --surface-2: #dce8d9;
+    --border-subtle: #c7d6c5;
     --text-primary: #292d2a;
     --text-secondary: #626a63;
     --text-muted: #818981;
-    --pagella-accent: #536e61;
-    --pagella-accent-fill: #e4ebe4;
-    --pagella-canvas: #f2f2ee;
-    --pagella-paper-light: #fffefa;
+    --pagella-accent: #496b57;
+    --pagella-accent-fill: #dcebdc;
+    --pagella-canvas: var(--surface-1);
+    --pagella-paper-light: #fafdf8;
     --pagella-paper-dark: #232824;
-    --pagella-paper-ring-light: #deded7;
+    --pagella-paper-ring-light: #c7d6c5;
     --pagella-paper-ring-dark: #323934;
     --pagella-primary: #263d32;
     --pagella-on-primary: #ffffff;
@@ -187,6 +189,12 @@
     --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent-fill) 78%, var(--surface-0));
     --drag-highlight: var(--pagella-accent);
     --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 10%, transparent);
+  }
+
+  :root[data-color-scheme="sage"]:not(.dark) {
+    --cm-bg: #fbfffb;
+    --cm-active-line-bg: #ffffff;
+    --cm-active-line-border: color-mix(in srgb, var(--pagella-accent) 60%, transparent);
   }
 
   :root[data-color-scheme="sage"].dark {
@@ -208,6 +216,72 @@
     --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent-fill) 80%, var(--surface-0));
     --drag-highlight: var(--pagella-accent);
     --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 12%, transparent);
+  }
+
+  /* Optional Color Scheme: folio (warm brown) */
+  :root[data-color-scheme="folio"] {
+    --surface-0: #FAF6EC;
+    --surface-1: #E9E2D5;
+    --surface-2: #DFD5C4;
+    --border-subtle: #D4C8B5;
+    --text-primary: #342C24;
+    --text-secondary: #645847;
+    --text-muted: #6E5F4B;
+    --pagella-accent: #79562F;
+    --pagella-accent-fill: #E9DAC0;
+    --pagella-canvas: #E9E2D5;
+    --pagella-paper-light: #FFFDF6;
+    --pagella-paper-dark: #2D271E;
+    --pagella-paper-ring-light: #DCCFB9;
+    --pagella-paper-ring-dark: #44392A;
+    --pagella-primary: #493725;
+    --pagella-on-primary: #FFFFFF;
+    --pagella-panel-ring: color-mix(in oklab, #493725 9%, transparent);
+    --pagella-panel-shadow: 0 1px 2px rgb(73 55 37 / 4%), 0 0 0 1px var(--pagella-panel-ring);
+    --pagella-choice-border-active: color-mix(in oklab, var(--pagella-accent) 42%, var(--border-subtle));
+    --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent-fill) 78%, var(--surface-0));
+    /* Keep the ivory editor surface light enough for the shared syntax colors. */
+    --cm-bg: #fffff0;
+    --cm-gutter-bg: var(--surface-0);
+    --cm-active-line-border: color-mix(in srgb, var(--pagella-accent) 60%, transparent);
+    --cm-caret: var(--pagella-accent);
+    --cm-table-accent: var(--pagella-accent);
+    --cm-table-border-active: var(--pagella-accent);
+    --drag-highlight: var(--pagella-accent);
+    --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 10%, transparent);
+  }
+
+  :root[data-color-scheme="folio"].dark {
+    --surface-0: #252119;
+    --surface-1: #1B1814;
+    --surface-2: #332C22;
+    --border-subtle: #44392A;
+    --text-primary: #EEE4D4;
+    --text-secondary: #C3B39C;
+    --text-muted: #A99A83;
+    --pagella-accent: #D5B88A;
+    --pagella-accent-fill: #433626;
+    --pagella-canvas: #1B1814;
+    --pagella-primary: #DCC7A1;
+    --pagella-on-primary: #302517;
+    --pagella-panel-ring: color-mix(in oklab, #DCC7A1 8%, transparent);
+    --pagella-panel-shadow: inset 0 1px 0 color-mix(in oklab, #DCC7A1 5%, transparent), 0 0 0 1px var(--pagella-panel-ring);
+    --pagella-choice-border-active: color-mix(in oklab, var(--pagella-accent) 42%, var(--border-subtle));
+    --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent-fill) 78%, var(--surface-0));
+    --cm-bg: #2d261e;
+    --cm-gutter-bg: var(--cm-bg);
+    --cm-gutter-fg: #8b7f6e;
+    --cm-active-line-bg: color-mix(in srgb, var(--pagella-accent) 4%, transparent);
+    --cm-table-header-bg: var(--surface-2);
+    --cm-caret: var(--pagella-accent);
+    --cm-table-accent: var(--pagella-accent);
+    --cm-table-border-active: var(--pagella-accent);
+    --drag-highlight: var(--pagella-accent);
+    --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 12%, transparent);
+  }
+
+  :root[data-color-scheme="folio"]:not(.dark) {
+    --cm-active-line-bg: #ffffff;
   }
 
   ::selection {
@@ -335,6 +409,13 @@
   inset: 0;
   z-index: 10001;
   pointer-events: none;
+}
+/* Keep the editor's scrollbar behind the context menu in the same window. */
+body:has([data-workspace-context-menu]) > .md-osb-layer {
+  z-index: 9994;
+}
+[data-workspace-context-menu] {
+  scrollbar-width: thin;
 }
 .md-osb-track {
   position: fixed;
@@ -1362,6 +1443,10 @@ html[data-motion="off"] *::after {
   background: var(--pagella-choice-bg-active);
   box-shadow: inset 0 1px 0 color-mix(in oklab, #ffffff 5%, transparent);
 }
+[data-color-scheme-option]:focus-visible {
+  outline: 2px solid var(--pagella-accent);
+  outline-offset: 3px;
+}
 .pagella-settings-control,
 .pagella-settings .app-select-trigger {
   border-radius: var(--pagella-radius-sm);
@@ -1471,6 +1556,15 @@ html[data-motion="off"] *::after {
   .pagella-settings-content,
   .pagella-choice-card {
     border: 1px solid CanvasText;
+  }
+  [data-color-scheme-option]:focus-visible {
+    outline-color: Highlight;
+  }
+  .pagella-color-scheme-check {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Canvas;
   }
 }
 .pagella-primary,

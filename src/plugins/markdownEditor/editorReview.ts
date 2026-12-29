@@ -1,4 +1,4 @@
-import { Compartment, EditorState, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { t } from "../../i18n";
 
@@ -22,13 +22,14 @@ export interface EditorReviewResult {
 interface ActiveEditorReview extends EditorReviewRequest {
   lineFrom: number;
   lineTo: number;
+  restoreEditor: StateEffect<unknown>;
 }
 
 const reviewEffect = StateEffect.define<ActiveEditorReview | null>();
-const reviewCompartments = new WeakMap<EditorView, Compartment>();
+const reviewCompartments = new WeakMap<EditorView, { compartment: Compartment; normal: Extension }>();
 
-export function registerEditorReviewCompartment(view: EditorView, compartment: Compartment): void {
-  reviewCompartments.set(view, compartment);
+export function registerEditorReviewCompartment(view: EditorView, compartment: Compartment, normal: Extension): void {
+  reviewCompartments.set(view, { compartment, normal });
 }
 
 export function unregisterEditorReviewCompartment(view: EditorView): void {
@@ -58,12 +59,15 @@ const reviewField = StateField.define<{ review: ActiveEditorReview | null; deco:
         deco: review ? buildReviewDecoration(transaction.state, review) : Decoration.none,
       };
     }
-    if (transaction.docChanged && value.review) {
-      return { review: null, deco: Decoration.none };
-    }
     return value;
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.deco),
+});
+
+const cancelOnDocumentChange = EditorState.transactionExtender.of((transaction) => {
+  if (!transaction.docChanged || transaction.effects.some((effect) => effect.is(reviewEffect))) return null;
+  const review = transaction.startState.field(reviewField).review;
+  return review ? { effects: [reviewEffect.of(null), review.restoreEditor] } : null;
 });
 
 class ReviewWidget extends WidgetType {
@@ -120,8 +124,8 @@ class ReviewWidget extends WidgetType {
 }
 
 export function openEditorReview(view: EditorView, request: EditorReviewRequest): EditorReviewResult {
-  const compartment = reviewCompartments.get(view);
-  if (!compartment) return { started: false, reason: t("editor.review.notReady") };
+  const config = reviewCompartments.get(view);
+  if (!config) return { started: false, reason: t("editor.review.notReady") };
   if (view.state.field(reviewField, false)?.review) finishEditorReview(view, false);
   const doc = view.state.doc;
   const { from, to, expectedText, proposed } = request;
@@ -135,15 +139,18 @@ export function openEditorReview(view: EditorView, request: EditorReviewRequest)
   const lineFrom = doc.lineAt(from).from;
   const endProbe = to > from ? to - 1 : to;
   const lineTo = doc.lineAt(endProbe).to;
-  const review: ActiveEditorReview = { ...request, lineFrom, lineTo };
+  const review: ActiveEditorReview = {
+    ...request, lineFrom, lineTo, restoreEditor: config.compartment.reconfigure(config.normal),
+  };
   view.dispatch({
     selection: { anchor: review.lineFrom },
     effects: [
       reviewEffect.of(review),
-      compartment.reconfigure(EditorView.editable.of(false)),
+      // The table widget and the review both replace source ranges.
+      config.compartment.reconfigure(EditorView.editable.of(false)),
     ],
   });
-  requestAnimationFrame(() => {
+  view.dom.ownerDocument.defaultView?.requestAnimationFrame(() => {
     const widget = view.dom.querySelector<HTMLElement>(".cm-columbia-review");
     widget?.scrollIntoView({ block: "center", behavior: "smooth" });
   });
@@ -154,21 +161,22 @@ function finishEditorReview(view: EditorView, accepted: boolean): void {
   const current = view.state.field(reviewField, false);
   const review = current?.review;
   if (!review) return;
-  const compartment = reviewCompartments.get(view);
-  const effects: StateEffect<unknown>[] = [reviewEffect.of(null)];
-  if (compartment) effects.push(compartment.reconfigure([]));
+  const effects = [reviewEffect.of(null), review.restoreEditor];
   let applied = accepted;
   if (accepted) {
     if (view.state.doc.sliceString(review.from, review.to) !== review.expectedText) {
       applied = false;
       view.dispatch({ effects });
     } else {
+      const insert = view.state.toText(review.proposed);
       view.dispatch({
-        changes: { from: review.from, to: review.to, insert: review.proposed },
-        selection: { anchor: review.from + review.proposed.length },
+        changes: { from: review.from, to: review.to, insert },
+        selection: { anchor: review.from + insert.length },
         userEvent: "input",
-        effects,
+        effects: reviewEffect.of(null),
       });
+      // Mount tables after the edit so their input formatter cannot rewrite the accepted diff.
+      view.dispatch({ effects: review.restoreEditor });
       view.focus();
     }
   } else {
@@ -185,4 +193,4 @@ export function cancelEditorReview(view: EditorView): void {
   if (view.state.field(reviewField, false)?.review) finishEditorReview(view, false);
 }
 
-export const editorReviewExtension = [reviewField];
+export const editorReviewExtension = [reviewField, cancelOnDocumentChange];

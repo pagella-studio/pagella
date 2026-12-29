@@ -720,16 +720,15 @@ function renderSingleBlock(
     activeSourceLine !== null &&
     activeSourceLine >= blk.lineStart &&
     activeSourceLine <= blk.lineEnd;
-  const activeBg = darkPaper
-    ? "color-mix(in srgb, var(--pagella-accent) 10%, transparent)"
-    : "color-mix(in srgb, var(--pagella-accent) 8%, transparent)";
-  const activeBorder = darkPaper
-    ? "color-mix(in srgb, var(--pagella-accent) 20%, transparent)"
-    : "color-mix(in srgb, var(--pagella-accent) 16%, transparent)";
+  // Paper can use a different light/dark mode from the application.
+  const activeTone = `color-mix(in srgb, var(--pagella-accent) 55%, ${darkPaper ? "#fff" : "#000"})`;
+  const activeBg = `color-mix(in srgb, ${activeTone} 9%, transparent)`;
+  const activeBorder = `color-mix(in srgb, ${activeTone} 24%, transparent)`;
   const activeFrameShadow = `inset 0 0 0 1px ${activeBorder}`;
   const highlightStyle: React.CSSProperties = isBlockActive
     ? {
         backgroundColor: activeBg,
+        boxShadow: activeFrameShadow,
         // Widen the filled highlight horizontally without changing the text
         // column width; the page body reserves a transparent gutter for it.
         paddingLeft: "8px",

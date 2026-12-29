@@ -2,7 +2,7 @@ import { markdownTree, useFileViewerTabs } from "./documents/fileViewerTabs";
 import { readDockLayout, type SavedDockGroup } from "./utils/workspaceDockLayout";
 import { fileExtension, markdownExtensions } from "./plugins/fileViewers";
 import type { Issue } from "./utils/recognition";
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -96,6 +96,7 @@ import { CORE_PLUGINS } from "./plugins/builtinPlugins";
 import { APP_GITHUB_REPO, resolvePluginUpdateSource } from "./plugins/officialCatalog";
 import type { EditorToolRequest } from "./plugins/workspaceTabs";
 import { cancelEditorReview, openEditorReview } from "./plugins/markdownEditor/editorReview";
+import { editorDocumentPath } from "./documents/editorDocumentPath";
 import { findSingleShortcutCommand, isBrowserReloadShortcut } from "./plugins/shortcuts";
 import { isTextInputHistoryShortcut } from "./utils/textInputShortcuts";
 import { createShortcutSequenceHandler } from "./plugins/shortcutSequences";
@@ -189,7 +190,11 @@ export default function App() {
     const mirror = readThemeMirror();
     return mirror ? { ...DEFAULT_SETTINGS, ...mirror } : DEFAULT_SETTINGS;
   });
-  const [resolvedDarkUi, setResolvedDarkUi] = useState(false);
+  const [systemPrefersDark, setSystemPrefersDark] = useState(
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches
+  );
+  const themeMode = normalizeThemeMode(settings.theme);
+  const resolvedDarkUi = resolveDarkMode(themeMode, systemPrefersDark);
   const activeColorScheme = normalizeColorScheme(settings.colorScheme);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [ribbonGroupWidths, setRibbonGroupWidths] = useState<Record<string, number>>({});
@@ -551,7 +556,8 @@ export default function App() {
     getEditorSnapshot: () => {
       const view = editorViewRef.current;
       const doc = activeEditorTabRef.current;
-      if (!view || !doc) return null;
+      if (!view || !doc || doc.loading ||
+        (view.state.facet(editorDocumentPath) ?? "") !== (doc.path ?? "")) return null;
       const selection = view.state.selection.main;
       return {
         docId: doc.id,
@@ -593,10 +599,19 @@ export default function App() {
       const view = editorViewRef.current;
       const doc = activeEditorTabRef.current;
       if (!view || !doc) return { started: false, reason: tr("app.noActiveEditor") };
-      if (review.docId && doc.id !== review.docId) {
+      if (doc.loading || (review.docId && doc.id !== review.docId) ||
+        (view.state.facet(editorDocumentPath) ?? "") !== (doc.path ?? "")) {
         return { started: false, reason: tr("app.activeDocSwitchedPreview") };
       }
-      return openEditorReview(view, review);
+      const result = openEditorReview(view, review);
+      if (result.started) {
+        setActiveTab("workspace");
+        setWorkspaceTabFocus((previous) => ({
+          id: `editor:${doc.dockId ?? doc.id}`,
+          nonce: (previous?.nonce ?? 0) + 1,
+        }));
+      }
+      return result;
     },
     openWorkspaceTab: (tabId: string) => {
       setActiveTab("workspace");
@@ -995,26 +1010,22 @@ export default function App() {
     return () => window.removeEventListener("languagechange", apply);
   }, [settings.locale]);
 
-  // Theme & color scheme application (UI animations are always enabled)
   useEffect(() => {
-    document.documentElement.dataset.motion = "on";
-    const mode = normalizeThemeMode(settings.theme);
-    const colorScheme = normalizeColorScheme(settings.colorScheme);
-    const apply = () => {
-      const dark = resolveDarkMode(
-        mode,
-        window.matchMedia("(prefers-color-scheme: dark)").matches
-      );
-      applyThemeToDocument(document, mode, colorScheme, dark);
-      persistThemeMirror(mode, colorScheme, dark);
-      setResolvedDarkUi(dark);
-      emitAppEvent("theme:change", { theme: mode, mode, colorScheme, dark });
-    };
-    apply();
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, [settings.theme, settings.colorScheme]);
+    const sync = () => setSystemPrefersDark(mq.matches);
+    mq.addEventListener("change", sync);
+    sync();
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.motion = "on";
+    applyThemeToDocument(document, themeMode, activeColorScheme, resolvedDarkUi);
+    persistThemeMirror(themeMode, activeColorScheme, resolvedDarkUi);
+    emitAppEvent("theme:change", {
+      theme: themeMode, mode: themeMode, colorScheme: activeColorScheme, dark: resolvedDarkUi,
+    });
+  }, [themeMode, activeColorScheme, resolvedDarkUi]);
 
   // Backend health check
   const refreshHealth = useCallback(async () => {

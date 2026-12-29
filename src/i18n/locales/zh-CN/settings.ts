@@ -5,7 +5,7 @@ export const zhSettings = {
   "settings.group.extensions": "扩展",
   "settings.group.about": "关于",
   "settings.nav.appearance": "外观",
-  "settings.nav.appearanceKeywords": "外观 主题 浅色 深色 跟随系统 配色 经典 黑白 灰绿 语言 英文 中文 英语 切换 theme light dark color scheme neutral sage language locale english chinese",
+  "settings.nav.appearanceKeywords": "外观 主题 浅色 深色 跟随系统 配色 经典 黑白 灰绿 folio 语言 英文 中文 英语 切换 theme light dark color scheme neutral sage language locale english chinese",
   "settings.nav.editor": "编辑",
   "settings.nav.editorKeywords": "编辑 编辑器 行号 显示 光标居中 打字机 焦点居中 自动保存 语法高亮 字体 默认字号 快捷键 键盘 公式 注释 导出 空格 消除 高亮 对照 预览 多页 排布 mord word preview 题注 识别 语法 交叉引用 图片标签 表格标签 公式标签 编号 分隔符 图题 表题 markdown editor line numbers typewriter center caret auto save font size shortcut keybinding space highlight",
   "settings.nav.envStatus": "依赖状态",
@@ -36,6 +36,7 @@ export const zhSettings = {
   "settings.appearance.schemeDesc": "应用于壳层、侧栏、按钮与画布，均含浅色与深色版本。",
   "settings.appearance.schemeNeutralTitle": "经典黑白",
   "settings.appearance.schemeSageTitle": "灰绿",
+  "settings.appearance.schemeFolioTitle": "Folio",
   "settings.appearance.languageHeading": "界面语言",
 
   // Editor settings

@@ -424,12 +424,13 @@ function buildFontTheme(fontSize: number, bgColor?: string): Extension {
       lineHeight: `${lineHeightPx}px`,
     },
     ".cm-activeLineGutter": {
-      backgroundColor: "var(--cm-active-line-bg)",
+      backgroundColor: "var(--cm-active-gutter-bg)",
       color: "var(--cm-active-gutter-fg)",
       fontWeight: "600",
     },
     ".cm-activeLine": {
       backgroundColor: "var(--cm-active-line-bg)",
+      boxShadow: "inset 0 0 0 1px var(--cm-active-line-border)",
       borderRadius: "6px",
     },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
@@ -647,14 +648,13 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
         highlightSelectionMatches(),
         EditorView.lineWrapping,
         markdown({ base: markdownLanguage, extensions: [markdownMathExtension] }),
-        MD_TABLE_EXTENSION,
         syntaxHighlighting(mdHighlightStyle),
         mathHighlighter,
         completionComp.current.of(completionExtension()),
         saveKeymap,
         keymap.of([...EDITOR_NAVIGATION_KEYMAP, ...defaultKeymap, ...historyKeymap]),
         pluginExtComp.current.of(extraExtensions || []),
-        reviewComp.current.of([]),
+        reviewComp.current.of(MD_TABLE_EXTENSION),
         ...editorReviewExtension,
         inlineDiffExtension,
         EditorView.domEventHandlers({
@@ -724,7 +724,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     const state = createEditorState(value);
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
-    registerEditorReviewCompartment(view, reviewComp.current);
+    registerEditorReviewCompartment(view, reviewComp.current, MD_TABLE_EXTENSION);
     activeTabKeyRef.current = tabKey;
     lastLocalEdit.current = { tabKey, doc: state.doc, value };
     appliedConfigRef.current = {

@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useI18n } from "../i18n";
 
 type PaperTheme = "light" | "dark";
 
 export function usePaperTheme(isDarkUi: boolean) {
-  const [theme, setTheme] = useState<PaperTheme>(isDarkUi ? "dark" : "light");
-  useEffect(() => {
-    setTheme(isDarkUi ? "dark" : "light");
-  }, [isDarkUi]);
+  const uiTheme: PaperTheme = isDarkUi ? "dark" : "light";
+  const [choice, setChoice] = useState({ uiTheme, theme: uiTheme });
+  const followsNewUiTheme = choice.uiTheme !== uiTheme;
+  // Reset a manual paper choice before committing a change in interface brightness.
+  if (followsNewUiTheme) setChoice({ uiTheme, theme: uiTheme });
+  const theme = followsNewUiTheme ? uiTheme : choice.theme;
+  const setTheme = (next: PaperTheme) => setChoice({ uiTheme, theme: next });
   return [theme, setTheme] as const;
 }
 

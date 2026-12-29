@@ -8,7 +8,7 @@ import type { WorkspaceSide, WorkspaceTabIcon } from "../plugins/workspaceTabs";
 import { useI18n } from "../i18n";
 import { WorkspaceSplit } from "./WorkspaceSplit";
 import { applyThemeToDocument, normalizeThemeMode } from "../theme/colorSchemes";
-import type { ColorSchemeId } from "../types";
+import type { ColorSchemeId, ThemeMode } from "../types";
 
 export type WorkspaceDockSide = WorkspaceSide;
 export const WORKSPACE_DOCK_SIDES: readonly WorkspaceDockSide[] = ["left", "middle", "right"];
@@ -397,11 +397,12 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
   );
 }
 
-export function DetachedWorkspaceWindow({ id, label, detached, dark, colorScheme, items, drop, preview, dragging, onSplit, onMount, onSelect, onAdd, onReturn, onDrag }: {
+export function DetachedWorkspaceWindow({ id, label, detached, dark, themeMode, colorScheme, items, drop, preview, dragging, onSplit, onMount, onSelect, onAdd, onReturn, onDrag }: {
   id: string;
   label: string;
   detached: DetachedWorkspaceGroups;
   dark: boolean;
+  themeMode?: ThemeMode;
   colorScheme: ColorSchemeId;
   items: Map<string, DetachedTab>;
   drop?: { side: WorkspaceDockSide; before?: string };
@@ -425,10 +426,9 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, colorScheme
 
   useLayoutEffect(() => {
     const doc = root.ownerDocument;
-    const mode = normalizeThemeMode(document.documentElement.dataset.themeMode);
-    applyThemeToDocument(doc, mode, colorScheme, dark);
+    applyThemeToDocument(doc, normalizeThemeMode(themeMode), colorScheme, dark);
     doc.documentElement.lang = locale;
-  }, [root, dark, colorScheme, locale]);
+  }, [root, dark, themeMode, colorScheme, locale]);
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;

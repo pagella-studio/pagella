@@ -11,6 +11,7 @@ import {
   Moon,
   Monitor,
   RefreshCw,
+  Check,
   CheckCircle2,
   XCircle,
   Wrench,
@@ -878,7 +879,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {t("settings.appearance.schemeDesc")}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2.5">
+              <div role="group" aria-label={t("settings.appearance.schemeHeading")} className="flex flex-wrap gap-2.5">
                 {COLOR_SCHEMES.map((scheme) => {
                   const selected = currentColorScheme === scheme.id;
                   return (
@@ -887,10 +888,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       type="button"
                       data-color-scheme-option={scheme.id}
                       aria-label={t(scheme.labelKey)}
-                      title={t(scheme.labelKey)}
                       aria-pressed={selected}
                       onClick={() => onUpdateSettings({ colorScheme: scheme.id })}
-                      className="pagella-choice-card px-3.5 py-3 cursor-pointer inline-flex items-center justify-center"
+                      className="pagella-choice-card relative px-3.5 py-3 cursor-pointer inline-flex items-center justify-center"
                     >
                       <div className="flex items-center gap-2 shrink-0" aria-hidden="true">
                         {(["light", "dark"] as const).map((variant) => {
@@ -919,6 +919,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           );
                         })}
                       </div>
+                      {selected && (
+                        <span
+                          aria-hidden="true"
+                          className="pagella-color-scheme-check absolute -right-1 -top-1 grid size-[18px] place-items-center rounded-full border border-(--surface-0) bg-(--pagella-primary) text-(--pagella-on-primary)"
+                        >
+                          <Check size={11} strokeWidth={2.5} />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
