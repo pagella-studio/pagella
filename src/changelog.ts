@@ -16,6 +16,15 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.4.1",
+    date: "2026-12-29",
+    summary: "修复保存时 mord 预览高亮框闪烁与编辑器交叉引用悬停误触发",
+    items: [
+      { tag: "fix", text: "修复手动或自动保存 Markdown 时，mord 预览因文档对象引用变化而短暂清空当前行高亮框导致闪烁的问题" },
+      { tag: "fix", text: "修复编辑器交叉引用悬停提示在无标题文件的首行正文任意位置误触发，以及悬停行末空白处仍弹出提示的问题" },
+    ],
+  },
+  {
     version: "1.4.0",
     date: "2026-12-29",
     summary: "独立切换浅色/深色与配色方案、插件主题接口、底部全局状态栏与窄分屏修复",
@@ -125,6 +134,15 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.4.1",
+    date: "2026-12-29",
+    summary: "Fix mord active-line highlight flicker on save and cross-reference hover hit testing",
+    items: [
+      { tag: "fix", text: "Prevent mord preview active-line highlight flicker when saving Markdown changes only document metadata without altering content" },
+      { tag: "fix", text: "Restrict editor cross-reference hover tooltips to actual target text and ignore filename-synthesized section targets on line 1" },
+    ],
+  },
   {
     version: "1.4.0",
     date: "2026-12-29",
