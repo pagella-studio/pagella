@@ -320,11 +320,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.MORD,
     name: "mord",
-    version: "1.1.1",
+    version: "1.1.2",
     category: "排版与导出",
     description: "Word 排版、分页预览和合并导出",
     capabilities: ["实时分页预览", "内嵌排版栏", "程序生成母版", "单篇导出", "合并导出"],
     changelog: [
+      {
+        version: "1.1.2",
+        date: "2026-12-29",
+        summary: "修复长文档分页预览",
+        items: [
+          { tag: "fix", text: "修复 mord 预览截断长文档、长段落和跨页表格的问题，使预览统计覆盖完整文档。" },
+        ],
+      },
       {
         version: "1.1.1",
         date: "2026-12-29",
@@ -674,6 +682,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     description: "Word formatting, paginated preview, and merged export",
     capabilities: ["Live Paginated Preview", "Embedded Format Bar", "Programmatic Template", "Single Export", "Merge Export"],
     changelog: [
+      {
+        version: "1.1.2",
+        date: "2026-12-29",
+        summary: "Fix pagination for long documents",
+        items: [
+          { tag: "fix", text: "Fix clipped content in long documents, paragraphs, and multi-page tables in mord, and count the full document in preview statistics." },
+        ],
+      },
       {
         version: "1.1.1",
         date: "2026-12-29",

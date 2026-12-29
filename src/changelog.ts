@@ -16,6 +16,15 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.6.1",
+    date: "2026-12-29",
+    summary: "新增 Indigo 配色，修复 mord 长文档分页预览",
+    items: [
+      { tag: "feat", text: "新增 Indigo 配色方案，支持浅色与深色。" },
+      { tag: "fix", text: "修复 mord 预览截断长文档、长段落和跨页表格的问题，使预览统计覆盖完整文档。" },
+    ],
+  },
+  {
     version: "1.6.0",
     date: "2026-12-29",
     summary: "精简工作区布局、自动隐藏工具栏、PDF 纸张配色同步与无边框独立窗口",
@@ -173,6 +182,15 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.6.1",
+    date: "2026-12-29",
+    summary: "Indigo color scheme and pagination fixes for long documents in mord",
+    items: [
+      { tag: "feat", text: "Add the Indigo color scheme in light and dark modes." },
+      { tag: "fix", text: "Fix clipped content in long documents, paragraphs, and multi-page tables in mord, and count the full document in preview statistics." },
+    ],
+  },
   {
     version: "1.6.0",
     date: "2026-12-29",
