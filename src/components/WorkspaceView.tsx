@@ -2203,7 +2203,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                 left: `${editorCtxMenuPos?.left ?? Math.max(8, Math.min(editorCtxMenu.x, (editorCtxMenu.ownerDocument.defaultView ?? window).innerWidth - 220))}px`,
                 top: `${editorCtxMenuPos?.top ?? Math.max(8, Math.min(editorCtxMenu.y, (editorCtxMenu.ownerDocument.defaultView ?? window).innerHeight - 400))}px`,
               }}
-              className="fixed z-[9995] min-w-[200px] py-1 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
+              className="fixed z-[9995] min-w-[200px] space-y-(--pagella-list-gap) p-1 [&>button]:rounded-(--pagella-radius-sm) rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
             >
               {editorCtxMenu.items.map((item) => (
                 <button
@@ -2246,7 +2246,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                 left: `${Math.min(tabCtxMenu.x, window.innerWidth - 180)}px`,
                 top: `${Math.min(tabCtxMenu.y, window.innerHeight - 170)}px`,
               }}
-              className="fixed z-[9995] min-w-[164px] py-1 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
+              className="fixed z-[9995] min-w-[164px] space-y-(--pagella-list-gap) p-1 [&>button]:rounded-(--pagella-radius-sm) rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
             >
               <button
                 type="button"

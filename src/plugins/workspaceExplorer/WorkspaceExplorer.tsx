@@ -353,8 +353,10 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                 style={{ overflow: "hidden" }}
                 data-workspace-folder-children={key}
               >
-                {renderInlineCreator(node.path, depth + 1)}
-                {node.children.map((ch) => renderTreeNode(ch, depth + 1, false))}
+                <div className="space-y-(--pagella-list-gap) not-empty:pt-(--pagella-list-gap)">
+                  {renderInlineCreator(node.path, depth + 1)}
+                  {node.children.map((ch) => renderTreeNode(ch, depth + 1, false))}
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
@@ -476,7 +478,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                     {t("explorer.openFolderAsWorkspaceEllipsis")}
                   </button>
                   {workspaceSelection.profiles.length > 0 && (
-                    <div className="border-t border-(--border-subtle) mt-1 pt-1 max-h-60 overflow-y-auto">
+                    <div className="border-t border-(--border-subtle) mt-1 pt-1 max-h-60 overflow-y-auto space-y-(--pagella-list-gap)">
                       {workspaceSelection.profiles.map((profile) => (
                         <button
                           key={profile.id}
@@ -648,7 +650,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                 left: `${Math.min(ctxMenu.x, window.innerWidth - 190)}px`,
                 top: `${Math.min(ctxMenu.y, window.innerHeight - 240)}px`,
               }}
-              className="fixed z-[9995] min-w-[188px] py-1 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
+              className="fixed z-[9995] min-w-[188px] space-y-(--pagella-list-gap) p-1 [&>button]:rounded-(--pagella-radius-sm) rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
             >
           {ctxMenu.node.is_dir ? (
             <>

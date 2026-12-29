@@ -299,6 +299,10 @@
   border-radius: var(--pagella-radius-sm);
 }
 
+.mdt-git-files > .mdt-git-file + .mdt-git-file {
+  margin-block-start: var(--pagella-list-gap);
+}
+
 .mdt-git-filename {
   flex: 1;
   display: flex;
@@ -418,6 +422,10 @@
   padding: 5px 8px;
   text-align: left;
   font-size: 12px;
+}
+
+.mdt-git-menu > .mdt-git-button + .mdt-git-button {
+  margin-block-start: var(--pagella-list-gap);
 }
 
 .mdt-git-note,

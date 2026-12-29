@@ -207,6 +207,15 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
 
   const ribbonLayout = useMemo(() => ({ mode: "wrapped" as const }), []);
   const activeTabDomId = `mord-tab-${uid}-${activeTabId}`;
+  const panels: Record<MordFormatTabId, React.ReactNode> = {
+    body: <BodyRibbon {...context} />,
+    heading: <HeadingRibbon {...context} selectedLevel={selectedHeadingLevel} onSelectLevel={setSelectedHeadingLevel} />,
+    table: <TableRibbon {...context} />,
+    image: <ImageRibbon {...context} />,
+    caption: <CaptionRibbon {...context} selectedKind={selectedCaptionKind} onSelectKind={setSelectedCaptionKind} />,
+    math: <MathRibbon {...context} />,
+    page: <PageRibbon {...context} />,
+  };
 
   return (
     <div
@@ -309,35 +318,23 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
           </div>
         </div>
 
-        {/* Auto-Wrapping Ribbon Body (zero horizontal scrollbar) */}
+        {/* All panels share one grid cell so the tallest wrapped tab sets the height. */}
         <div
           role="tabpanel"
           aria-labelledby={activeTabDomId}
-          className="w-full border-b border-(--border-subtle) bg-(--surface-1)"
+          className="grid w-full grid-cols-[minmax(0,1fr)] items-start border-b border-(--border-subtle) bg-(--surface-1)"
         >
-          <div className="w-full flex flex-wrap items-stretch gap-1.5 p-1.5">
-            <RibbonLayoutContext.Provider value={ribbonLayout}>
-              {activeTabId === "body" && <BodyRibbon {...context} />}
-              {activeTabId === "heading" && (
-                <HeadingRibbon
-                  {...context}
-                  selectedLevel={selectedHeadingLevel}
-                  onSelectLevel={setSelectedHeadingLevel}
-                />
-              )}
-              {activeTabId === "table" && <TableRibbon {...context} />}
-              {activeTabId === "image" && <ImageRibbon {...context} />}
-              {activeTabId === "caption" && (
-                <CaptionRibbon
-                  {...context}
-                  selectedKind={selectedCaptionKind}
-                  onSelectKind={setSelectedCaptionKind}
-                />
-              )}
-              {activeTabId === "math" && <MathRibbon {...context} />}
-              {activeTabId === "page" && <PageRibbon {...context} />}
-            </RibbonLayoutContext.Provider>
-          </div>
+          <RibbonLayoutContext.Provider value={ribbonLayout}>
+            {MORD_FORMAT_TABS.map(({ id }) => (
+              <div
+                key={id}
+                inert={id !== activeTabId}
+                className={`col-start-1 row-start-1 min-w-0 max-h-[min(18rem,38vh)] overflow-auto ${id === activeTabId ? "" : "invisible"}`}
+              >
+                <div className="w-full flex flex-wrap items-stretch gap-1.5 p-1.5">{panels[id]}</div>
+              </div>
+            ))}
+          </RibbonLayoutContext.Provider>
         </div>
       </div>
     </div>

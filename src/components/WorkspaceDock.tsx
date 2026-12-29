@@ -352,7 +352,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
               exit={{ opacity: 0, y: -4, scale: 0.97 }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               aria-label={t("dock.moveTabToSide", { side: sideLabel })}
-              className="absolute right-1 top-full z-40 mt-1 max-h-60 w-52 max-w-[95%] origin-top-right overflow-auto rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-1 shadow-lg"
+              className="absolute right-1 top-full z-40 mt-1 max-h-60 w-52 max-w-[95%] origin-top-right overflow-auto rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) space-y-(--pagella-list-gap) p-1 shadow-lg"
             >
               {choices.map(({ key, label }) => (
                 <button

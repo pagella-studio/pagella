@@ -131,7 +131,7 @@ export function TemplatePresetSettings() {
             </div>
           </div>
         ) : (
-          <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
+          <div className="pagella-settings-card border space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) overflow-hidden">
             {mdToWordPresets.map((preset) => {
               const isActive = activeMdPreset.preset_id === preset.preset_id;
               const isBuiltin = isBuiltinMdPreset(preset);

@@ -92,7 +92,7 @@ export function RecognitionSettings({ value, update }: Props) {
           change(defaults);
         }}>{t("recognition.resetDefaults")}</button>
     </header>
-    <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
+    <div className="pagella-settings-card border space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) overflow-hidden">
       {fields.map(([key, labelKey]) => {
         const label = t(labelKey);
         const items = splitItems(key, draft[key]);

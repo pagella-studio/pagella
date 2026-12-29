@@ -2107,7 +2107,7 @@ export default function App() {
                   {t("app.closeConfirm.unsavedWarning")}
                 </p>
                 {pendingWorkspaceRemoval && (
-                  <ul className="max-h-32 overflow-y-auto text-xs text-(--text-secondary)">
+                  <ul className="space-y-(--pagella-list-gap) max-h-32 overflow-y-auto text-xs text-(--text-secondary)">
                     {pendingWorkspaceRemoval.dirtyTabs.map((tab) => (
                       <li key={tab.id} title={tab.path} className="truncate py-0.5">{tab.name}</li>
                     ))}

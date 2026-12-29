@@ -503,7 +503,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="overflow-y-auto p-1">
+          <div className="space-y-(--pagella-list-gap) overflow-y-auto p-1">
             {usagesMenu.usages.map((usage, i) => (
               <button
                 key={`${usage.path}:${usage.line}:${usage.col}:${i}`}

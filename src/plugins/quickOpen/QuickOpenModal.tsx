@@ -202,7 +202,7 @@ function QuickOpenModal({
               </kbd>
             </div>
 
-            <div className="max-h-[340px] overflow-y-auto scroll-py-1.5 p-1.5">
+            <div className="space-y-(--pagella-list-gap) max-h-[340px] overflow-y-auto scroll-py-1.5 p-1.5">
               {filtered.length === 0 ? (
                 <div className="px-4 py-8 text-center text-[12.5px] text-(--text-secondary)">
                   {allItems.length === 0 ? tr("editor.quickOpen.emptyWorkspace") : tr("editor.quickOpen.noMatch")}

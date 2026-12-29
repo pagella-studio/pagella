@@ -591,6 +591,10 @@
   color: var(--text-primary) !important;
   line-height: 1.45;
 }
+.cm-tooltip.cm-tooltip-autocomplete.md-completion-tooltip > ul > li + li {
+  margin-block-start: var(--pagella-list-gap);
+}
+
 .cm-tooltip.cm-tooltip-autocomplete.md-completion-tooltip > ul > li[aria-selected] {
   background-color: var(--pagella-accent-fill) !important;
   color: var(--text-primary) !important;
@@ -916,6 +920,10 @@ html[data-motion="off"] *::after {
   text-align: left;
   cursor: pointer;
 }
+.app-select-menu > .app-select-option + .app-select-option {
+  margin-block-start: var(--pagella-list-gap);
+}
+
 .app-select-option:hover,
 .app-select-option:focus-visible {
   background: var(--app-select-hover);
@@ -1142,6 +1150,7 @@ html[data-motion="off"] *::after {
    and distinct editor/canvas surfaces. Paper dimensions and preset styles
    remain owned by mord; this layer only controls the app chrome. */
 :root {
+  --pagella-list-gap: 2px;
   --pagella-radius-sm: 7px;
   --pagella-radius-md: 10px;
   --pagella-radius-lg: 15px;

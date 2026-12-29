@@ -681,7 +681,9 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
             </button>
           </div>
           {!isCollapsed && (
-            <div>{node.children.map((ch) => renderTreeNode(ch, depth + 1))}</div>
+            <div className="space-y-(--pagella-list-gap) not-empty:pt-(--pagella-list-gap)">
+              {node.children.map((ch) => renderTreeNode(ch, depth + 1))}
+            </div>
           )}
         </div>
       );

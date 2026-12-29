@@ -646,7 +646,7 @@ export const EditorSearchBar: React.FC<EditorSearchBarProps> = ({
               ref={workspaceListRef}
               role="listbox"
               aria-label={t("editor.search.resultsAria")}
-              className="max-h-[292px] overflow-y-auto scroll-py-1.5 p-1"
+              className="space-y-(--pagella-list-gap) max-h-[292px] overflow-y-auto scroll-py-1.5 p-1"
             >
               {workspaceResults.map((result, index) => {
                 const selected = index === workspaceSelectedIndex;

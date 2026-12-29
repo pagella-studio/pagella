@@ -171,7 +171,7 @@ const PluginChangelogSection: React.FC<{
       <div className="text-[11px] font-medium text-(--text-secondary)">
         {t("settings.plugins.changelogHeading")}
       </div>
-      <div className="mt-1.5 divide-y divide-(--border-subtle)">
+      <div className="mt-1.5 space-y-(--pagella-list-gap) divide-y divide-(--border-subtle)">
         {entries.map((entry) => {
           const isCurrent = compareSemver(entry.version, currentVersion) === 0;
           const isNewer = compareSemver(entry.version, currentVersion) > 0;
@@ -920,7 +920,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h2 className="text-[13.5px] font-semibold text-(--text-primary)">
                 {t("settings.editor.viewHeading")}
               </h2>
-              <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
+              <div className="pagella-settings-card border space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) overflow-hidden">
                 <div className="px-4 py-3.5 flex items-center justify-between gap-6">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-(--text-primary)">
@@ -1238,7 +1238,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <div className="px-4 py-2 text-[11.5px] font-medium text-(--text-secondary) border-b border-(--border-subtle) bg-(--surface-2)">
                         {group.category}
                       </div>
-                      <div className="divide-y divide-(--border-subtle)">
+                      <div className="space-y-(--pagella-list-gap) divide-y divide-(--border-subtle)">
                         {group.items.map((cmd) => {
                           const isRecording = recordingCommandId === cmd.id;
                           const normCur = normalizeShortcut(cmd.shortcut);
@@ -1382,7 +1382,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h2 className="text-[13.5px] font-semibold text-(--text-primary)">
                 {t("settings.env.runtimeHeading")}
               </h2>
-              <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
+              <div className="pagella-settings-card border space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) overflow-hidden">
                 <div className="px-4 py-3.5 flex items-center justify-between gap-4">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-(--text-primary)">
@@ -1432,7 +1432,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <h2 className="text-[13.5px] font-semibold text-(--text-primary)">
                   {t("settings.env.packagesHeading")}
                 </h2>
-                <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
+                <div className="pagella-settings-card border space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) overflow-hidden">
                   {packages.map(([key, pkg]) => (
                     <div
                       key={key}
@@ -1471,7 +1471,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <section className="space-y-3">
-              <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
+              <div className="pagella-settings-card border space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) overflow-hidden">
                 <div className="px-4 py-4 space-y-2">
                   <div className="flex items-center justify-between">
                     <div>
@@ -1689,7 +1689,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {pluginSubTab === "core" ? (
-                <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
+                <div className="pagella-settings-card border space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) overflow-hidden">
                   {localizedCorePlugins.map((cp) => {
                     const isEnabled = cp.required || !disabledCorePluginIds.includes(cp.id);
                     const isExpanded = expandedCorePluginId === cp.id;
@@ -1853,7 +1853,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               ) : (
                 <div className="space-y-5">
                   {plugins.length > 0 && (
-                    <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
+                    <div className="pagella-settings-card border space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) overflow-hidden">
                       {plugins.map((plugin) => {
                         const isEnabled = enabledPluginIds.includes(plugin.id);
                         const rawErr = plugin.loadError || pluginRuntimeErrors[plugin.id];
@@ -2214,7 +2214,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {t("settings.plugins.officialDirectory")}
                       </span>
                     </div>
-                    <div className="pagella-settings-card border divide-y divide-(--border-subtle) overflow-hidden">
+                    <div className="pagella-settings-card border space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) overflow-hidden">
                       {OFFICIAL_EXTERNAL_PLUGINS.map((item) => {
                         const installed = plugins.find((p) => p.id === item.id);
                         const busy = Boolean(updatingPluginIds[item.id]);
@@ -2557,7 +2557,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* Available Plugin Updates (only shown when updates exist) */}
             {updatablePlugins.length > 0 && (
-              <section className="pagella-settings-card border overflow-hidden divide-y divide-(--border-subtle)">
+              <section className="pagella-settings-card border overflow-hidden space-y-(--pagella-list-gap) divide-y divide-(--border-subtle)">
                 <div className="px-4 py-2.5 flex items-center justify-between">
                   <span className="text-[12px] font-medium text-(--text-primary)">
                     {t("settings.about.updatablePluginsHeading")}
@@ -2613,7 +2613,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {t("settings.about.changelogHeading")}
               </h2>
 
-              <div className="divide-y divide-(--border-subtle) border-t border-b border-(--border-subtle)">
+              <div className="space-y-(--pagella-list-gap) divide-y divide-(--border-subtle) border-t border-b border-(--border-subtle)">
                 {mergedChangelog.map((release, index) => {
                   const isCurrent = release.version === appVersion;
                   const isOpen = expandedReleases[release.version] ?? index === 0;
