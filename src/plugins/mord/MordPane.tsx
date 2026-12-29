@@ -375,24 +375,77 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
     };
   }, [autoFitZoom, clearLiveZoomTransform, computeFitZoom, context.ownerDocument, rightScrollRef, showWordPanel, zoomBy]);
 
-  function getPreviewSelection(root: HTMLElement, selection: Selection | null): PluginEditorSnapshot | null {
+  function getPreviewContextSnapshot(
+    root: HTMLElement,
+    selection: Selection | null,
+    target?: Element | null
+  ): PluginEditorSnapshot | null {
     if (!showWordPanel || !previewDocument || previewDocument.id !== activeDoc?.id) return null;
-    if (!selection?.rangeCount || selection.isCollapsed) return null;
-    const range = selection.getRangeAt(0);
-    if (!root.contains(range.commonAncestorContainer)) return null;
-    const text = selection.toString();
-    if (!text.trim()) return null;
     const markdown = previewDocument.content.replace(/\r\n?/g, "\n");
-    if (!markdown.trim()) return null;
-    const mapped = mapWordPreviewSelection(root, range, markdown);
-    if (!mapped) return null;
+    if (!markdown.trim() && (!previewDocument.path || previewDocument.isVirtual)) return null;
+    const lines = markdown.split("\n");
+    const lineCount = Math.max(1, lines.length);
+    const clampLine = (line: number) => Math.max(1, Math.min(lineCount, Math.round(line)));
+    const lineStartOffset = (line1: number) => {
+      let offset = 0;
+      for (let i = 0; i < line1 - 1 && i < lines.length; i++) offset += lines[i].length + 1;
+      return offset;
+    };
+
+    if (selection?.rangeCount && !selection.isCollapsed) {
+      const range = selection.getRangeAt(0);
+      if (root.contains(range.commonAncestorContainer)) {
+        const text = selection.toString();
+        if (text.trim()) {
+          const mapped = mapWordPreviewSelection(root, range, markdown);
+          if (mapped) {
+            return {
+              docId: previewDocument.id,
+              path: previewDocument.path,
+              name: previewDocument.name,
+              markdown,
+              selection: { ...mapped, text },
+              cursorLine: clampLine(markdown.slice(0, mapped.from).split("\n").length),
+              dirty: Boolean(previewDocument.dirty),
+              isVirtual: Boolean(previewDocument.isVirtual),
+            };
+          }
+        }
+      }
+    }
+
+    let cursorLine: number | null = null;
+    const block = target?.closest<HTMLElement>("[data-line], [data-line-start]");
+    const blockLineRaw = block && root.contains(block)
+      ? (block.dataset.line ?? block.dataset.lineStart)
+      : undefined;
+    if (blockLineRaw !== undefined) {
+      const parsed = Number(blockLineRaw);
+      if (Number.isFinite(parsed)) cursorLine = clampLine(parsed + 1);
+    }
+    if (cursorLine === null && selection?.rangeCount) {
+      const range = selection.getRangeAt(0);
+      if (root.contains(range.startContainer)) {
+        const mapped = mapWordPreviewSelection(root, range, markdown);
+        if (mapped) cursorLine = clampLine(markdown.slice(0, mapped.from).split("\n").length);
+      }
+    }
+    if (cursorLine === null && previewLine !== null && Number.isFinite(previewLine)) {
+      cursorLine = clampLine(previewLine + 1);
+    }
+    if (cursorLine === null && editorViewRef.current) {
+      const pos = editorViewRef.current.state.selection.main.head;
+      cursorLine = clampLine(editorViewRef.current.state.doc.lineAt(pos).number);
+    }
+    const resolvedLine = cursorLine ?? 1;
+    const from = lineStartOffset(resolvedLine);
     return {
       docId: previewDocument.id,
       path: previewDocument.path,
       name: previewDocument.name,
       markdown,
-      selection: { ...mapped, text },
-      cursorLine: markdown.slice(0, mapped.from).split("\n").length,
+      selection: { from, to: from, text: "" },
+      cursorLine: resolvedLine,
       dirty: Boolean(previewDocument.dirty),
       isVirtual: Boolean(previewDocument.isVirtual),
     };
@@ -403,7 +456,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
     const command = findSingleShortcutCommand(views.editor.commands, event.nativeEvent);
     if (!command?.runOnPreviewSelection) return;
     const root = event.currentTarget;
-    const snapshot = getPreviewSelection(root, root.ownerDocument.getSelection());
+    const snapshot = getPreviewContextSnapshot(root, root.ownerDocument.getSelection());
     if (!snapshot) return;
     event.preventDefault();
     event.stopPropagation();
@@ -412,12 +465,13 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
 
   function onContextMenu(event: MouseEvent<HTMLDivElement>) {
     const focus = { x: event.clientX, y: event.clientY };
-    const block = (event.target as Element).closest<HTMLElement>("[data-line], [data-line-start]");
+    const target = event.target as Element;
+    const block = target.closest<HTMLElement>("[data-line], [data-line-start]");
     const line = block?.dataset.line ?? block?.dataset.lineStart;
     const ownerDocument = event.currentTarget.ownerDocument;
     const selection = ownerDocument.getSelection();
     const text = selection && event.currentTarget.contains(selection.anchorNode) ? selection.toString() : "";
-    const snapshot = getPreviewSelection(event.currentTarget, selection);
+    const snapshot = getPreviewContextSnapshot(event.currentTarget, selection, target);
     openContextMenu(event, [
       {
         id: "copy",

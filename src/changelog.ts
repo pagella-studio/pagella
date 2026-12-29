@@ -16,6 +16,14 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.3.3",
+    date: "2026-12-29",
+    summary: "mord 预览无需选中文字即可调用 Ask Columbia",
+    items: [
+      { tag: "feat", text: "mord 实时预览无选区时，右键菜单与 Ctrl+L 会像 Markdown 编辑区一样自动引用点击所在块、光标行或当前活动行（空行引用整篇文件）" },
+    ],
+  },
+  {
     version: "1.3.2",
     date: "2026-12-29",
     summary: "修复 Windows 提权目录下应用内更新关闭后未重启的问题（v1.3.0/v1.3.1 用户需手动覆盖安装一次）",
@@ -101,6 +109,14 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.3.3",
+    date: "2026-12-29",
+    summary: "Allow Ask Columbia in Mord preview without selecting text",
+    items: [
+      { tag: "feat", text: "Match the Markdown editor when invoking Ask Columbia from Mord preview without a selection: right-click and Ctrl+L fall back to the clicked block, caret line, or active preview line (or the full file on blank lines)" },
+    ],
+  },
   {
     version: "1.3.2",
     date: "2026-12-29",
