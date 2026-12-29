@@ -42,11 +42,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.MARKDOWN_EDITOR,
     name: "Markdown 编辑器",
-    version: "1.1.0",
+    version: "1.1.1",
     category: "编辑",
     description: "分栏编辑，支持独立窗口、语法高亮和公式补全",
     capabilities: ["源码编辑", "编辑快捷键", "公式补全", "上下分屏", "独立窗口"],
     changelog: [
+      {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "统一编辑器工具栏、标签和分栏样式",
+        items: [
+          { tag: "ui", text: "统一编辑器工具栏、标签和分栏样式" },
+        ],
+      },
       {
         version: "1.1.0",
         date: "2026-12-28",
@@ -71,11 +79,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.WORKSPACE_EXPLORER,
     name: "工作区资源管理器",
-    version: "1.0.0",
+    version: "1.0.1",
     category: "工作区",
     description: "管理工作区文件夹与文档",
     capabilities: ["多目录树", "工作区切换", "文件管理"],
     changelog: [
+      {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "统一文件树、工作区切换器和菜单样式与间距",
+        items: [
+          { tag: "ui", text: "统一文件树、工作区切换器和菜单样式与间距" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -90,11 +106,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.OUTLINE,
     name: "文档大纲",
-    version: "1.0.0",
+    version: "1.0.1",
     category: "编辑",
     description: "按标题定位章节",
     capabilities: ["层级大纲", "即时定位"],
     changelog: [
+      {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "统一大纲工具栏和条目样式",
+        items: [
+          { tag: "ui", text: "统一大纲工具栏和条目样式" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -109,11 +133,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.EDITOR_SEARCH,
     name: "搜索与替换",
-    version: "1.1.0",
+    version: "1.1.1",
     category: "编辑",
     description: "在文档或工作区查找与替换",
     capabilities: ["文内查找替换", "工作区检索", "自定义快捷键"],
     changelog: [
+      {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "统一搜索栏样式并增加工作区搜索结果间距",
+        items: [
+          { tag: "ui", text: "统一搜索栏样式并增加工作区搜索结果间距" },
+        ],
+      },
       {
         version: "1.1.0",
         date: "2026-12-28",
@@ -136,11 +168,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.EDITOR_DIFF,
     name: "改动对比",
-    version: "1.0.0",
+    version: "1.0.1",
     category: "编辑",
     description: "查看当前内容与基线的差异",
     capabilities: ["基线对比", "逐行与逐词差异"],
     changelog: [
+      {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "统一差异按钮和工具提示样式",
+        items: [
+          { tag: "ui", text: "统一差异按钮和工具提示样式" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -155,11 +195,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.QUICK_OPEN,
     name: "快速跳转",
-    version: "1.0.0",
+    version: "1.0.1",
     category: "工作区",
     description: "按文件名打开工作区文档",
     capabilities: ["模糊检索", "快捷切换"],
     changelog: [
+      {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "在标题栏提供快速打开入口并增加搜索结果间距",
+        items: [
+          { tag: "ui", text: "在标题栏提供快速打开入口并增加搜索结果间距" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -174,11 +222,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.CROSS_REFERENCE,
     name: "交叉引用",
-    version: "1.1.0",
+    version: "1.1.1",
     category: "编辑",
     description: "跨文档查找、补全和校验图表、公式及文献引用",
     capabilities: ["题注与文献引用", "跨文件检索", "双向跳转", "引用校验"],
     changelog: [
+      {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "统一关闭动效并增加题注和引用位置的列表间距",
+        items: [
+          { tag: "fix", text: "统一关闭动效并增加题注和引用位置的列表间距" },
+        ],
+      },
       {
         version: "1.1.0",
         date: "2026-12-28",
@@ -229,11 +285,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.PDF_VIEW,
     name: "PDFView",
-    version: "1.1.0",
+    version: "1.1.1",
     category: "阅读",
     description: "在工作区标签页阅读本地 PDF",
     capabilities: ["明暗切换", "无级缩放", "自动排布", "页数统计", "缩略图大纲", "文字选择与复制", "超链接跳转"],
     changelog: [
+      {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "统一 PDF 工具栏与 Word 预览的画布底色",
+        items: [
+          { tag: "ui", text: "统一 PDF 工具栏与 Word 预览的画布底色" },
+        ],
+      },
       {
         version: "1.1.0",
         date: "2026-12-28",
@@ -256,11 +320,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.MORD,
     name: "mord",
-    version: "1.1.0",
+    version: "1.1.1",
     category: "排版与导出",
     description: "Word 排版、分页预览和合并导出",
     capabilities: ["实时分页预览", "内嵌排版栏", "程序生成母版", "单篇导出", "合并导出"],
     changelog: [
+      {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "重排导出、文档统计和缩放入口，固定排版标签切换时的工具栏高度",
+        items: [
+          { tag: "ui", text: "重排导出、文档统计和缩放入口，固定排版标签切换时的工具栏高度" },
+        ],
+      },
       {
         version: "1.1.0",
         date: "2026-12-28",
@@ -284,11 +356,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.CONTENT_STATS,
     name: "内容统计",
-    version: "1.0.0",
+    version: "1.0.1",
     category: "排版与导出",
     description: "实时统计页数、字数、图表和公式",
     capabilities: ["实时统计", "窄栏紧凑显示"],
     changelog: [
+      {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "将文档统计移至 Word 预览上方并精简窄栏布局",
+        items: [
+          { tag: "ui", text: "将文档统计移至 Word 预览上方并精简窄栏布局" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -303,11 +383,19 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.GIT,
     name: "Git",
-    version: "1.0.0",
+    version: "1.0.1",
     category: "工作区",
     description: "管理改动、提交、分支和远程仓库",
     capabilities: ["更改与差异", "提交图", "分支管理", "远程同步"],
     changelog: [
+      {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "统一 Git 文件列表和操作菜单的样式与间距",
+        items: [
+          { tag: "ui", text: "统一 Git 文件列表和操作菜单的样式与间距" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",
@@ -337,6 +425,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Source Editing", "Editing Shortcuts", "Math Completions", "Split View", "Detached Windows"],
     changelog: [
       {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "Aligned editor toolbars, tabs, and split pane styles",
+        items: [
+          { tag: "ui", text: "Aligned editor toolbars, tabs, and split pane styles" },
+        ],
+      },
+      {
         version: "1.1.0",
         date: "2026-12-28",
         summary: "Long-document typing performance and split-view motion",
@@ -362,6 +458,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Multi-Folder Tree", "Workspace Switcher", "File Management"],
     changelog: [
       {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "Aligned file tree, workspace switcher, and context menu styles and spacing",
+        items: [
+          { tag: "ui", text: "Aligned file tree, workspace switcher, and context menu styles and spacing" },
+        ],
+      },
+      {
         version: "1.0.0",
         date: "2026-12-27",
         summary: "Initial release",
@@ -378,6 +482,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Heading Hierarchy", "Instant Navigation"],
     changelog: [
       {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "Aligned outline toolbar and item styles",
+        items: [
+          { tag: "ui", text: "Aligned outline toolbar and item styles" },
+        ],
+      },
+      {
         version: "1.0.0",
         date: "2026-12-27",
         summary: "Initial release",
@@ -393,6 +505,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     description: "Find and replace in a document or workspace",
     capabilities: ["Find & Replace", "Workspace Search", "Custom Shortcuts"],
     changelog: [
+      {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "Aligned editor search styling and spaced workspace results",
+        items: [
+          { tag: "ui", text: "Aligned editor search styling and spaced workspace results" },
+        ],
+      },
       {
         version: "1.1.0",
         date: "2026-12-28",
@@ -418,6 +538,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Baseline Comparison", "Line & Word Diff"],
     changelog: [
       {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "Aligned diff button and tooltip styles",
+        items: [
+          { tag: "ui", text: "Aligned diff button and tooltip styles" },
+        ],
+      },
+      {
         version: "1.0.0",
         date: "2026-12-27",
         summary: "Initial release",
@@ -434,6 +562,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Fuzzy Search", "Fast Switching"],
     changelog: [
       {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "Added a title bar entry point and spaced Quick Open results",
+        items: [
+          { tag: "ui", text: "Added a title bar entry point and spaced Quick Open results" },
+        ],
+      },
+      {
         version: "1.0.0",
         date: "2026-12-27",
         summary: "Initial release",
@@ -449,6 +585,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     description: "Find, complete, and validate figure, table, equation, and bibliography references across files",
     capabilities: ["Captions & Citations", "Cross-File Lookup", "Two-Way Jump", "Validation"],
     changelog: [
+      {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "Preserved the exit animation and spaced caption and reference usage rows",
+        items: [
+          { tag: "fix", text: "Preserved the exit animation and spaced caption and reference usage rows" },
+        ],
+      },
       {
         version: "1.1.0",
         date: "2026-12-28",
@@ -499,6 +643,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Light/Dark Paper", "Smooth Zoom", "Multi-Column Layout", "Page Counter", "Thumbnail Outline", "Text Selection & Copy", "Hyperlink Navigation"],
     changelog: [
       {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "Aligned PDF toolbar styling and matched the Word preview canvas color",
+        items: [
+          { tag: "ui", text: "Aligned PDF toolbar styling and matched the Word preview canvas color" },
+        ],
+      },
+      {
         version: "1.1.0",
         date: "2026-12-28",
         summary: "Hyperlink hover tooltips and navigation",
@@ -522,6 +674,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     description: "Word formatting, paginated preview, and merged export",
     capabilities: ["Live Paginated Preview", "Embedded Format Bar", "Programmatic Template", "Single Export", "Merge Export"],
     changelog: [
+      {
+        version: "1.1.1",
+        date: "2026-12-29",
+        summary: "Reorganized export, statistics, and zoom controls and stabilized typesetting toolbar height across tabs",
+        items: [
+          { tag: "ui", text: "Reorganized export, statistics, and zoom controls and stabilized typesetting toolbar height across tabs" },
+        ],
+      },
       {
         version: "1.1.0",
         date: "2026-12-28",
@@ -548,6 +708,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Live Metrics", "Compact Narrow Layout"],
     changelog: [
       {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "Moved statistics above Word preview with a compact narrow-pane layout",
+        items: [
+          { tag: "ui", text: "Moved statistics above Word preview with a compact narrow-pane layout" },
+        ],
+      },
+      {
         version: "1.0.0",
         date: "2026-12-27",
         summary: "Initial release",
@@ -563,6 +731,14 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     description: "Manage changes, commits, branches, and remotes",
     capabilities: ["Changes & Diff", "Commit Graph", "Branches", "Remote Sync"],
     changelog: [
+      {
+        version: "1.0.1",
+        date: "2026-12-29",
+        summary: "Aligned Git file list and action menu styling and spacing",
+        items: [
+          { tag: "ui", text: "Aligned Git file list and action menu styling and spacing" },
+        ],
+      },
       {
         version: "1.0.0",
         date: "2026-12-27",

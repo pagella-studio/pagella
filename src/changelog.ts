@@ -16,6 +16,26 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.3.1",
+    date: "2026-12-29",
+    summary: "统一工作区与预览界面，修复交叉引用退场和排版工具栏高度",
+    items: [
+      { tag: "fix", text: "修复切换编辑分栏时交叉引用面板直接消失的问题，统一关闭动效" },
+      { tag: "fix", text: "修复 mord 排版工具栏切换选项卡时高度变化、推挤 Word 预览的问题" },
+      { tag: "fix", text: "Windows 自动检测 Codex CLI 时支持 Codex 桌面应用的版本化安装目录" },
+      { tag: "fix", text: "宿主报告插件子进程的终止失败，并保留进程记录以便重试" },
+      { tag: "feat", text: "mord 预览选区支持通过右键菜单和快捷键调用 Columbia 的 Ask Columbia，引用渲染后的选中文本" },
+      { tag: "ui", text: "统一浅色与深色主题的中性灰绿配色、工作区圆角、分栏边界和内置工具栏交互反馈" },
+      { tag: "ui", text: "标题栏新增快速打开入口；「导出 Word」与「合并导出」并排显示在 mord 预览工具栏右侧，窄栏保留图标入口" },
+      { tag: "ui", text: "Word 实时预览的文档统计与缩放操作移到上方工具栏；窄分栏使用顶部第二行并精简统计摘要" },
+      { tag: "ui", text: "内置工具栏样式显式限定于应用自身控件，不覆盖第三方插件插入的按钮样式" },
+      { tag: "ui", text: "设置页使用与工作区一致的浅色与深色配色、圆角面板和选中状态" },
+      { tag: "ui", text: "统一主窗口、独立窗口和内置插件的工具栏、菜单、弹窗及选中状态，PDF 预览使用与 Word 预览一致的画布色" },
+      { tag: "ui", text: "增加交叉引用题注列表的条目间距" },
+      { tag: "ui", text: "为文件树、搜索结果、引用位置、Git 文件列表、设置项及应用菜单增加条目间距" },
+    ],
+  },
+  {
     version: "1.3.0",
     date: "2026-12-28",
     summary: "App 与 Runtime 分层增量更新、子图题注精简及多项编辑器与预览性能优化",
@@ -70,6 +90,24 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.3.1",
+    date: "2026-12-29",
+    summary: "Consistent workspace and preview controls, with fixes for cross-reference dismissal and toolbar height",
+    items: [
+      { tag: "fix", text: "Keep the cross-reference picker visible through its exit animation when switching editor panes" },
+      { tag: "fix", text: "Keep the Mord typesetting toolbar at a stable height across tabs so the Word preview stays in place" },
+      { tag: "fix", text: "Detect the Codex CLI in versioned Codex desktop installation directories on Windows" },
+      { tag: "fix", text: "Report plugin subprocess termination failures and retain the process record for retry" },
+      { tag: "feat", text: "Send selected Word preview text to Columbia through Ask Columbia from the context menu or keyboard shortcut" },
+      { tag: "ui", text: "Unify light and dark workspace colors, rounded corners, pane boundaries, and toolbar feedback" },
+      { tag: "ui", text: "Add Quick Open to the title bar and place Word export next to merge export in the preview toolbar" },
+      { tag: "ui", text: "Move document statistics and zoom to the top of Word preview, with a compact second row in narrow panes" },
+      { tag: "ui", text: "Scope built-in toolbar styles to host controls and align the Settings page with the workspace" },
+      { tag: "ui", text: "Align toolbars, menus, dialogs, and selection states in main and detached windows and match the PDF and Word preview canvas colors" },
+      { tag: "ui", text: "Add spacing between caption references, file and Git rows, search results, reference usages, settings, and menus" },
+    ],
+  },
   {
     version: "1.2.0",
     date: "2026-12-28",
