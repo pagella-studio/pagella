@@ -753,16 +753,18 @@ fn build_replace_exe_script(old_pid: u32, new_exe: &Path, target_exe: &Path, sta
             "}}\r\n",
             "if (Test-Path -LiteralPath $bakExe) {{ Remove-Item -Force -LiteralPath $bakExe -ErrorAction SilentlyContinue }}\r\n",
             "$moved = $false\r\n",
+            "$lastErr = ''\r\n",
             "for ($i = 0; $i -lt 20; $i++) {{\r\n",
             "  try {{\r\n",
             "    Move-Item -Force -LiteralPath $targetExe -Destination $bakExe\r\n",
             "    $moved = $true\r\n",
             "    break\r\n",
             "  }} catch {{\r\n",
+            "    $lastErr = $_.Exception.Message\r\n",
             "    Start-Sleep -Milliseconds 250\r\n",
             "  }}\r\n",
             "}}\r\n",
-            "if (-not $moved) {{ throw 'Unable to replace running Pagella executable.' }}\r\n",
+            "if (-not $moved) {{ throw \"Unable to replace Pagella executable: $lastErr\" }}\r\n",
             "try {{\r\n",
             "  Copy-Item -Force -LiteralPath $newExe -Destination $targetExe\r\n",
             "}} catch {{\r\n",
@@ -808,16 +810,29 @@ fn build_silent_nsis_script(old_pid: u32, setup_exe: &Path, target_exe: &Path) -
 }
 
 #[cfg(target_os = "windows")]
+fn build_elevated_updater_command(script_path: &Path) -> String {
+    // PowerShell `-File` uses Windows argv parsing (double quotes, not single quotes).
+    // Build the double-quoted `-File` argument using `[char]34` so the outer
+    // `-Command` string contains no literal double quotes.
+    let path_q = ps_single_quote(&script_path.to_string_lossy());
+    format!(
+        "$ErrorActionPreference = 'Stop'; $q = [char]34; $p = {path_q}; Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + $q + $p + $q)"
+    )
+}
+
+#[cfg(target_os = "windows")]
+fn write_powershell_script(script_path: &Path, script: &str) -> Result<(), String> {
+    // Prefix UTF-8 BOM so Windows PowerShell 5.1 reads non-ASCII paths reliably.
+    let mut bytes = Vec::with_capacity(script.len() + 3);
+    bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    bytes.extend_from_slice(script.as_bytes());
+    fs::write(script_path, bytes).map_err(|e| format!("写入更新脚本失败：{e}"))
+}
+
+#[cfg(target_os = "windows")]
 fn launch_updater_script(script_path: &Path, needs_elevation: bool) -> Result<(), String> {
     if needs_elevation {
-        let arg = format!(
-            "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File {}",
-            ps_single_quote(&script_path.to_string_lossy())
-        );
-        let cmd_str = format!(
-            "Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList {}",
-            ps_single_quote(&arg)
-        );
+        let cmd_str = build_elevated_updater_command(script_path);
         let mut launcher = std::process::Command::new("powershell.exe");
         apply_no_window_std(&mut launcher);
         launcher.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &cmd_str]);
@@ -1031,8 +1046,7 @@ pub(crate) async fn download_and_install_app_update(
             let script_path = update_dir.join(format!("update_apply_{safe_ver}.ps1"));
             let script =
                 build_replace_exe_script(std::process::id(), &staged_exe, &current_exe, &stage_dir);
-            fs::write(&script_path, script.as_bytes())
-                .map_err(|e| format!("写入更新脚本失败：{e}"))?;
+            write_powershell_script(&script_path, &script)?;
 
             let _ = on_progress.send(AppUpdateProgress {
                 stage: "launching",
@@ -1086,8 +1100,7 @@ pub(crate) async fn download_and_install_app_update(
 
             let script_path = update_dir.join(format!("update_nsis_{safe_ver}.ps1"));
             let script = build_silent_nsis_script(std::process::id(), &target_path, &current_exe);
-            fs::write(&script_path, script.as_bytes())
-                .map_err(|e| format!("写入更新脚本失败：{e}"))?;
+            write_powershell_script(&script_path, &script)?;
 
             let _ = on_progress.send(AppUpdateProgress {
                 stage: "launching",
@@ -1191,6 +1204,19 @@ mod tests {
         assert!(script.contains("exe.bak"));
         assert!(script.contains("catch {"));
         assert!(script.contains("Start-Process -FilePath $targetExe"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn builds_elevated_updater_command_without_single_quoted_file_arg() {
+        let cmd = build_elevated_updater_command(Path::new(
+            "C:\\Users\\it's me\\AppData\\Local\\Temp\\Pagella-updates\\update_apply_1.3.1.ps1",
+        ));
+        assert!(cmd.contains("$ErrorActionPreference = 'Stop'"));
+        assert!(cmd.contains("$q = [char]34"));
+        assert!(cmd.contains("$p = 'C:\\Users\\it''s me\\AppData\\Local\\Temp\\Pagella-updates\\update_apply_1.3.1.ps1'"));
+        assert!(cmd.contains("'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + $q + $p + $q"));
+        assert!(!cmd.contains('"'));
     }
 
     #[test]

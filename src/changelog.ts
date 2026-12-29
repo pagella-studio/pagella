@@ -16,6 +16,17 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.3.2",
+    date: "2026-12-29",
+    summary: "修复 Windows 提权目录下应用内更新关闭后未重启的问题（v1.3.0/v1.3.1 用户需手动覆盖安装一次）",
+    items: [
+      { tag: "fix", text: "修复 Windows 安装在 Program Files 等需要管理员权限目录时，应用内更新（增量更新与静默 NSIS 回退）因 -File 参数使用单引号导致提权脚本未执行、程序关闭后未更新且未重启的问题" },
+      { tag: "fix", text: "更新辅助脚本使用 UTF-8 BOM 写入以可靠支持非 ASCII 路径，并在授权取消或启动失败时返回错误" },
+      { tag: "fix", text: "替换主程序失败时保留真实异常信息，避免误报程序仍在运行" },
+      { tag: "fix", text: "提示：已在 Program Files 安装 v1.3.0 / v1.3.1 的用户请手动下载运行一次 Pagella_1.3.2_x64-setup.exe，后续版本即可恢复自动更新" },
+    ],
+  },
+  {
     version: "1.3.1",
     date: "2026-12-29",
     summary: "统一工作区与预览界面，修复交叉引用退场和排版工具栏高度",
@@ -90,6 +101,17 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.3.2",
+    date: "2026-12-29",
+    summary: "Fix Windows in-app updates failing to apply and restart in elevated directories (manual install once from v1.3.0/v1.3.1)",
+    items: [
+      { tag: "fix", text: "Fix elevated Windows updates (incremental patch and silent NSIS fallback) failing to run because PowerShell -File received a single-quoted path, causing the app to close without updating or restarting" },
+      { tag: "fix", text: "Write updater helper scripts with UTF-8 BOM for non-ASCII paths and stop on Start-Process errors when elevation is canceled or fails" },
+      { tag: "fix", text: "Preserve the underlying exception message when replacing the executable fails instead of always reporting that Pagella is running" },
+      { tag: "fix", text: "Note: users on v1.3.0 or v1.3.1 installed under Program Files need to manually run Pagella_1.3.2_x64-setup.exe once; subsequent updates will work automatically" },
+    ],
+  },
   {
     version: "1.3.1",
     date: "2026-12-29",
