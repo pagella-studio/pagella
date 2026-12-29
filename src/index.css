@@ -24,6 +24,10 @@
     --pagella-accent: #18181b;
     --pagella-accent-fill: #ebebee;
     --pagella-canvas: #f4f4f5;
+    --pagella-paper-light: #ffffff;
+    --pagella-paper-dark: #202022;
+    --pagella-paper-ring-light: rgba(0, 0, 0, 0.1);
+    --pagella-paper-ring-dark: #2e2e32;
     --pagella-primary: #18181b;
     --pagella-on-primary: #ffffff;
     --pagella-panel-ring: color-mix(in oklab, #000000 7%, transparent);
@@ -171,6 +175,10 @@
     --pagella-accent: #536e61;
     --pagella-accent-fill: #e4ebe4;
     --pagella-canvas: #f2f2ee;
+    --pagella-paper-light: #fffefa;
+    --pagella-paper-dark: #232824;
+    --pagella-paper-ring-light: #deded7;
+    --pagella-paper-ring-dark: #323934;
     --pagella-primary: #263d32;
     --pagella-on-primary: #ffffff;
     --pagella-panel-ring: color-mix(in oklab, #263d32 9%, transparent);

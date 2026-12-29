@@ -1617,8 +1617,8 @@ const WordPageSheet = React.memo<WordPageSheetProps>(({
         }}
         className={`relative overflow-hidden ring-1 ${
           darkPaper
-            ? "bg-[#202022] text-zinc-100 ring-[#2e2e32]"
-            : "bg-white text-zinc-900 ring-zinc-300/80 dark:ring-zinc-700/60"
+            ? "bg-(--pagella-paper-dark) text-zinc-100 ring-(--pagella-paper-ring-dark)"
+            : "bg-(--pagella-paper-light) text-zinc-900 ring-(--pagella-paper-ring-light)"
         }`}
       >
         {/* Subtle Word Corner Margin Crop Marks */}

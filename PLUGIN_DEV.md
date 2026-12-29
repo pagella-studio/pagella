@@ -169,6 +169,7 @@ Pagella 使用「明暗模式（`system` / `light` / `dark`）+ 配色方案（`
 | 分类 | 变量 | 用途 |
 | --- | --- | --- |
 | 表面与画布 | `--surface-0`、`--surface-1`、`--surface-2`、`--pagella-canvas` | 主内容区、侧栏/面板、次级填充、画布底色 |
+| 预览纸张 | `--pagella-paper-light`、`--pagella-paper-dark`、`--pagella-paper-ring-light`、`--pagella-paper-ring-dark` | `mord` 浅色/深色纸张底色与描边，随当前配色方案变化 |
 | 边框与文本 | `--border-subtle`、`--text-primary`、`--text-secondary`、`--text-muted` | 分割线与三级文字 |
 | 品牌与交互 | `--pagella-accent`、`--pagella-accent-fill`、`--pagella-primary`、`--pagella-on-primary` | 强调色、悬浮/选中浅底、主按钮背景与前景（**注意**：`neutral` 深色下 `--pagella-accent` 为浅白，实心底色+文字请始终配对使用 `--pagella-primary` / `--pagella-on-primary`） |
 | 拖拽高亮 | `--drag-highlight`、`--drag-highlight-fill` | 拖放提示框与选框 |

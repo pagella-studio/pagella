@@ -16,6 +16,22 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.4.0",
+    date: "2026-12-29",
+    summary: "独立切换浅色/深色与配色方案、插件主题接口、底部全局状态栏与窄分屏修复",
+    items: [
+      { tag: "feat", text: "支持独立切换浅色/深色模式与配色方案（经典黑白、灰绿），默认为经典黑白，并在启动前恢复上次选择以减少闪烁" },
+      { tag: "feat", text: "新增 api.theme.get()、api.theme.getToken(name) 及统一状态色 CSS 变量，扩展 theme:change 事件并同步至独立窗口" },
+      { tag: "ui", text: "设置页「外观」增加浅色/深色预览色块配色卡片；统一四套主题组合的表面层级、面板边框、阴影、开关与选中态" },
+      { tag: "ui", text: "CodeMirror 语法高亮统一为经典浅色/深色色板，编辑区底色与 mord 预览纸张随当前配色方案变化，PDF 深色纸张底色为中性灰" },
+      { tag: "ui", text: "新增窗口底部全局状态栏（环境状态、插件状态栏项与版本号），移除工作区内重复状态栏条" },
+      { tag: "ui", text: "标题栏收紧至 40px 并显示 Ctrl P 提示；移除设置侧栏重复版本号、重复「关于」分组标题及活动栏齿轮状态点" },
+      { tag: "ui", text: "切换主题与配色方案时临时禁用 CSS 过渡，避免卡片与输入框闪烁；将散落的界面状态色收敛至统一变量" },
+      { tag: "fix", text: "修复窄分屏下编辑器工具栏按钮重叠与裁切、mord 页脚信息断字、排版抽屉标签遮挡与底行截断及行距数值裁切" },
+      { tag: "fix", text: "修复普通浏览器环境下未判空调用 getCurrentWebview().onDragDropEvent 导致启动白屏" },
+    ],
+  },
+  {
     version: "1.3.3",
     date: "2026-12-29",
     summary: "mord 预览无需选中文字即可调用 Ask Columbia",
@@ -109,6 +125,22 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.4.0",
+    date: "2026-12-29",
+    summary: "Independent color schemes, plugin theme API, global status bar, and narrow split layout fixes",
+    items: [
+      { tag: "feat", text: "Support independent light/dark mode and color schemes (Neutral, Sage), defaulting to Neutral and restoring the previous selection before first paint to reduce flicker" },
+      { tag: "feat", text: "Add api.theme.get(), api.theme.getToken(name), and shared semantic status CSS tokens; enrich theme:change events and sync themes to detached windows" },
+      { tag: "ui", text: "Add light/dark preview swatch cards in Settings > Appearance and align surface elevation, panel borders, shadows, switches, and selection states across all four theme combinations" },
+      { tag: "ui", text: "Unify CodeMirror syntax highlighting to classic light/dark palettes while letting editor surfaces and mord preview paper follow the active color scheme; use neutral gray for dark PDF paper" },
+      { tag: "ui", text: "Add a global bottom status bar (environment status, plugin items, and app version) and remove the duplicate workspace status strip" },
+      { tag: "ui", text: "Tighten the title bar to 40px with a Ctrl P hint; remove the duplicate Settings sidebar version, duplicate About heading, and activity rail gear status dot" },
+      { tag: "ui", text: "Pause CSS transitions briefly during theme and scheme switches to avoid flashing; consolidate scattered UI status colors into shared tokens" },
+      { tag: "fix", text: "Fix editor toolbar overlap and clipping in narrow splits, mord footer wrapping, Typeset drawer label overlap and bottom row truncation, and line-spacing value clipping" },
+      { tag: "fix", text: "Guard getCurrentWebview().onDragDropEvent in plain browser mode to prevent a blank screen on startup" },
+    ],
+  },
   {
     version: "1.3.3",
     date: "2026-12-29",
