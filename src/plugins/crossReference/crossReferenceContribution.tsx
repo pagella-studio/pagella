@@ -371,15 +371,18 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
           };
         }
         // 3. Target definition line (backward jump)
-        const def = curLocalTargets.find((target) => target.line === line.number);
+        const def = curLocalTargets.find((target) => !target.implicit && target.line === line.number);
         if (def && line.text.trim().length > 0) {
           const leading = line.text.length - line.text.trimStart().length;
-          return {
-            from: line.from + leading,
-            to: line.to,
-            title: `${def.kindLabel} ${def.number}${def.title ? ` · ${def.title}` : ""}`,
-            subtitle: t("editor.crossRef.ctrlClickUsages"),
-          };
+          const endCol = line.text.trimEnd().length;
+          if (col >= leading && col <= endCol) {
+            return {
+              from: line.from + leading,
+              to: line.from + endCol,
+              title: `${def.kindLabel} ${def.number}${def.title ? ` · ${def.title}` : ""}`,
+              subtitle: t("editor.crossRef.ctrlClickUsages"),
+            };
+          }
         }
         return null;
       },
@@ -442,8 +445,11 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
         }
 
         // 3. Backward jump from target definition line
-        const def = curLocalTargets.find((target) => target.line === line.number);
-        if (def) {
+        const def = curLocalTargets.find((target) => !target.implicit && target.line === line.number);
+        if (def && line.text.trim().length > 0) {
+          const leading = line.text.length - line.text.trimStart().length;
+          const endCol = line.text.trimEnd().length;
+          if (col < leading || col > endCol) return false;
           void collectUsages(def, view).then((usages) => {
             if (!usages.length) {
               jumpDepsRef.current.notify(t("editor.crossRef.noUsages", { kind: def.kindLabel, number: def.number }));

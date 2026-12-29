@@ -22,6 +22,7 @@ export interface ReferenceTarget {
   title: string;
   reference: string;
   line: number;
+  implicit?: boolean;
 }
 
 export interface SearchableReferenceTarget extends ReferenceTarget {
@@ -278,7 +279,8 @@ export function extractReferenceTargets(
     kindLabel: string,
     number: string,
     title: string,
-    line: number
+    line: number,
+    implicit?: boolean
   ) => {
     const cleanNumber = number.trim();
     if (!cleanNumber) return;
@@ -290,6 +292,7 @@ export function extractReferenceTargets(
       title: title.trim(),
       reference: makeReference(kind, cleanNumber),
       line,
+      ...(implicit ? { implicit: true } : {}),
     });
   };
 
@@ -377,7 +380,7 @@ export function extractReferenceTargets(
   if (fileNumber && !hasMatchingHeading) {
     const stem = fileName.replace(/\.(?:md|markdown)$/i, "").replace(/^\d+\.\d+[_ -]+/, "");
     const title = stem.replace(/[_-]+/g, " ").trim() || t("editor.crossRef.section");
-    pushTarget("section", t("editor.crossRef.kind.section"), fileNumber, title, 1);
+    pushTarget("section", t("editor.crossRef.kind.section"), fileNumber, title, 1, true);
   }
 
   return targets;

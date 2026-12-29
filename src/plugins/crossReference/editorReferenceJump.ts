@@ -70,6 +70,41 @@ const hoverRangeField = StateField.define<JumpHit | null>({
     ),
 });
 
+function isPointInsideRange(
+  view: EditorView,
+  from: number,
+  to: number,
+  clientX: number,
+  clientY: number,
+  pad = 2
+): boolean {
+  if (to <= from) return false;
+  try {
+    const start = view.domAtPos(from);
+    const end = view.domAtPos(to);
+    const range = view.dom.ownerDocument.createRange();
+    range.setStart(start.node, start.offset);
+    range.setEnd(end.node, end.offset);
+    const rects = range.getClientRects();
+    if (!rects.length) return true;
+    for (let i = 0; i < rects.length; i++) {
+      const rect = rects[i];
+      if (rect.width === 0 && rect.height === 0) continue;
+      if (
+        clientX >= rect.left - pad &&
+        clientX <= rect.right + pad &&
+        clientY >= rect.top - pad &&
+        clientY <= rect.bottom + pad
+      ) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 const jumpInteractionPlugin = ViewPlugin.fromClass(
   class {
     private readonly view: EditorView;
@@ -198,7 +233,7 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
       this.setHover(null, false);
     };
 
-    private readonly refreshHover = (force = false) => {
+    private readonly refreshHover = (_force = false) => {
       if (!this.pointerInside) {
         this.lastHoverPos = null;
         this.setHover(null, false);
@@ -215,10 +250,13 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
         this.setHover(null, false);
         return;
       }
-      if (!force && pos === this.lastHoverPos) return;
       this.lastHoverPos = pos;
       const hit = handler.findAt(this.view, pos);
-      this.setHover(hit, this.modifierHeld);
+      const exactHit =
+        hit && isPointInsideRange(this.view, hit.from, hit.to, this.lastClientX, this.lastClientY)
+          ? hit
+          : null;
+      this.setHover(exactHit, this.modifierHeld);
     };
 
     private readonly onMouseMove = (event: MouseEvent) => {
@@ -257,6 +295,8 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
       if (!handler) return;
       const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
       if (pos === null) return;
+      const hit = handler.findAt(this.view, pos);
+      if (!hit || !isPointInsideRange(this.view, hit.from, hit.to, event.clientX, event.clientY)) return;
       if (handler.jumpAt(this.view, pos, event.clientX, event.clientY)) {
         event.preventDefault();
         event.stopPropagation();
