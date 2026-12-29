@@ -615,7 +615,7 @@ export default function App() {
     },
     openWorkspaceTab: (tabId: string) => {
       setActiveTab("workspace");
-      setWorkspaceTabFocus({ id: tabId, nonce: Date.now() });
+      setWorkspaceTabFocus((previous) => ({ id: tabId, nonce: (previous?.nonce ?? 0) + 1 }));
     },
     openSettings: (pageId?: string) => {
       setActiveTab("settings");

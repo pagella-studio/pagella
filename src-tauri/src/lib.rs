@@ -2055,10 +2055,101 @@ fn close_workspace_popup(window: tauri::WebviewWindow, label: String) -> Result<
 }
 
 #[tauri::command]
+fn focus_workspace_popup(window: tauri::WebviewWindow, label: String) -> Result<(), String> {
+    if window.label() != "main" || !is_workspace_popup(&label) {
+        return Err("无效的工作区窗口".into());
+    }
+    let popup = window
+        .app_handle()
+        .get_webview_window(&label)
+        .ok_or("找不到工作区窗口")?;
+    let _ = popup.unminimize();
+    let _ = popup.show();
+    #[cfg(target_os = "windows")]
+    if let Ok(hwnd) = popup.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            BringWindowToTop, SetForegroundWindow, ShowWindow, SW_RESTORE,
+        };
+        unsafe {
+            if popup.is_minimized().unwrap_or(false) {
+                ShowWindow(hwnd.0, SW_RESTORE);
+            }
+            BringWindowToTop(hwnd.0);
+            SetForegroundWindow(hwnd.0);
+        }
+    }
+    popup.set_focus().map_err(|error| error.to_string())
+}
+
+fn parse_hex_colorref(value: &str) -> Option<u32> {
+    let hex = value.trim().strip_prefix('#')?;
+    let (r, g, b) = match hex.len() {
+        3 => {
+            let mut chars = hex.chars();
+            let expand = |c: char| u8::from_str_radix(&format!("{c}{c}"), 16).ok();
+            (expand(chars.next()?)?, expand(chars.next()?)?, expand(chars.next()?)?)
+        }
+        6 => (
+            u8::from_str_radix(&hex[0..2], 16).ok()?,
+            u8::from_str_radix(&hex[2..4], 16).ok()?,
+            u8::from_str_radix(&hex[4..6], 16).ok()?,
+        ),
+        _ => return None,
+    };
+    Some((u32::from(b) << 16) | (u32::from(g) << 8) | u32::from(r))
+}
+
+#[cfg(target_os = "windows")]
+fn apply_windows_titlebar_colors(
+    popup: &tauri::WebviewWindow,
+    caption_color: Option<&str>,
+    text_color: Option<&str>,
+) {
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: *mut std::ffi::c_void,
+            dw_attribute: u32,
+            pv_attribute: *const std::ffi::c_void,
+            cb_attribute: u32,
+        ) -> i32;
+    }
+
+    const DWMWA_CAPTION_COLOR: u32 = 35;
+    const DWMWA_TEXT_COLOR: u32 = 36;
+
+    let Ok(hwnd) = popup.hwnd() else {
+        return;
+    };
+    if let Some(color) = caption_color.and_then(parse_hex_colorref) {
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd.0,
+                DWMWA_CAPTION_COLOR,
+                (&color as *const u32).cast(),
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+    if let Some(color) = text_color.and_then(parse_hex_colorref) {
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd.0,
+                DWMWA_TEXT_COLOR,
+                (&color as *const u32).cast(),
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+}
+
+#[tauri::command]
 fn set_workspace_popup_theme(
     window: tauri::WebviewWindow,
     label: String,
     dark: bool,
+    caption_color: Option<String>,
+    text_color: Option<String>,
 ) -> Result<(), String> {
     if window.label() != "main" || !is_workspace_popup(&label) {
         return Err("无效的工作区窗口".into());
@@ -2074,7 +2165,11 @@ fn set_workspace_popup_theme(
     };
     popup
         .set_theme(Some(theme))
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    #[cfg(target_os = "windows")]
+    apply_windows_titlebar_colors(&popup, caption_color.as_deref(), text_color.as_deref());
+    let _ = (&caption_color, &text_color);
+    Ok(())
 }
 
 #[tauri::command]
@@ -2248,6 +2343,7 @@ pub fn run() {
             load_app_state,
             save_app_state,
             close_workspace_popup,
+            focus_workspace_popup,
             set_workspace_popup_theme,
             workspace_dock_cursor_target,
             start_workspace_popup_drag,
@@ -2357,6 +2453,16 @@ mod plugin_resolution_tests {
         assert_eq!(compare_plugin_versions("v1.2.3", "1.2.3"), std::cmp::Ordering::Equal);
         assert_eq!(compare_plugin_versions("1.2", "1.2.0"), std::cmp::Ordering::Equal);
         assert_eq!(compare_plugin_versions("0.1.9", "0.2.0"), std::cmp::Ordering::Less);
+    }
+
+    #[test]
+    fn parse_hex_colorref_uses_windows_bgr_order() {
+        assert_eq!(parse_hex_colorref("#1B1814"), Some(0x0014_181B));
+        assert_eq!(parse_hex_colorref("#faf6ec"), Some(0x00EC_F6FA));
+        assert_eq!(parse_hex_colorref("#abc"), Some(0x00CC_BBAA));
+        assert_eq!(parse_hex_colorref("1B1814"), None);
+        assert_eq!(parse_hex_colorref("#12345"), None);
+        assert_eq!(parse_hex_colorref("#zzzzzz"), None);
     }
 
     #[test]

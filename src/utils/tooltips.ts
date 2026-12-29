@@ -4,14 +4,14 @@ const WARM_WINDOW = 400;
 const VIEWPORT_PAD = 8;
 const OFFSET = 8;
 
-function findTooltipTarget(start: EventTarget | null): HTMLElement | null {
+function findTooltipTarget(start: EventTarget | null, doc: Document): HTMLElement | null {
   let node: HTMLElement | null =
     start instanceof HTMLElement
       ? start
       : start instanceof Node
         ? start.parentElement
         : null;
-  while (node && node !== document.body && node !== document.documentElement) {
+  while (node && node !== doc.body && node !== doc.documentElement) {
     if (node.dataset.mdTooltipIgnore !== undefined) return null;
     const text = node.getAttribute("title") ?? node.dataset.mdTooltip;
     if (text && text.trim()) return node;
@@ -20,14 +20,15 @@ function findTooltipTarget(start: EventTarget | null): HTMLElement | null {
   return null;
 }
 
-export function installTooltips(): () => void {
-  if (typeof document === "undefined" || typeof window === "undefined") return () => {};
+export function installTooltips(doc: Document = document): () => void {
+  const win = doc?.defaultView;
+  if (!doc || !win) return () => {};
 
-  const el = document.createElement("div");
+  const el = doc.createElement("div");
   el.className = "md-tooltip";
   el.setAttribute("role", "tooltip");
   el.dataset.mdTooltipIgnore = "true";
-  document.body.appendChild(el);
+  doc.body.appendChild(el);
 
   let currentTarget: HTMLElement | null = null;
   let suppressedAncestors: HTMLElement[] = [];
@@ -52,7 +53,7 @@ export function installTooltips(): () => void {
         : start instanceof Node
           ? start.parentElement
           : null;
-    while (node && node !== document.body && node !== document.documentElement) {
+    while (node && node !== doc.body && node !== doc.documentElement) {
       const title = node.getAttribute("title");
       if (title !== null) {
         node.dataset.mdTooltip = title;
@@ -65,7 +66,7 @@ export function installTooltips(): () => void {
 
   const clearShowTimer = () => {
     if (showTimer !== null) {
-      window.clearTimeout(showTimer);
+      win.clearTimeout(showTimer);
       showTimer = null;
     }
   };
@@ -84,8 +85,8 @@ export function installTooltips(): () => void {
   const positionFor = (target: HTMLElement) => {
     const rect = target.getBoundingClientRect();
     const tipRect = el.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vw = win.innerWidth;
+    const vh = win.innerHeight;
 
     // Elements inside the left activity rail pop cleanly to the right.
     const inLeftRail = Boolean(target.closest('[data-activity-rail="true"]'));
@@ -135,7 +136,7 @@ export function installTooltips(): () => void {
 
   const onPointerOver = (event: PointerEvent) => {
     if (event.pointerType === "touch") return;
-    const target = findTooltipTarget(event.target);
+    const target = findTooltipTarget(event.target, doc);
     if (!target) {
       hide();
       return;
@@ -149,12 +150,12 @@ export function installTooltips(): () => void {
 
     const isWarm = visible || performance.now() - lastHiddenAt < WARM_WINDOW;
     if (isWarm) {
-      showTimer = window.setTimeout(() => {
+      showTimer = win.setTimeout(() => {
         showTimer = null;
         if (currentTarget === target) show(target);
       }, WARM_DELAY);
     } else {
-      showTimer = window.setTimeout(() => {
+      showTimer = win.setTimeout(() => {
         showTimer = null;
         if (currentTarget === target) show(target);
       }, SHOW_DELAY);
@@ -174,25 +175,25 @@ export function installTooltips(): () => void {
     if (event.key === "Escape") hide();
   };
 
-  document.addEventListener("pointerover", onPointerOver, true);
-  document.addEventListener("pointerout", onPointerOut, true);
-  document.addEventListener("pointerdown", onDismiss, true);
-  document.addEventListener("scroll", onDismiss, true);
-  document.addEventListener("keydown", onKeyDown, true);
-  window.addEventListener("blur", onDismiss);
-  window.addEventListener("resize", onDismiss);
-  document.documentElement.addEventListener("pointerleave", onDismiss);
+  doc.addEventListener("pointerover", onPointerOver, true);
+  doc.addEventListener("pointerout", onPointerOut, true);
+  doc.addEventListener("pointerdown", onDismiss, true);
+  doc.addEventListener("scroll", onDismiss, true);
+  doc.addEventListener("keydown", onKeyDown, true);
+  win.addEventListener("blur", onDismiss);
+  win.addEventListener("resize", onDismiss);
+  doc.documentElement.addEventListener("pointerleave", onDismiss);
 
   return () => {
     hide();
-    document.removeEventListener("pointerover", onPointerOver, true);
-    document.removeEventListener("pointerout", onPointerOut, true);
-    document.removeEventListener("pointerdown", onDismiss, true);
-    document.removeEventListener("scroll", onDismiss, true);
-    document.removeEventListener("keydown", onKeyDown, true);
-    window.removeEventListener("blur", onDismiss);
-    window.removeEventListener("resize", onDismiss);
-    document.documentElement.removeEventListener("pointerleave", onDismiss);
+    doc.removeEventListener("pointerover", onPointerOver, true);
+    doc.removeEventListener("pointerout", onPointerOut, true);
+    doc.removeEventListener("pointerdown", onDismiss, true);
+    doc.removeEventListener("scroll", onDismiss, true);
+    doc.removeEventListener("keydown", onKeyDown, true);
+    win.removeEventListener("blur", onDismiss);
+    win.removeEventListener("resize", onDismiss);
+    doc.documentElement.removeEventListener("pointerleave", onDismiss);
     el.remove();
   };
 }

@@ -4,30 +4,30 @@ const SCROLL_HIDE_DELAY = 800;
 const LEAVE_HIDE_DELAY = 160;
 const TRACK_PADDING = 2;
 
-function isScrollableY(el: HTMLElement): boolean {
+function isScrollableY(el: HTMLElement, win: Window): boolean {
   if (el.matches(IGNORE_SELECTOR)) return false;
   if (el.scrollHeight <= el.clientHeight + 1) return false;
-  const style = window.getComputedStyle(el);
+  const style = win.getComputedStyle(el);
   return style.overflowY === "auto" || style.overflowY === "scroll" || style.overflowY === "overlay";
 }
 
-function isScrollableX(el: HTMLElement): boolean {
+function isScrollableX(el: HTMLElement, win: Window): boolean {
   if (el.matches(IGNORE_SELECTOR)) return false;
   if (el.scrollWidth <= el.clientWidth + 1) return false;
-  const style = window.getComputedStyle(el);
+  const style = win.getComputedStyle(el);
   return style.overflowX === "auto" || style.overflowX === "scroll" || style.overflowX === "overlay";
 }
 
-function findScrollContainer(start: EventTarget | null): HTMLElement | null {
+function findScrollContainer(start: EventTarget | null, doc: Document, win: Window): HTMLElement | null {
   let node: HTMLElement | null =
     start instanceof HTMLElement
       ? start
       : start instanceof Node
         ? start.parentElement
         : null;
-  while (node && node !== document.documentElement && node !== document.body) {
+  while (node && node !== doc.documentElement && node !== doc.body) {
     if (node.dataset.mdOsbOverlay || node.classList.contains("dock-host-inactive")) return null;
-    if (!node.matches(IGNORE_SELECTOR) && (isScrollableY(node) || isScrollableX(node))) {
+    if (!node.matches(IGNORE_SELECTOR) && (isScrollableY(node, win) || isScrollableX(node, win))) {
       return node;
     }
     node = node.parentElement;
@@ -35,29 +35,30 @@ function findScrollContainer(start: EventTarget | null): HTMLElement | null {
   return null;
 }
 
-export function installOverlayScrollbars(): () => void {
-  if (typeof document === "undefined" || typeof window === "undefined") return () => {};
+export function installOverlayScrollbars(doc: Document = document): () => void {
+  const win = doc?.defaultView;
+  if (!doc || !win) return () => {};
 
-  const layer = document.createElement("div");
+  const layer = doc.createElement("div");
   layer.className = "md-osb-layer";
   layer.dataset.mdOsbOverlay = "true";
 
-  const vTrack = document.createElement("div");
+  const vTrack = doc.createElement("div");
   vTrack.className = "md-osb-track md-osb-track-v";
   vTrack.dataset.mdOsbOverlay = "true";
-  const vThumb = document.createElement("div");
+  const vThumb = doc.createElement("div");
   vThumb.className = "md-osb-thumb md-osb-thumb-v";
   vTrack.appendChild(vThumb);
 
-  const hTrack = document.createElement("div");
+  const hTrack = doc.createElement("div");
   hTrack.className = "md-osb-track md-osb-track-h";
   hTrack.dataset.mdOsbOverlay = "true";
-  const hThumb = document.createElement("div");
+  const hThumb = doc.createElement("div");
   hThumb.className = "md-osb-thumb md-osb-thumb-h";
   hTrack.appendChild(hThumb);
 
   layer.append(vTrack, hTrack);
-  document.body.appendChild(layer);
+  doc.body.appendChild(layer);
 
   let activeTarget: HTMLElement | null = null;
   let visible = false;
@@ -78,7 +79,7 @@ export function installOverlayScrollbars(): () => void {
 
   const clearHideTimer = () => {
     if (hideTimer !== null) {
-      window.clearTimeout(hideTimer);
+      win.clearTimeout(hideTimer);
       hideTimer = null;
     }
   };
@@ -96,7 +97,7 @@ export function installOverlayScrollbars(): () => void {
   const scheduleHide = (delay: number) => {
     clearHideTimer();
     if (dragState || hoveringTrack) return;
-    hideTimer = window.setTimeout(() => {
+    hideTimer = win.setTimeout(() => {
       hideTimer = null;
       if (!dragState && !hoveringTrack) setVisible(false);
     }, delay);
@@ -114,8 +115,8 @@ export function installOverlayScrollbars(): () => void {
       return;
     }
 
-    const canY = isScrollableY(activeTarget);
-    const canX = isScrollableX(activeTarget);
+    const canY = isScrollableY(activeTarget, win);
+    const canX = isScrollableX(activeTarget, win);
 
     if (canY) {
       const trackHeight = Math.max(0, rect.height - TRACK_PADDING * 2 - (canX ? 10 : 0));
@@ -158,7 +159,7 @@ export function installOverlayScrollbars(): () => void {
 
   const requestSync = () => {
     if (rafId !== null) return;
-    rafId = window.requestAnimationFrame(() => {
+    rafId = win.requestAnimationFrame(() => {
       rafId = null;
       syncGeometry();
     });
@@ -200,7 +201,7 @@ export function installOverlayScrollbars(): () => void {
     }
     pendingPointer = { x: event.clientX, y: event.clientY };
     if (moveRafId !== null) return;
-    moveRafId = window.requestAnimationFrame(() => {
+    moveRafId = win.requestAnimationFrame(() => {
       moveRafId = null;
       const point = pendingPointer;
       if (!point || dragState) return;
@@ -213,9 +214,9 @@ export function installOverlayScrollbars(): () => void {
         }
         hoveringTrack = false;
       }
-      const hit = document.elementFromPoint(point.x, point.y);
+      const hit = doc.elementFromPoint(point.x, point.y);
       if (hit instanceof HTMLElement && hit.dataset.mdOsbOverlay) return;
-      const container = findScrollContainer(hit);
+      const container = findScrollContainer(hit, doc, win);
       if (container) {
         activateTarget(container);
       } else {
@@ -228,7 +229,7 @@ export function installOverlayScrollbars(): () => void {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (target.matches(IGNORE_SELECTOR)) return;
-    if (!isScrollableY(target) && !isScrollableX(target)) return;
+    if (!isScrollableY(target, win) && !isScrollableX(target, win)) return;
     activateTarget(target);
     scheduleHide(SCROLL_HIDE_DELAY);
   };
@@ -283,9 +284,9 @@ export function installOverlayScrollbars(): () => void {
       pointerId: event.pointerId,
     };
     track.classList.add("is-dragging");
-    document.body.style.userSelect = "none";
-    window.addEventListener("pointerup", onPointerUp, true);
-    window.addEventListener("pointercancel", onPointerUp, true);
+    doc.body.style.userSelect = "none";
+    win.addEventListener("pointerup", onPointerUp, true);
+    win.addEventListener("pointercancel", onPointerUp, true);
   };
 
   const onPointerUp = (event: PointerEvent) => {
@@ -293,9 +294,9 @@ export function installOverlayScrollbars(): () => void {
     dragState = null;
     vTrack.classList.remove("is-dragging");
     hTrack.classList.remove("is-dragging");
-    document.body.style.userSelect = "";
-    window.removeEventListener("pointerup", onPointerUp, true);
-    window.removeEventListener("pointercancel", onPointerUp, true);
+    doc.body.style.userSelect = "";
+    win.removeEventListener("pointerup", onPointerUp, true);
+    win.removeEventListener("pointercancel", onPointerUp, true);
     if (!hoveringTrack) scheduleHide(SCROLL_HIDE_DELAY);
   };
 
@@ -310,11 +311,11 @@ export function installOverlayScrollbars(): () => void {
   const onVDown = onThumbPointerDown("y", vTrack, vThumb);
   const onHDown = onThumbPointerDown("x", hTrack, hThumb);
 
-  window.addEventListener("pointermove", onPointerMove, { passive: true });
-  window.addEventListener("scroll", onScroll, true);
-  window.addEventListener("resize", onResize);
-  window.addEventListener("transitionend", onTransitionEnd, true);
-  document.documentElement.addEventListener("pointerleave", onDocumentLeave);
+  win.addEventListener("pointermove", onPointerMove, { passive: true });
+  win.addEventListener("scroll", onScroll, true);
+  win.addEventListener("resize", onResize);
+  win.addEventListener("transitionend", onTransitionEnd, true);
+  doc.documentElement.addEventListener("pointerleave", onDocumentLeave);
   vTrack.addEventListener("pointerenter", onTrackEnter);
   vTrack.addEventListener("pointerleave", onTrackLeave);
   vTrack.addEventListener("pointerdown", onVDown);
@@ -325,22 +326,22 @@ export function installOverlayScrollbars(): () => void {
   return () => {
     clearHideTimer();
     resizeObserver?.disconnect();
-    if (rafId !== null) window.cancelAnimationFrame(rafId);
-    if (moveRafId !== null) window.cancelAnimationFrame(moveRafId);
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("scroll", onScroll, true);
-    window.removeEventListener("resize", onResize);
-    window.removeEventListener("transitionend", onTransitionEnd, true);
-    window.removeEventListener("pointerup", onPointerUp, true);
-    window.removeEventListener("pointercancel", onPointerUp, true);
-    document.documentElement.removeEventListener("pointerleave", onDocumentLeave);
+    if (rafId !== null) win.cancelAnimationFrame(rafId);
+    if (moveRafId !== null) win.cancelAnimationFrame(moveRafId);
+    win.removeEventListener("pointermove", onPointerMove);
+    win.removeEventListener("scroll", onScroll, true);
+    win.removeEventListener("resize", onResize);
+    win.removeEventListener("transitionend", onTransitionEnd, true);
+    win.removeEventListener("pointerup", onPointerUp, true);
+    win.removeEventListener("pointercancel", onPointerUp, true);
+    doc.documentElement.removeEventListener("pointerleave", onDocumentLeave);
     vTrack.removeEventListener("pointerenter", onTrackEnter);
     vTrack.removeEventListener("pointerleave", onTrackLeave);
     vTrack.removeEventListener("pointerdown", onVDown);
     hTrack.removeEventListener("pointerenter", onTrackEnter);
     hTrack.removeEventListener("pointerleave", onTrackLeave);
     hTrack.removeEventListener("pointerdown", onHDown);
-    document.body.style.userSelect = "";
+    doc.body.style.userSelect = "";
     layer.remove();
   };
 }

@@ -46,7 +46,7 @@ import { folderKey } from "../utils/workspaceSelection";
 import { EMPTY_DOCK_GROUP, moveDockTab, reconcileDockGroups, resizeDockPair, type DockGroup, type SavedDockGroup } from "../utils/workspaceDockLayout";
 import { useWorkspaceDocuments } from "../documents/workspaceDocuments";
 import { PluginDomHost } from "./PluginDomHost";
-import { closeWorkspaceWindow, detachedGroupHost, DetachedWorkspaceWindow, DockedWorkspaceContent, openWorkspaceWindow, withoutGroupTab, WORKSPACE_DOCK_SIDES, WorkspaceDockStrip, workspaceWindowLabel, type DetachedTabDrag, type DetachedWorkspaceGroups, type WorkspaceDockSide } from "./WorkspaceDock";
+import { closeWorkspaceWindow, detachedGroupHost, DetachedWorkspaceWindow, DockedWorkspaceContent, focusWorkspaceWindow, openWorkspaceWindow, withoutGroupTab, WORKSPACE_DOCK_SIDES, WorkspaceDockStrip, workspaceWindowLabel, type DetachedTabDrag, type DetachedWorkspaceGroups, type WorkspaceDockSide } from "./WorkspaceDock";
 import type { EditorPanelContribution, WorkspaceMenuItem, EditorSection, EditorToolContext, EditorToolContribution, EditorToolRequest, WorkspaceEditorSurface, WorkspaceTabContribution, WorkspaceTabViews } from "../plugins/workspaceTabs";
 import { useI18n } from "../i18n";
 import { RuleRibbon } from "./RuleRibbon";
@@ -993,7 +993,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     next[windowId] = { ...updated, [side]: { tabs, active: key }, focusedSide: side, origins: { ...updated.origins, [key]: origin } };
     commitDetachedWindows(next);
     activateDockItem(item);
-    if (source?.windowId !== windowId) destination.window.focus();
+    if (source?.windowId !== windowId) focusWorkspaceWindow(destination);
   }
 
   function splitDetachedRight(key: string, windowId: string) {
@@ -1034,7 +1034,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     }
     commitDetachedWindows(next);
     activateDockItem(item);
-    if (source?.windowId !== windowId) workspace.window.focus();
+    if (source?.windowId !== windowId) focusWorkspaceWindow(workspace);
   }
 
   function dockTab(key: string, side: string, targetKey?: string) {
@@ -1120,7 +1120,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       [crypto.randomUUID()]: { ...detached, left: { tabs: [key], active: key }, middle: null, right: null, focusedSide: "left", origins: { [key]: side } },
     });
     activateDockItem(item);
-    detached.window.focus();
+    focusWorkspaceWindow(detached);
   }
 
   function getDetachedDropAt(windowId: string, x: number, y: number): WorkspaceDropTarget | null {
@@ -1918,7 +1918,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         else {
           const location = getDetachedTabLocation(detachedWindowsRef.current, matched.key);
           if (location) {
-            detachedWindowsRef.current[location.windowId].window.focus();
+            focusWorkspaceWindow(detachedWindowsRef.current[location.windowId]);
             selectDetachedItem(location.windowId, location.side, matched.key);
           }
         }
@@ -1953,7 +1953,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     const detached = getDetachedTabLocation(detachedWindowsRef.current, item.key);
     if (detached) {
       const workspace = detachedWindowsRef.current[detached.windowId];
-      workspace.window.focus();
+      focusWorkspaceWindow(workspace);
       selectDetachedItem(detached.windowId, detached.side, item.key);
     }
   }, [focusWorkspaceTab?.nonce, allDockItems]);

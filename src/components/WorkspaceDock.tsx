@@ -8,6 +8,8 @@ import type { WorkspaceSide, WorkspaceTabIcon } from "../plugins/workspaceTabs";
 import { useI18n } from "../i18n";
 import { WorkspaceSplit } from "./WorkspaceSplit";
 import { applyThemeToDocument, normalizeThemeMode } from "../theme/colorSchemes";
+import { installOverlayScrollbars } from "../utils/overlayScrollbars";
+import { installTooltips } from "../utils/tooltips";
 import type { ColorSchemeId, ThemeMode } from "../types";
 
 export type WorkspaceDockSide = WorkspaceSide;
@@ -81,6 +83,29 @@ export function closeWorkspaceWindow(detached: DetachedWorkspace) {
     void invoke("close_workspace_popup", { label }).catch(() => popup.close());
   } else {
     popup.close();
+  }
+}
+
+export function focusWorkspaceWindow(detached: DetachedWorkspace) {
+  const popup = detached.window;
+  if (popup.closed) return;
+  const label = workspaceWindowLabel(popup);
+  if ("__TAURI_INTERNALS__" in window && label && /^main-created-\d+$/.test(label)) {
+    void invoke("focus_workspace_popup", { label })
+      .then(() => {
+        if (!popup.closed) {
+          try { popup.focus(); } catch {}
+          popup.dispatchEvent(new CustomEvent("pagella-window-focus"));
+        }
+      })
+      .catch(() => {
+        if (!popup.closed) {
+          try { popup.focus(); } catch {}
+        }
+      });
+  } else {
+    try { popup.focus(); } catch {}
+    popup.dispatchEvent(new CustomEvent("pagella-window-focus"));
   }
 }
 
@@ -431,21 +456,48 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, themeMode, 
   }, [root, dark, themeMode, colorScheme, locale]);
 
   useEffect(() => {
+    const doc = root.ownerDocument;
+    const disposeScrollbars = installOverlayScrollbars(doc);
+    const disposeTooltips = installTooltips(doc);
+    return () => {
+      disposeTooltips();
+      disposeScrollbars();
+    };
+  }, [root]);
+
+  useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
+    const readCssHex = (token: string): string | undefined => {
+      const doc = root.ownerDocument;
+      const win = doc.defaultView;
+      if (!win) return undefined;
+      const probe = doc.createElement("span");
+      probe.style.color = `var(${token})`;
+      probe.style.display = "none";
+      doc.body.appendChild(probe);
+      const computed = win.getComputedStyle(probe).color;
+      probe.remove();
+      const rgb = computed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (!rgb) return undefined;
+      const toHex = (value: string) => Math.max(0, Math.min(255, Number(value))).toString(16).padStart(2, "0");
+      return `#${toHex(rgb[1])}${toHex(rgb[2])}${toHex(rgb[3])}`;
+    };
     let timer: number | undefined;
     let attempts = 0;
     const applyNativeTheme = () => {
       if (popup.closed) return;
       const label = workspaceWindowLabel(popup);
       if (label && /^main-created-\d+$/.test(label)) {
-        void invoke("set_workspace_popup_theme", { label, dark }).catch(() => {});
+        const captionColor = readCssHex("--surface-1");
+        const textColor = readCssHex("--text-primary");
+        void invoke("set_workspace_popup_theme", { label, dark, captionColor, textColor }).catch(() => {});
       } else if (attempts++ < 20) {
         timer = window.setTimeout(applyNativeTheme, 50);
       }
     };
     applyNativeTheme();
     return () => window.clearTimeout(timer);
-  }, [popup, dark]);
+  }, [root, popup, dark, themeMode, colorScheme]);
 
   function renderGroup(side: WorkspaceDockSide, group: WorkspaceTabGroup, controls?: ReactNode) {
     const tabs = group.tabs.flatMap((key) => items.get(key) ?? []);
