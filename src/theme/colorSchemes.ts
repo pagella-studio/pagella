@@ -8,7 +8,8 @@ export interface ColorSchemeMeta {
   id: ColorSchemeId;
   labelKey:
     | "settings.appearance.schemeNeutralTitle"
-    | "settings.appearance.schemeSageTitle";
+    | "settings.appearance.schemeSageTitle"
+    | "settings.appearance.schemeFolioTitle";
   /** Preview swatch hex values used in Appearance settings cards. */
   swatches: {
     light: {
@@ -69,6 +70,26 @@ export const COLOR_SCHEMES: readonly ColorSchemeMeta[] = [
       },
     },
   },
+  {
+    id: "folio",
+    labelKey: "settings.appearance.schemeFolioTitle",
+    swatches: {
+      light: {
+        canvas: "#E9E2D5",
+        surface: "#FAF6EC",
+        panel: "#E9E2D5",
+        accent: "#79562F",
+        primary: "#493725",
+      },
+      dark: {
+        canvas: "#1B1814",
+        surface: "#252119",
+        panel: "#1B1814",
+        accent: "#D5B88A",
+        primary: "#DCC7A1",
+      },
+    },
+  },
 ];
 
 export const COLOR_SCHEME_IDS: readonly ColorSchemeId[] = COLOR_SCHEMES.map((s) => s.id);
@@ -80,7 +101,7 @@ export function normalizeThemeMode(value: unknown): ThemeMode {
 }
 
 export function normalizeColorScheme(value: unknown): ColorSchemeId {
-  return value === "neutral" || value === "sage"
+  return value === "neutral" || value === "sage" || value === "folio"
     ? value
     : DEFAULT_COLOR_SCHEME;
 }

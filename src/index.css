@@ -210,6 +210,63 @@
     --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 12%, transparent);
   }
 
+  /* Optional Color Scheme: folio (parchment, ink brown and antique brass) */
+  :root[data-color-scheme="folio"] {
+    --surface-0: #FAF6EC;
+    --surface-1: #E9E2D5;
+    --surface-2: #DFD5C4;
+    --border-subtle: #D4C8B5;
+    --text-primary: #342C24;
+    --text-secondary: #645847;
+    --text-muted: #6E5F4B;
+    --pagella-accent: #79562F;
+    --pagella-accent-fill: #E9DAC0;
+    --pagella-canvas: #E9E2D5;
+    --pagella-paper-light: #FFFDF6;
+    --pagella-paper-dark: #2D271E;
+    --pagella-paper-ring-light: #DCCFB9;
+    --pagella-paper-ring-dark: #44392A;
+    --pagella-primary: #493725;
+    --pagella-on-primary: #FFFFFF;
+    --pagella-panel-ring: color-mix(in oklab, #493725 9%, transparent);
+    --pagella-panel-shadow: 0 1px 2px rgb(73 55 37 / 4%), 0 0 0 1px var(--pagella-panel-ring);
+    --pagella-choice-border-active: color-mix(in oklab, var(--pagella-accent) 42%, var(--border-subtle));
+    --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent-fill) 78%, var(--surface-0));
+    --cm-heading: var(--pagella-accent);
+    --cm-list: var(--pagella-accent);
+    --cm-caret: var(--pagella-accent);
+    --cm-table-accent: var(--pagella-accent);
+    --cm-table-border-active: var(--pagella-accent);
+    --drag-highlight: var(--pagella-accent);
+    --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 10%, transparent);
+  }
+
+  :root[data-color-scheme="folio"].dark {
+    --surface-0: #252119;
+    --surface-1: #1B1814;
+    --surface-2: #332C22;
+    --border-subtle: #44392A;
+    --text-primary: #EEE4D4;
+    --text-secondary: #C3B39C;
+    --text-muted: #A99A83;
+    --pagella-accent: #D5B88A;
+    --pagella-accent-fill: #433626;
+    --pagella-canvas: #1B1814;
+    --pagella-primary: #DCC7A1;
+    --pagella-on-primary: #302517;
+    --pagella-panel-ring: color-mix(in oklab, #DCC7A1 8%, transparent);
+    --pagella-panel-shadow: inset 0 1px 0 color-mix(in oklab, #DCC7A1 5%, transparent), 0 0 0 1px var(--pagella-panel-ring);
+    --pagella-choice-border-active: color-mix(in oklab, var(--pagella-accent) 42%, var(--border-subtle));
+    --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent-fill) 78%, var(--surface-0));
+    --cm-heading: var(--pagella-accent);
+    --cm-list: var(--pagella-accent);
+    --cm-caret: var(--pagella-accent);
+    --cm-table-accent: var(--pagella-accent);
+    --cm-table-border-active: var(--pagella-accent);
+    --drag-highlight: var(--pagella-accent);
+    --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 12%, transparent);
+  }
+
   ::selection {
     background-color: color-mix(in oklab, var(--pagella-accent) 20%, transparent);
     color: var(--text-primary);

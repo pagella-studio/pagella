@@ -159,7 +159,7 @@ exports.activate = function (api) {
 
 ## 4. 自定义样式与统一配色契约 `styles.css`
 
-Pagella 使用「明暗模式（`system` / `light` / `dark`）+ 配色方案（`neutral` 经典黑白 / `sage` 灰绿）」两维正交的配色架构：
+Pagella 使用「明暗模式（`system` / `light` / `dark`）+ 配色方案（`neutral` 经典黑白 / `sage` 灰绿 / `folio` 书斋）」两维正交的配色架构：
 
 - `<html>` 始终根据解析后的明暗状态切换 `.dark`（兼容 Tailwind `dark:` 与既有插件选择器），同时写入 `data-color-scheme="<id>"` 与 `data-theme-mode="<mode>"`。独立弹出窗口也会自动同步上述属性。
 - 所有基础配色 Token 均定义在 `@layer base` 内，因此插件注入的无层 `styles.css` 可以直接覆盖实现换肤；仅做界面适配时，请优先消费下列语义变量，不要硬编码具体色值。
