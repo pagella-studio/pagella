@@ -16,6 +16,16 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.5.1",
+    date: "2026-12-29",
+    summary: "修复独立窗口原生标题栏配色、滚动条、提示框与原生窗口焦点移交",
+    items: [
+      { tag: "fix", text: "独立窗口的原生标题栏随当前配色方案同步更新背景色与文字色（Windows 11）" },
+      { tag: "fix", text: "为独立窗口挂载自定义滚动条与提示框（Tooltip），与主窗口样式保持一致" },
+      { tag: "fix", text: "切换或聚焦独立窗口标签时通过原生窗口命令置前并移交键盘焦点，修复主窗口调用 Ask Columbia 后独立窗口未获得焦点的问题" },
+    ],
+  },
+  {
     version: "1.5.0",
     date: "2026-12-29",
     summary: "新增 Folio 配色方案，优化主题与编辑区显示，并修复改写审查与右键菜单遮挡",
@@ -148,6 +158,16 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.5.1",
+    date: "2026-12-29",
+    summary: "Fix detached window title bar theming, overlay scrollbars, tooltips, and native focus handoff",
+    items: [
+      { tag: "fix", text: "Sync detached native window title bar background and text colors with the active color scheme on Windows 11" },
+      { tag: "fix", text: "Mount custom overlay scrollbars and themed tooltips in detached windows so they match the main window" },
+      { tag: "fix", text: "Use a native window focus command when activating detached tabs so Ask Columbia from the main window reliably hands keyboard focus to the detached window" },
+    ],
+  },
   {
     version: "1.5.0",
     date: "2026-12-29",
