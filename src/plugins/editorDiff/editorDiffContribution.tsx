@@ -10,11 +10,11 @@ export const EDITOR_DIFF_PLUGIN_ID = "core.editor-diff";
 const DIFF_TOOL_ID = "diff";
 
 const TOOL_BUTTON_CLASS =
-  "relative flex h-6.5 w-7 cursor-pointer items-center justify-center rounded-(--pagella-radius-sm) border transition-colors disabled:cursor-default disabled:opacity-35";
+  "pagella-toolbar-button relative flex h-6.5 w-7 cursor-pointer items-center justify-center rounded-(--pagella-radius-sm) transition-colors disabled:cursor-default disabled:opacity-35";
 const TOOL_BUTTON_IDLE =
-  "border-(--border-subtle) bg-(--surface-0) text-(--text-primary) hover:bg-(--pagella-accent-fill)";
+  "text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill)";
 const TOOL_BUTTON_ACTIVE =
-  "border-(--border-subtle) bg-(--surface-2) text-(--text-primary)";
+  "bg-(--pagella-accent-fill) text-(--text-primary)";
 
 function DiffButton({ document, expanded, toggle }: EditorToolContext) {
   const { t: tr } = useI18n();

@@ -10,6 +10,7 @@ import { workspaceSeparatorClass } from "../../components/WorkspaceSplit";
 import { PaperThemeSwitch, usePaperTheme } from "../../components/PaperThemeSwitch";
 import { formatBackendError, t, useI18n } from "../../i18n";
 import { usePreviewServices } from "../previewContext";
+import { useAutoHideBar } from "../../utils/useAutoHideBar";
 import type { PluginFileViewerToolbarItem } from "../../types";
 import "./reader.css";
 
@@ -167,7 +168,7 @@ function ThumbnailPanel({ book, current, jump, visible, width, setWidth }: {
           return <button key={number} data-number={number} aria-label={tr("pdf.viewPageAria", { page: number })}
             aria-current={current === number ? "page" : undefined} onClick={() => jump(number)}
             className="group flex cursor-pointer flex-col items-center gap-1.5 text-xs tabular-nums text-(--text-secondary)">
-            <span className="pdf-thumbnail relative block w-full bg-white shadow-sm" style={{ aspectRatio: book.width / book.height }}>
+            <span className="pdf-thumbnail relative block w-full shadow-sm" style={{ aspectRatio: book.width / book.height }}>
               {visible && near.has(number) && <Sheet pdf={book.pdf} number={number} width={width - 40} />}
             </span>
             <span>{number}</span>
@@ -409,6 +410,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
   const [current, setCurrent] = useState(1);
   const [outline, setOutline] = useState(true);
   const [outlineWidth, setOutlineWidth] = useState(168);
+  const toolbarAutoHide = useAutoHideBar(false);
   const [ctrlHeld, setCtrlHeld] = useState(false);
   const ctrlHeldRef = useRef(false);
   ctrlHeldRef.current = ctrlHeld;
@@ -783,26 +785,34 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
     setCurrent(prev => Math.floor((prev - 1) / columns) === low ? prev : low * columns + 1);
   }
 
-  return <section className="pdf-view flex min-h-0 min-w-0 flex-1 flex-col" data-paper={paperTheme} data-ctrl={ctrlHeld ? "true" : undefined}>
-    <div className="pdf-controls flex flex-wrap items-center justify-between gap-2 border-b border-(--border-subtle) bg-(--surface-0) px-2 py-1 text-xs text-(--text-primary)">
-      <div className="pdf-control-group shrink-0">
-        <button title={outline ? tr("pdf.collapseOutline") : tr("pdf.expandOutline")} aria-expanded={outline} aria-pressed={outline}
-          onClick={() => setOutline(value => !value)}><PanelLeft /></button>
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-2 min-w-0">
-        <span className="whitespace-nowrap px-1 tabular-nums">{current} / {count}</span>
-        <div className="pdf-control-group">
-          <button title={tr("pdf.zoomOut")} disabled={zoom <= 0.1} onClick={() => changeZoom(-0.1)}><ZoomOut /></button>
-          <button title={tr("pdf.zoomReset")} className="min-w-12 tabular-nums" onClick={() => changeZoom(0)}>{Math.round(zoom * 100)}%</button>
-          <button title={tr("pdf.zoomIn")} disabled={zoom >= 5} onClick={() => changeZoom(0.1)}><ZoomIn /></button>
-          <button title={tr("pdf.fitWidth")} aria-pressed={manual === null} onClick={() => { if (manual !== null) { remember(); setManual(null); } }}><Maximize2 /></button>
+  return <section className="pdf-view relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-(--surface-0)" data-paper={paperTheme} data-cols={columns > 1 ? "multi" : "single"} data-ctrl={ctrlHeld ? "true" : undefined}>
+    <div
+      className={`pagella-autohide-chrome${toolbarAutoHide.visible ? " is-visible" : ""}`}
+      {...toolbarAutoHide.handlers}
+    >
+      <div className="pagella-autohide-hotspot" aria-hidden="true" />
+      <div className="pagella-autohide-bar">
+        <div className="pdf-controls flex flex-wrap items-center justify-between gap-2 text-xs text-(--text-primary)">
+          <div className="pdf-control-group shrink-0">
+            <button title={outline ? tr("pdf.collapseOutline") : tr("pdf.expandOutline")} aria-expanded={outline} aria-pressed={outline}
+              onClick={() => setOutline(value => !value)}><PanelLeft /></button>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 min-w-0">
+            <span className="whitespace-nowrap px-1 tabular-nums">{current} / {count}</span>
+            <div className="pdf-control-group">
+              <button title={tr("pdf.zoomOut")} disabled={zoom <= 0.1} onClick={() => changeZoom(-0.1)}><ZoomOut /></button>
+              <button title={tr("pdf.zoomReset")} className="min-w-12 tabular-nums" onClick={() => changeZoom(0)}>{Math.round(zoom * 100)}%</button>
+              <button title={tr("pdf.zoomIn")} disabled={zoom >= 5} onClick={() => changeZoom(0.1)}><ZoomIn /></button>
+              <button title={tr("pdf.fitWidth")} aria-pressed={manual === null} onClick={() => { if (manual !== null) { remember(); setManual(null); } }}><Maximize2 /></button>
+            </div>
+            <PaperThemeSwitch theme={paperTheme} onChange={setPaperTheme} />
+          </div>
+          <div className="pdf-toolbar-right shrink-0 flex items-center justify-end gap-1.5 min-w-[28px]">
+            {pdfToolbarItems.map((item) => (
+              <ViewerToolbarSlot key={item.id} item={item} path={path} visible={visible} />
+            ))}
+          </div>
         </div>
-        <PaperThemeSwitch theme={paperTheme} onChange={setPaperTheme} />
-      </div>
-      <div className="pdf-toolbar-right shrink-0 flex items-center justify-end gap-1.5 min-w-[28px]">
-        {pdfToolbarItems.map((item) => (
-          <ViewerToolbarSlot key={item.id} item={item} path={path} visible={visible} />
-        ))}
       </div>
     </div>
     <div className="flex min-h-0 flex-1 [container-type:inline-size]">
@@ -810,7 +820,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
         {outline && <ThumbnailPanel key="pdf-outline" book={book} current={current} jump={jump}
           visible={visible} width={outlineWidth} setWidth={setOutlineWidth} />}
       </AnimatePresence>
-      <div ref={scroll} onScroll={trackPage} onMouseMove={handleScrollPointerMove} onMouseLeave={hideLinkTooltip} onMouseDownCapture={handleScrollMouseDown} className="pdf-scroll min-w-0 min-h-0 flex-1 overflow-auto bg-(--pagella-canvas)"
+      <div ref={scroll} onScroll={trackPage} onMouseMove={handleScrollPointerMove} onMouseLeave={hideLinkTooltip} onMouseDownCapture={handleScrollMouseDown} className="pdf-scroll min-w-0 min-h-0 flex-1 overflow-auto bg-(--surface-0) pt-2"
         onContextMenu={event => {
           const doc = event.currentTarget.ownerDocument;
           const selection = doc.getSelection();
@@ -825,7 +835,7 @@ function Pages({ book, path, visible, openContextMenu }: ReaderProps & { book: B
           gridTemplateColumns: `repeat(${columns}, ${width}px)`, gap: GAP, padding: GAP,
         }}>
           {Array.from({ length: count }, (_, index) =>
-            <div key={index} data-page={index + 1} data-number={index + 1} className="relative bg-white shadow-md" style={{ aspectRatio: book.width / book.height }}>
+            <div key={index} data-page={index + 1} data-number={index + 1} className="relative" style={{ aspectRatio: book.width / book.height }}>
               {visible && available > 0 && near.has(index + 1) && <>
                 <Sheet pdf={book.pdf} number={index + 1} width={width} />
                 <SelectableText pdf={book.pdf} number={index + 1} width={width} />

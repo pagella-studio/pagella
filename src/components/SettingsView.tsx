@@ -5,6 +5,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { AnimatePresence, motion } from "motion/react";
 import { version as appVersion } from "../../package.json";
 import {
+  ArrowLeft,
   Search,
   X,
   Sun,
@@ -94,6 +95,7 @@ interface SettingsViewProps {
     opts?: { mirrorOverride?: string }
   ) => Promise<RemotePluginReleaseManifest>;
   onClearUpdateError: () => void;
+  onBack?: () => void;
 }
 
 interface NavGroupDef {
@@ -289,6 +291,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onCheckUpdates,
   onCheckSinglePluginUpdate,
   onClearUpdateError,
+  onBack,
 }) => {
   const { t, locale } = useI18n();
   const [activePage, setActivePage] = useState<string>("appearance");
@@ -2843,7 +2846,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </aside>
 
       {/* Right Settings Content Area */}
-      <main className="pagella-settings-content flex-1 min-w-0 overflow-y-auto [scrollbar-gutter:stable] px-5 lg:px-10 py-7">
+      <main className="pagella-settings-content relative flex-1 min-w-0 overflow-y-auto [scrollbar-gutter:stable] px-5 lg:px-10 py-7">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            title={t("common.back")}
+            aria-label={t("common.back")}
+            className="absolute left-4 top-4 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-(--pagella-radius-sm) text-[12px] text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) transition-colors cursor-pointer"
+          >
+            <ArrowLeft aria-hidden="true" className="w-3.5 h-3.5" />
+            <span>{t("common.back")}</span>
+          </button>
+        )}
         <div className="max-w-3xl mx-auto">
           {trimmedSearch ? (
             matchedPages && matchedPages.length > 0 ? (

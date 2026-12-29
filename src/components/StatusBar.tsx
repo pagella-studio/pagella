@@ -1,33 +1,53 @@
-import React from "react";
+import React, { useMemo } from "react";
+import { ChevronRight, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { version as appVersion } from "../../package.json";
 import { useI18n } from "../i18n";
-import type { EngineHealth, PluginStatusBarItem } from "../types";
+import type { EditorTab, EngineHealth, PluginStatusBarItem, ThemeMode, WorkspaceNode } from "../types";
+import { CanvasFrameIcon, ColumbiaTabIcon } from "./WorkspaceDock";
 
 interface StatusBarProps {
   health: EngineHealth | null;
   pluginItems: PluginStatusBarItem[];
-  onOpenEnvStatus: () => void;
+  statusWorkspaceTabs?: Array<{ id: string; label: string; icon?: string }>;
+  onOpenWorkspaceTab?: (tabId: string) => void;
+  activeDoc?: EditorTab | null;
+  workspaceTrees?: WorkspaceNode[];
+  theme: ThemeMode;
+  onThemeChange: (theme: ThemeMode) => void;
+  settingsActive?: boolean;
+  onOpenSettings: () => void;
+}
+
+function getStatusPathParts(tab: EditorTab, roots: WorkspaceNode[]) {
+  const path = tab.path.replaceAll("\\", "/");
+  const root = roots
+    .map(({ path }) => path.replaceAll("\\", "/").replace(/\/+$/, ""))
+    .filter((root) => path.toLowerCase().startsWith(root.toLowerCase() + "/"))
+    .sort((a, b) => b.length - a.length)[0];
+  const parts = (root ? path.slice(root.lastIndexOf("/") + 1) : path).split("/").filter(Boolean);
+  return parts.length > 5 ? ["…", ...parts.slice(-5)] : parts;
 }
 
 export const StatusBar: React.FC<StatusBarProps> = ({
   health,
   pluginItems,
-  onOpenEnvStatus,
+  statusWorkspaceTabs = [],
+  onOpenWorkspaceTab,
+  activeDoc,
+  workspaceTrees = [],
+  theme,
+  onThemeChange,
+  settingsActive,
+  onOpenSettings,
 }) => {
   const { t } = useI18n();
+  const cycleTheme = () => {
+    const next: ThemeMode = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
+    onThemeChange(next);
+  };
+  const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
+  const themeLabel = theme === "light" ? t("rail.theme.light") : theme === "dark" ? t("rail.theme.dark") : t("rail.theme.system");
   const envReady = Boolean(health?.ok && health?.pandoc_path);
-  const dotClass =
-    health === null
-      ? "animate-pulse bg-(--pagella-warn)"
-      : envReady
-        ? "bg-(--text-muted)"
-        : "bg-(--pagella-danger)";
-  const envLabel =
-    health === null
-      ? t("rail.env.checking")
-      : envReady
-        ? t("settings.envHealthy")
-        : t("settings.envMissing");
   const envTooltip =
     health === null
       ? t("rail.env.checking")
@@ -38,24 +58,42 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           })
         : t("rail.env.needsCheck");
 
+  const pathParts = useMemo(
+    () => (activeDoc && !activeDoc.isVirtual && activeDoc.path ? getStatusPathParts(activeDoc, workspaceTrees) : []),
+    [activeDoc, workspaceTrees],
+  );
+
   const leftItems = pluginItems.filter((item) => item.align !== "right");
   const rightItems = pluginItems.filter((item) => item.align === "right");
 
   return (
-    <footer className="pagella-statusbar shrink-0 h-6 px-4 flex items-center justify-between gap-3 text-[11px] leading-none select-none">
-      <div className="flex items-center gap-3 min-w-0">
-        <button
-          type="button"
-          onClick={onOpenEnvStatus}
-          title={envTooltip}
-          className="inline-flex items-center gap-1.5 hover:text-(--text-primary) transition-colors cursor-pointer shrink-0"
-        >
-          <span
-            aria-hidden="true"
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`}
-          />
-          <span className="truncate text-(--text-muted)">{envLabel}</span>
-        </button>
+    <footer className="pagella-statusbar shrink-0 h-8 px-4 pt-0.5 pb-1.5 flex items-center justify-between gap-3 text-[11.5px] select-none">
+      <div className="flex items-center gap-3 min-w-0 h-full">
+        {activeDoc && (
+          <div
+            aria-label={t("editor.filePathAria")}
+            title={activeDoc.isVirtual ? undefined : activeDoc.path || activeDoc.name}
+            className="flex min-w-0 items-center gap-0.5 text-(--text-secondary)"
+          >
+            {activeDoc.isVirtual ? (
+              <span className="truncate">{t("editor.unsavedOnDisk")}</span>
+            ) : (
+              <ol className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+                {pathParts.map((part, index) => (
+                  <li key={index} className="flex min-w-0 items-center gap-0.5">
+                    {index > 0 && <ChevronRight aria-hidden="true" className="size-3 shrink-0 opacity-60" />}
+                    <span
+                      className={`truncate ${index === pathParts.length - 1 ? "text-(--text-primary)" : ""}`}
+                      aria-current={index === pathParts.length - 1 ? "page" : undefined}
+                    >
+                      {part}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
 
         {leftItems.map((item) => (
           <button
@@ -65,8 +103,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             onClick={item.onClick}
             className={
               item.onClick
-                ? "hover:text-(--text-primary) transition-colors cursor-pointer truncate"
-                : "cursor-default truncate"
+                ? "inline-flex items-center hover:text-(--text-primary) transition-colors cursor-pointer truncate"
+                : "inline-flex items-center cursor-default truncate"
             }
           >
             {item.text}
@@ -74,7 +112,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         ))}
       </div>
 
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex items-center gap-3 shrink-0 h-full">
         {rightItems.map((item) => (
           <button
             key={item.id}
@@ -83,15 +121,62 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             onClick={item.onClick}
             className={
               item.onClick
-                ? "hover:text-(--text-primary) transition-colors cursor-pointer"
-                : "cursor-default"
+                ? "inline-flex items-center hover:text-(--text-primary) transition-colors cursor-pointer"
+                : "inline-flex items-center cursor-default"
             }
           >
             {item.text}
           </button>
         ))}
 
-        <span className="text-(--text-muted) tabular-nums">v{appVersion}</span>
+        <span className="inline-flex items-center text-(--text-muted) tabular-nums">v{appVersion}</span>
+
+        {statusWorkspaceTabs.map((wt) => {
+          const isColumbia = wt.icon === "columbia" || wt.id === "columbia:assistant";
+          const isCanvas = wt.icon === "shapes" || wt.icon === "layout-dashboard" || wt.id === "canvas:clipboard";
+          return (
+            <button
+              key={wt.id}
+              type="button"
+              data-statusbar-tab={wt.id}
+              title={wt.label}
+              aria-label={wt.label}
+              onClick={() => onOpenWorkspaceTab?.(wt.id)}
+              className="w-6 h-6 rounded-(--pagella-radius-sm) inline-flex items-center justify-center text-(--text-muted) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) transition-colors cursor-pointer"
+            >
+              {isColumbia ? (
+                <ColumbiaTabIcon className="w-3.5 h-3.5" />
+              ) : isCanvas ? (
+                <CanvasFrameIcon className="w-3.5 h-3.5" />
+              ) : null}
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={cycleTheme}
+          title={t("rail.theme.tooltip", { theme: themeLabel })}
+          aria-label={t("rail.theme.aria", { theme: themeLabel })}
+          className="w-6 h-6 rounded-(--pagella-radius-sm) inline-flex items-center justify-center text-(--text-muted) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) transition-colors cursor-pointer"
+        >
+          <ThemeIcon aria-hidden="true" className="w-3.5 h-3.5" strokeWidth={1.7} />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          title={envReady ? t("rail.settings") : t("rail.settings.tooltipWithStatus", { status: envTooltip })}
+          aria-label={t("rail.settings.aria")}
+          aria-current={settingsActive ? "page" : undefined}
+          className={`w-6 h-6 rounded-(--pagella-radius-sm) inline-flex items-center justify-center transition-colors cursor-pointer ${
+            settingsActive
+              ? "bg-(--pagella-accent-fill) text-(--text-primary)"
+              : "text-(--text-muted) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
+          }`}
+        >
+          <Settings aria-hidden="true" className="w-3.5 h-3.5" strokeWidth={1.7} />
+        </button>
       </div>
     </footer>
   );

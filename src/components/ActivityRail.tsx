@@ -38,7 +38,7 @@ interface ActivityRailProps {
 
 type RailViewKey = "workspace" | `plugin:${string}`;
 
-const ACTIVITY_BAR_WIDTH = 48;
+const ACTIVITY_BAR_WIDTH = 56;
 const DEFAULT_SIDEBAR_WIDTH = 204;
 const MIN_SIDEBAR_WIDTH = 176;
 const MAX_SIDEBAR_WIDTH = 380;
@@ -341,11 +341,9 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
     : draggingWidth
       ? dragVisualWidthRef.current
       : clampedWidth;
-  const renderedShellWidth = ACTIVITY_BAR_WIDTH + (paneSuppressed
+  const renderedShellWidth = paneSuppressed || (!draggingWidth && !drawerOpen)
     ? 0
-    : draggingWidth
-      ? dragVisualWidthRef.current
-      : drawerOpen ? clampedWidth : 0);
+    : ACTIVITY_BAR_WIDTH + (draggingWidth ? dragVisualWidthRef.current : clampedWidth);
   const useSmoothTransition = !draggingWidth || snapping;
 
   const workspaceViewVisible = !paneSuppressed && drawerOpen && openView === "workspace";
@@ -370,9 +368,9 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
         <nav
           data-activity-rail="true"
           aria-label={t("rail.nav")}
-          className="pagella-activity-rail flex h-full w-12 shrink-0 flex-col items-center justify-between"
+          className={`${paneSuppressed || !drawerOpen ? "hidden" : "flex"} pagella-activity-rail h-full w-14 shrink-0 flex-col items-center justify-between pl-2`}
         >
-          <div className="flex flex-col items-center pt-1">
+          <div className="flex flex-col items-center">
             <button
               type="button"
               data-activity-id="workspace"
@@ -434,44 +432,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
             })}
           </div>
 
-          <div className="flex flex-col items-center pb-1">
-            {onOpenSettingsPage && (
-              <button
-                type="button"
-                data-activity-id="plugins-settings"
-                title={t("rail.plugins")}
-                aria-label={t("rail.plugins")}
-                onClick={() => onOpenSettingsPage("plugins")}
-                className={activityButtonClass(false)}
-              >
-                <Puzzle aria-hidden="true" className="h-[21px] w-[21px]" strokeWidth={1.7} />
-              </button>
-            )}
-
-            <button
-              type="button"
-              data-activity-id="theme"
-              title={t("rail.theme.tooltip", { theme: themeLabel })}
-              aria-label={t("rail.theme.aria", { theme: themeLabel })}
-              onClick={cycleTheme}
-              className={activityButtonClass(false)}
-            >
-              <ThemeIcon aria-hidden="true" className="h-[21px] w-[21px]" strokeWidth={1.7} />
-            </button>
-
-            <button
-              type="button"
-              data-activity-id="settings"
-              title={envReady ? t("rail.settings") : t("rail.settings.tooltipWithStatus", { status: statusTooltip })}
-              aria-label={t("rail.settings.aria")}
-              aria-current={activeTab === "settings" ? "page" : undefined}
-              onClick={() => onSelectTab("settings")}
-              className={activityButtonClass(activeTab === "settings")}
-            >
-              {activeTab === "settings" && <ActiveIndicator />}
-              <Settings aria-hidden="true" className="h-[21px] w-[21px]" strokeWidth={1.7} />
-            </button>
-          </div>
+          <div className="flex flex-col items-center pb-1" />
         </nav>
 
         <div className="h-full min-w-0 flex-1 overflow-hidden">
@@ -484,21 +445,12 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
             inert={paneSuppressed || !drawerOpen}
             className={`${paneSuppressed ? "hidden" : "flex"} pagella-sidebar h-full flex-col`}
           >
-            <header className="flex h-10 shrink-0 items-center px-3.5">
-              <span
-                title={activeViewLabel}
-                className="truncate text-[12.5px] font-medium text-(--text-primary)"
-              >
-                {activeViewLabel}
-              </span>
-            </header>
-
             <div className="relative min-h-0 flex-1">
               {mountedViews.has("workspace") && (
                 <section
                   data-rail-view="workspace"
                   aria-label={t("rail.explorerContent")}
-                  className={`absolute inset-0 min-h-0 flex-col ${
+                  className={`absolute inset-x-0 bottom-0 top-1 min-h-0 flex-col ${
                     workspaceViewVisible ? "flex" : "hidden"
                   }`}
                 >
@@ -532,7 +484,7 @@ export const ActivityRail: React.FC<ActivityRailProps> = ({
                     key={pt.id}
                     data-rail-view={tabKey}
                     aria-label={t("rail.pluginContent", { label: pt.label })}
-                    className={`absolute inset-0 min-h-0 flex-col ${
+                    className={`absolute inset-x-0 bottom-0 top-1 min-h-0 flex-col ${
                       visible ? "flex" : "hidden"
                     }`}
                   >

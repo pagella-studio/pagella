@@ -2,8 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { useDroppable } from "@dnd-kit/core";
-import { BookOpen, Columns2, Columns3, FileText, Plus, Puzzle, Square, X } from "lucide-react";
+import { BookOpen, FileText, Minus, Plus, Puzzle, Square, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
+import appIconUrl from "../assets/app-icon.svg";
 import type { WorkspaceSide, WorkspaceTabIcon } from "../plugins/workspaceTabs";
 import { useI18n } from "../i18n";
 import { WorkspaceSplit } from "./WorkspaceSplit";
@@ -49,9 +50,9 @@ export function ColumbiaTabIcon({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex items-center justify-center rounded-[4px] bg-white text-[#111113] border border-(--border-subtle) overflow-hidden shrink-0 ${className ?? "size-4"}`}
+      className={`inline-flex items-center justify-center overflow-hidden shrink-0 text-current ${className ?? "size-4"}`}
     >
-      <svg viewBox="0 0 100 100" fill="currentColor" fillRule="evenodd" className="w-[88%] h-[88%] block">
+      <svg viewBox="0 0 100 100" fill="currentColor" fillRule="evenodd" className="w-full h-full block">
         <path d={COLUMBIA_LOGO_PATH} />
       </svg>
     </span>
@@ -195,7 +196,7 @@ export function WorkspaceDockStrip({ side, externalTarget, tabs, children }: {
           <span
             aria-hidden="true"
             data-dock-highlight
-            className="pointer-events-none absolute inset-px z-30 rounded-(--pagella-radius-lg) bg-(--drag-highlight-fill) ring-1 ring-inset ring-(--drag-highlight)"
+            className="pointer-events-none absolute inset-px z-30 rounded-(--pagella-radius-panel) bg-(--drag-highlight-fill) ring-1 ring-inset ring-(--drag-highlight)"
           />
         )}
       </div>
@@ -258,7 +259,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
   return (
     <div
       data-detached-group={side}
-      className="relative flex flex-1 min-w-0 min-h-0 flex-col"
+      className="pagella-workspace-panel relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden"
       onKeyDown={(event) => {
         if (event.key === "Escape") setShowChoices(false);
       }}
@@ -415,14 +416,64 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
         <span
           aria-hidden="true"
           data-dock-highlight
-          className="pointer-events-none absolute inset-px z-30 rounded-(--pagella-radius-sm) bg-(--drag-highlight-fill) ring-1 ring-inset ring-(--drag-highlight)"
+          className="pointer-events-none absolute inset-px z-30 rounded-(--pagella-radius-panel) bg-(--drag-highlight-fill) ring-1 ring-inset ring-(--drag-highlight)"
         />
       )}
     </div>
   );
 }
 
-export function DetachedWorkspaceWindow({ id, label, detached, dark, themeMode, colorScheme, items, drop, preview, dragging, onSplit, onMount, onSelect, onAdd, onReturn, onDrag }: {
+function DetachedDropIndicator({
+  preview,
+  paneCount,
+}: {
+  preview?: { kind: "split-right" } | { kind: "pane"; side: WorkspaceDockSide } | null;
+  paneCount: number;
+}) {
+  const indicatorRef = useRef<HTMLDivElement>(null);
+  const kind = preview?.kind;
+  const side = preview?.kind === "pane" ? preview.side : undefined;
+
+  useLayoutEffect(() => {
+    const indicator = indicatorRef.current;
+    if (!indicator) return;
+    if (!kind) {
+      delete indicator.dataset.dropPreview;
+      return;
+    }
+    if (!indicator.dataset.dropPreview) {
+      const win = indicator.ownerDocument.defaultView;
+      indicator.toggleAttribute("data-moving", Number(win?.getComputedStyle(indicator).opacity ?? 0) > 0);
+    }
+    const left = kind === "split-right"
+      ? paneCount === 2 ? "66.666%" : "50%"
+      : paneCount === 3
+        ? side === "left" ? "0%" : side === "middle" ? "33.333%" : "66.666%"
+        : side === "left" ? "0%" : "50%";
+    const width = kind === "split-right"
+      ? paneCount === 2 ? "33.333%" : "50%"
+      : paneCount === 3 ? "33.333%" : "50%";
+    indicator.style.left = left;
+    indicator.style.width = width;
+    indicator.style.top = "40px";
+    indicator.style.height = "calc(100% - 40px)";
+    indicator.dataset.dropPreview = kind;
+    return () => {
+      indicator.setAttribute("data-moving", "");
+    };
+  }, [kind, side, paneCount]);
+
+  return (
+    <div
+      ref={indicatorRef}
+      aria-hidden="true"
+      data-detached-drop-preview={kind}
+      className="workspace-drop-preview rounded-(--pagella-radius-panel)"
+    />
+  );
+}
+
+export function DetachedWorkspaceWindow({ id, label, detached, dark, themeMode, colorScheme, items, drop, preview, dragging, onMount, onSelect, onAdd, onReturn, onDrag }: {
   id: string;
   label: string;
   detached: DetachedWorkspaceGroups;
@@ -433,7 +484,6 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, themeMode, 
   drop?: { side: WorkspaceDockSide; before?: string };
   preview?: { kind: "split-right" } | { kind: "pane"; side: WorkspaceDockSide } | null;
   dragging?: string;
-  onSplit: () => void;
   onMount: (id: string, node: HTMLDivElement | null) => void;
   onSelect: (side: WorkspaceDockSide, key: string) => void;
   onAdd: (side: WorkspaceDockSide, key: string) => void;
@@ -442,9 +492,8 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, themeMode, 
 }) {
   const { t, locale } = useI18n();
   const { root, window: popup, middle, right } = detached;
+  const [framelessReady, setFramelessReady] = useState(false);
   const paneCount = middle && right ? 3 : right ? 2 : 1;
-  const SplitIcon = paneCount === 3 ? Square : paneCount === 2 ? Columns3 : Columns2;
-  const splitTitle = paneCount === 3 ? t("dock.split.merge") : paneCount === 2 ? t("dock.split.three") : t("dock.split.two");
   useLayoutEffect(() => {
     root.ownerDocument.title = `${label} — Pagella`;
   }, [root, label]);
@@ -482,22 +531,45 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, themeMode, 
       const toHex = (value: string) => Math.max(0, Math.min(255, Number(value))).toString(16).padStart(2, "0");
       return `#${toHex(rgb[1])}${toHex(rgb[2])}${toHex(rgb[3])}`;
     };
+    let disposed = false;
     let timer: number | undefined;
     let attempts = 0;
     const applyNativeTheme = () => {
-      if (popup.closed) return;
+      if (disposed || popup.closed) return;
       const label = workspaceWindowLabel(popup);
       if (label && /^main-created-\d+$/.test(label)) {
-        const captionColor = readCssHex("--surface-1");
-        const textColor = readCssHex("--text-primary");
-        void invoke("set_workspace_popup_theme", { label, dark, captionColor, textColor }).catch(() => {});
+        void invoke("control_workspace_popup", { label, action: "frameless" })
+          .then(() => {
+            if (!disposed) setFramelessReady(true);
+            void invoke("set_workspace_popup_theme", { label, dark }).catch(() => {});
+          })
+          .catch(() => {
+            if (!disposed) setFramelessReady(false);
+            const captionColor = readCssHex("--surface-1");
+            const textColor = readCssHex("--text-primary");
+            void invoke("set_workspace_popup_theme", { label, dark, captionColor, textColor }).catch(() => {});
+          });
       } else if (attempts++ < 20) {
         timer = window.setTimeout(applyNativeTheme, 50);
       }
     };
     applyNativeTheme();
-    return () => window.clearTimeout(timer);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+    };
   }, [root, popup, dark, themeMode, colorScheme]);
+
+  const runWindowAction = (action: "minimize" | "toggle_maximize" | "close" | "start_dragging") => {
+    const popupLabel = workspaceWindowLabel(popup);
+    if ("__TAURI_INTERNALS__" in window && popupLabel && /^main-created-\d+$/.test(popupLabel)) {
+      void invoke("control_workspace_popup", { label: popupLabel, action }).catch(() => {
+        if (action === "close") popup.close();
+      });
+    } else if (action === "close") {
+      popup.close();
+    }
+  };
 
   function renderGroup(side: WorkspaceDockSide, group: WorkspaceTabGroup, controls?: ReactNode) {
     const tabs = group.tabs.flatMap((key) => items.get(key) ?? []);
@@ -522,70 +594,72 @@ export function DetachedWorkspaceWindow({ id, label, detached, dark, themeMode, 
     );
   }
 
-  const previewStyle = preview
-    ? preview.kind === "split-right"
-      ? paneCount === 2
-        ? { left: "66.666%", right: 0 }
-        : { left: "50%", right: 0 }
-      : paneCount === 3
-        ? preview.side === "left"
-          ? { left: 0, width: "33.333%" }
-          : preview.side === "middle"
-            ? { left: "33.333%", width: "33.333%" }
-            : { left: "66.666%", right: 0 }
-        : preview.side === "left"
-          ? { left: 0, width: "50%" }
-          : { left: "50%", right: 0 }
-    : undefined;
-
-  const controls = (
-    <button
-      type="button"
-      title={splitTitle}
-      aria-label={splitTitle}
-      aria-pressed={paneCount > 1}
-      onClick={onSplit}
-      className="flex size-7 shrink-0 items-center justify-center rounded-full cursor-pointer text-(--text-secondary) transition-colors hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
-    >
-      <SplitIcon aria-hidden="true" className="size-3.5" />
-    </button>
-  );
   return createPortal(
-    <section aria-label={t("dock.detachedWindowAria", { label })} className="relative flex flex-1 min-w-0 min-h-0 overflow-hidden">
-      <WorkspaceSplit
-        sideBySide
-        first={renderGroup("left", detached.left, right ? undefined : controls)}
-        second={middle && right
-          ? renderGroup("middle", middle)
-          : right && renderGroup("right", right, controls)}
-        third={middle && right ? renderGroup("right", right, controls) : undefined}
-      />
-      {preview && (
-        <div
-          aria-hidden="true"
-          data-detached-drop-preview={preview.kind}
-          style={previewStyle}
-          className="pointer-events-none absolute bottom-0 top-10 z-20 p-1.5"
+    <div className="pagella-shell flex flex-1 flex-col min-w-0 min-h-0 h-full overflow-hidden">
+      {framelessReady && (
+        <header
+          onMouseDown={(event) => {
+            if (event.button !== 0) return;
+            if ((event.target as HTMLElement).closest("button")) return;
+            if (event.detail === 2) runWindowAction("toggle_maximize");
+            else runWindowAction("start_dragging");
+          }}
+          className="pagella-titlebar shrink-0 flex items-center justify-between px-3.5 gap-3 select-none"
         >
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-(--pagella-radius-sm) border-2 border-(--border-subtle) bg-(--surface-2) text-(--text-primary)">
-            {preview.kind === "split-right" ? (
-              paneCount === 2 ? <Columns3 className="w-5 h-5 opacity-80" /> : <Columns2 className="w-5 h-5 opacity-80" />
-            ) : (
-              <FileText className="w-5 h-5 opacity-80" />
-            )}
-            <span className="rounded-(--pagella-radius-sm) bg-(--surface-0) px-2.5 py-1 text-xs font-medium text-(--text-primary) shadow-sm">
-              {preview.kind === "split-right"
-                ? paneCount === 2 ? t("dock.drop.splitThird") : t("dock.drop.splitRight")
-                : preview.side === "left"
-                  ? t("dock.drop.moveLeft")
-                  : preview.side === "middle"
-                    ? t("dock.drop.moveMiddle")
-                    : t("dock.drop.moveRight")}
+          <div className="flex items-center gap-2 min-w-0 pointer-events-none">
+            <img
+              src={appIconUrl}
+              alt="Pagella"
+              draggable={false}
+              className="w-5 h-5 object-contain shrink-0 invert dark:invert-0"
+            />
+            <span className="text-[13px] font-semibold tracking-tight text-(--text-primary) truncate">
+              {label}
             </span>
           </div>
-        </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => runWindowAction("minimize")}
+              aria-label={t("titleBar.minimize")}
+              className="w-7 h-7 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) transition-colors cursor-pointer"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => runWindowAction("toggle_maximize")}
+              aria-label={t("titleBar.maximize")}
+              className="w-7 h-7 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) transition-colors cursor-pointer"
+            >
+              <Square className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => runWindowAction("close")}
+              aria-label={t("titleBar.close")}
+              className="w-7 h-7 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-danger) hover:text-(--pagella-on-danger) transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </header>
       )}
-    </section>,
+      <section aria-label={t("dock.detachedWindowAria", { label })} className="relative flex flex-1 min-w-0 min-h-0 overflow-hidden px-[14px] pb-[6px]">
+        <div className="relative flex flex-1 min-w-0 min-h-0">
+          <WorkspaceSplit
+            sideBySide
+            panelDivider
+            first={renderGroup("left", detached.left)}
+            second={middle && right
+              ? renderGroup("middle", middle)
+              : right && renderGroup("right", right)}
+            third={middle && right ? renderGroup("right", right) : undefined}
+          />
+          <DetachedDropIndicator preview={preview} paneCount={paneCount} />
+        </div>
+      </section>
+    </div>,
     root,
   );
 }

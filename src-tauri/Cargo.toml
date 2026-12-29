@@ -1,6 +1,6 @@
 [package]
 name = "pagella"
-version = "1.5.1"
+version = "1.6.0"
 description = "Pagella — Markdown desktop studio with live paginated preview and native Word (.docx) typesetting"
 authors = ["Pagella Studio"]
 license = "GPL-3.0-only"

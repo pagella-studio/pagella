@@ -43,10 +43,10 @@ function SearchButton({ expanded, toggle, shortcut }: EditorToolContext) {
       aria-expanded={expanded}
       aria-controls={expanded ? "editor-search-panel" : undefined}
       title={hint ? `${label} (${hint})` : label}
-      className={`w-7 h-6.5 rounded-(--pagella-radius-sm) border flex items-center justify-center transition-colors cursor-pointer ${
+      className={`pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center transition-colors cursor-pointer ${
         expanded
-          ? "border-(--border-subtle) bg-(--surface-2) text-(--text-primary)"
-          : "border-(--border-subtle) bg-(--surface-0) text-(--text-primary) hover:bg-(--pagella-accent-fill)"
+          ? "bg-(--pagella-accent-fill) text-(--text-primary)"
+          : "text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill)"
       }`}
     >
       <Search className="w-3.5 h-3.5" />

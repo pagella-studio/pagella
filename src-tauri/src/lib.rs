@@ -2144,6 +2144,36 @@ fn apply_windows_titlebar_colors(
 }
 
 #[tauri::command]
+fn control_workspace_popup(
+    window: tauri::WebviewWindow,
+    label: String,
+    action: String,
+) -> Result<(), String> {
+    if window.label() != "main" || !is_workspace_popup(&label) {
+        return Err("无效的工作区窗口".into());
+    }
+    let popup = window
+        .app_handle()
+        .get_webview_window(&label)
+        .ok_or("找不到工作区窗口")?;
+    match action.as_str() {
+        "frameless" => popup.set_decorations(false),
+        "minimize" => popup.minimize(),
+        "toggle_maximize" => {
+            if popup.is_maximized().unwrap_or(false) {
+                popup.unmaximize()
+            } else {
+                popup.maximize()
+            }
+        }
+        "close" => popup.destroy(),
+        "start_dragging" => popup.start_dragging(),
+        _ => return Err("不支持的窗口操作".into()),
+    }
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 fn set_workspace_popup_theme(
     window: tauri::WebviewWindow,
     label: String,
@@ -2318,6 +2348,54 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let main_config = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "main")
+                .cloned()
+                .ok_or("missing main window config")?;
+            let app_handle = app.handle().clone();
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &main_config)?
+                .on_new_window(move |url, features| {
+                    if url.as_str() != "about:blank" {
+                        return tauri::webview::NewWindowResponse::Deny;
+                    }
+                    let mut index = 0usize;
+                    let label = loop {
+                        let candidate = format!("main-created-{index}");
+                        index += 1;
+                        if app_handle.get_webview_window(&candidate).is_none() {
+                            break candidate;
+                        }
+                    };
+                    let builder = tauri::WebviewWindowBuilder::new(
+                        &app_handle,
+                        label,
+                        tauri::WebviewUrl::External(url.clone()),
+                    )
+                    .window_features(features)
+                    .decorations(false)
+                    .shadow(true)
+                    .resizable(true)
+                    .on_navigation(|nav_url| nav_url.as_str() == "about:blank")
+                    .on_document_title_changed(|window, title| {
+                        let _ = window.set_title(&title);
+                    })
+                    .title("Pagella");
+                    match builder.build() {
+                        Ok(window) => tauri::webview::NewWindowResponse::Create { window },
+                        Err(err) => {
+                            eprintln!("failed to create detached workspace window: {err}");
+                            tauri::webview::NewWindowResponse::Deny
+                        }
+                    }
+                })
+                .build()?;
+            Ok(())
+        })
         .on_window_event(|window, event| {
             #[cfg(target_os = "windows")]
             if matches!(event, tauri::WindowEvent::Moved(_)) && is_workspace_popup(window.label()) {
@@ -2344,6 +2422,7 @@ pub fn run() {
             save_app_state,
             close_workspace_popup,
             focus_workspace_popup,
+            control_workspace_popup,
             set_workspace_popup_theme,
             workspace_dock_cursor_target,
             start_workspace_popup_drag,

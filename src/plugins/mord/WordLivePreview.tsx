@@ -2512,29 +2512,6 @@ const PaginatedWordSheets = React.memo<{
       >
         {renderedPageCards}
       </div>
-
-      <div className="mt-3 mb-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-2 text-[11px] text-(--text-muted)">
-        <span className="whitespace-nowrap">{tr("mord.preview.totalPages", { count: totalPages })}</span>
-        {gridCols > 1 && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span className="whitespace-nowrap">{tr("mord.preview.gridCols", { cols: gridCols })}</span>
-          </>
-        )}
-        <span aria-hidden="true">·</span>
-        <span className="whitespace-nowrap">
-          {page.size} {page.orientation === "portrait" ? tr("mord.ribbon.portrait") : tr("mord.ribbon.landscape")}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span className="whitespace-nowrap">
-          {tr("mord.preview.margins", {
-            top: page.margin_top_cm,
-            bottom: page.margin_bottom_cm,
-            left: page.margin_left_cm,
-            right: page.margin_right_cm,
-          })}
-        </span>
-      </div>
     </div>
   );
 });

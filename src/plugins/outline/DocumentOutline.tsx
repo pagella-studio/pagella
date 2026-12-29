@@ -41,10 +41,10 @@ function OutlineToggle({ active }: EditorPanelContext) {
       title={t("editor.outline.title")}
       aria-expanded={showOutline}
       onClick={() => setShowOutline(!showOutline)}
-      className={`w-7 h-6.5 shrink-0 rounded-(--pagella-radius-sm) border flex items-center justify-center transition-colors cursor-pointer ${
+      className={`pagella-toolbar-button w-7 h-6.5 shrink-0 rounded-(--pagella-radius-sm) flex items-center justify-center transition-colors cursor-pointer ${
         showOutline
-          ? "border-(--border-subtle) bg-(--surface-2) text-(--text-primary)"
-          : "border-(--border-subtle) bg-(--surface-0) text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill)"
+          ? "bg-(--pagella-accent-fill) text-(--text-primary)"
+          : "text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill)"
       }`}
     >
       {showOutline ? (

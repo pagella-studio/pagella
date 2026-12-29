@@ -1,15 +1,22 @@
 import React from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Search, Square, X } from "lucide-react";
+import { Minus, PanelLeft, Square, X } from "lucide-react";
 import appIconUrl from "../assets/app-icon.svg";
 import { useI18n } from "../i18n";
 
 interface TitleBarProps {
   activeFileName?: string;
   onQuickOpen?: () => void;
+  sidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
 }
 
-export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName, onQuickOpen }) => {
+export const TitleBar: React.FC<TitleBarProps> = ({
+  activeFileName,
+  onQuickOpen,
+  sidebarOpen,
+  onToggleSidebar,
+}) => {
   const { t } = useI18n();
   const handleMinimize = async () => {
     try {
@@ -48,26 +55,26 @@ export const TitleBar: React.FC<TitleBarProps> = ({ activeFileName, onQuickOpen 
         >
           Pagella
         </span>
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label={t("rail.workspace")}
+            aria-expanded={Boolean(sidebarOpen)}
+            title={t("rail.workspace")}
+            className={`ml-1 w-6.5 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center transition-colors cursor-pointer ${
+              sidebarOpen
+                ? "bg-(--pagella-accent-fill) text-(--text-primary)"
+                : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
+            }`}
+          >
+            <PanelLeft aria-hidden="true" className="w-4 h-4" strokeWidth={1.7} />
+          </button>
+        )}
       </div>
 
-      {/* Use the registered quick-open command; it respects plugin enablement. */}
-      {onQuickOpen ? (
-        <button
-          type="button"
-          onClick={onQuickOpen}
-          aria-label={t("editor.quickOpen.cmdLabel")}
-          title={t("editor.quickOpen.cmdLabel")}
-          className="pagella-quick-open min-w-0 flex items-center justify-between gap-2 px-2.5 cursor-pointer"
-        >
-          <span className="flex items-center gap-1.5 min-w-0">
-            <Search aria-hidden="true" className="size-3.5 shrink-0 opacity-75" />
-            <span className="truncate">{activeFileName || t("editor.quickOpen.cmdLabel")}</span>
-          </span>
-          <kbd className="pagella-kbd hidden sm:inline-flex shrink-0">Ctrl P</kbd>
-        </button>
-      ) : (
-        <div data-tauri-drag-region className="min-w-0 text-xs text-(--text-secondary) truncate">{activeFileName || ""}</div>
-      )}
+      {/* Spacer keeps window controls right-aligned while preserving drag region */}
+      <div data-tauri-drag-region className="flex-1 min-w-0 h-full" />
 
       {/* Right Window Controls */}
       <div className="flex shrink-0 items-center gap-1">

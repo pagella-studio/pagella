@@ -2,10 +2,10 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type 
 import { redo, undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronRight, FileUp, Loader2, Redo2, RotateCcw, Rows2, Save, Undo2 } from "lucide-react";
+import { Check, FileUp, Loader2, Redo2, RotateCcw, Rows2, Save, Undo2 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
-import type { EditorTab, WorkspaceNode } from "../../types";
+import type { EditorTab } from "../../types";
 import { extractMarkdownHeadings, getCurrentHeading } from "../../utils/markdownHeadings";
 import type { EditorSection, WorkspaceTabContext, WorkspaceTabViews } from "../workspaceTabs";
 import { buildMarkdownExtensions, markdownContextMenu } from "./editorBindings";
@@ -13,25 +13,16 @@ import { useEditorFontSize } from "./editorFontSize";
 import { MarkdownDocumentEditor } from "./MarkdownDocumentEditor";
 import { WorkspaceSplit } from "../../components/WorkspaceSplit";
 import { useI18n } from "../../i18n";
-
-function getEditorPathParts(tab: EditorTab, roots: WorkspaceNode[]) {
-  const path = tab.path.replaceAll("\\", "/");
-  const root = roots
-    .map(({ path }) => path.replaceAll("\\", "/").replace(/\/+$/, ""))
-    .filter((root) => path.toLowerCase().startsWith(root.toLowerCase() + "/"))
-    .sort((a, b) => b.length - a.length)[0];
-  const parts = (root ? path.slice(root.lastIndexOf("/") + 1) : path).split("/").filter(Boolean);
-  return parts.length > 4 ? ["…", ...parts.slice(-4)] : parts;
-}
+import { useAutoHideBar } from "../../utils/useAutoHideBar";
 
 export function MarkdownEditorPane({ context, views }: {
   context: WorkspaceTabContext;
   views: WorkspaceTabViews;
 }) {
   const { t } = useI18n();
-  const { document: activeDoc, ownerDocument: documentRoot, detached } = context;
+  const { document: activeDoc, ownerDocument: documentRoot } = context;
   const { editor, editorViewRef, activeSourceLine, navigateToEditorLine } = views;
-  const { settings, workspaceTrees, panels, tools } = editor;
+  const { settings, panels, tools } = editor;
   const { open, save } = useWorkspaceDocuments();
   const surface = activeDoc ? editor.surface(activeDoc, documentRoot) : undefined;
   const focused = surface?.active === true;
@@ -44,17 +35,17 @@ export function MarkdownEditorPane({ context, views }: {
     adjust: adjustEditorFontSize, reset: resetEditorFontSize,
   } = useEditorFontSize(editorViewRef, settings.defaultEditorFontSize);
   const cmPluginExtensions = useMemo(() => buildMarkdownExtensions(editor.commands, editor.extensions), [editor.commands, editor.extensions]);
-  const pathParts = activeDoc && detached && !activeDoc.isVirtual ? getEditorPathParts(activeDoc, workspaceTrees) : [];
   const deferredHeadingContent = useDeferredValue(activeDoc?.content ?? "");
   const headings = useMemo(
-    () => focused && detached ? extractMarkdownHeadings(deferredHeadingContent) : [],
-    [deferredHeadingContent, detached, focused],
+    () => focused ? extractMarkdownHeadings(deferredHeadingContent) : [],
+    [deferredHeadingContent, focused],
   );
   const currentHeading = getCurrentHeading(headings, activeSourceLine);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [savedNotice, setSavedNotice] = useState(0);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const showsSavedNotice = !sourceDirty && savedNotice > 0;
+  const toolbarAutoHide = useAutoHideBar(false);
 
   useEffect(() => {
     if (!savedNotice) return;
@@ -152,8 +143,14 @@ export function MarkdownEditorPane({ context, views }: {
   }
 
   return (
-    <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden" onPointerDownCapture={activate} onFocusCapture={activate}>
-      <div className="pagella-editor-toolbar shrink-0 h-9 px-3 flex items-center justify-between gap-2 overflow-hidden">
+    <div className="relative flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden" onPointerDownCapture={activate} onFocusCapture={activate}>
+      <div
+        className={`pagella-autohide-chrome${toolbarAutoHide.visible ? " is-visible" : ""}`}
+        {...toolbarAutoHide.handlers}
+      >
+        <div className="pagella-autohide-hotspot" aria-hidden="true" />
+        <div className="pagella-autohide-bar">
+          <div className="pagella-editor-toolbar shrink-0 h-9 px-3 flex items-center justify-between gap-2 overflow-hidden">
         <div className="flex items-center gap-2 flex-1 min-w-0">
           {panelContext && panels.length > 0 && (
             <div className="flex items-center gap-1 shrink-0">
@@ -163,48 +160,21 @@ export function MarkdownEditorPane({ context, views }: {
             </div>
           )}
 
-          {activeDoc && detached && (
-            <div aria-label={t("editor.filePathAria")} className="flex min-w-0 items-center gap-1 text-[11.5px] text-(--text-secondary)">
-              {activeDoc.isVirtual ? (
-                <span className="truncate text-(--text-secondary)">{t("editor.unsavedOnDisk")}</span>
-              ) : (
-                <ol title={activeDoc.path} className="flex min-w-0 items-center gap-0.5 overflow-hidden">
-                  {pathParts.map((part, index) => (
-                    <li key={index} className="flex min-w-0 items-center gap-0.5">
-                      {index > 0 && <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-(--text-secondary)" />}
-                      <span className="truncate" aria-current={index === pathParts.length - 1 ? "page" : undefined}>{part}</span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {currentHeading && (
-                <button
-                  type="button"
-                  title={currentHeading.text}
-                  onClick={() => navigateToEditorLine(currentHeading.lineNumber)}
-                  className="pagella-toolbar-button flex min-w-0 items-center gap-0.5 rounded-(--pagella-radius-sm) pr-1 cursor-pointer hover:bg-(--pagella-accent-fill)"
-                >
-                  <ChevronRight aria-hidden="true" className="size-3 shrink-0 text-(--text-secondary)" />
-                  <span className="truncate">{currentHeading.text}</span>
-                </button>
-              )}
-            </div>
-          )}
-          {activeDoc && !detached && (
-            <span
-              title={activeDoc.path || activeDoc.name}
-              className="text-[11.5px] text-(--text-secondary) truncate"
+          {activeDoc && currentHeading && (
+            <button
+              type="button"
+              title={currentHeading.text}
+              onClick={() => navigateToEditorLine(currentHeading.lineNumber)}
+              className="pagella-toolbar-button flex min-w-0 items-center gap-0.5 rounded-(--pagella-radius-sm) px-1.5 h-6 text-[11.5px] text-(--text-secondary) cursor-pointer hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
             >
-              {activeDoc.isVirtual ? t("editor.unsavedOnDisk") : activeDoc.path}
-            </span>
+              <span className="truncate">{currentHeading.text}</span>
+            </button>
           )}
         </div>
 
         {activeDoc && surface && focused && (
           <div className="pagella-editor-actions mord-scroll-fade flex items-center gap-1.5 min-w-0 max-w-full overflow-x-auto no-scrollbar">
-            <div
-              className="pagella-tool-group inline-flex items-center p-0.5 text-[11px]"
-            >
+            <div className="pagella-tool-group inline-flex items-center p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={handleUndo}
@@ -227,9 +197,7 @@ export function MarkdownEditorPane({ context, views }: {
               </button>
             </div>
 
-            <div
-              className="pagella-tool-group inline-flex items-center p-0.5 text-[11px]"
-            >
+            <div className="pagella-tool-group inline-flex items-center p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => adjustEditorFontSize(-1)}
@@ -276,11 +244,7 @@ export function MarkdownEditorPane({ context, views }: {
               aria-label={t("editor.openSplit")}
               aria-pressed={surface.split}
               onClick={surface.toggleSplit}
-              className={`pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
-                surface.split
-                  ? "border-(--border-subtle) bg-(--surface-2) text-(--text-primary)"
-                  : "border-(--border-subtle) bg-(--surface-0) text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
-              }`}
+              className="pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer transition-colors text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent)"
             >
               <Rows2 aria-hidden="true" className="w-3.5 h-3.5" />
             </button>
@@ -289,7 +253,7 @@ export function MarkdownEditorPane({ context, views }: {
               onClick={() => void handleSaveSource(activeDoc)}
               disabled={!sourceDirty && !activeDoc.isVirtual}
               title={showsSavedNotice ? t("editor.saved") : t("editor.saveShortcut")}
-              className="pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) text-(--text-primary) hover:bg-(--pagella-accent-fill) disabled:opacity-40 flex items-center justify-center cursor-pointer"
+              className="pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) text-(--text-primary) hover:bg-(--pagella-accent-fill) disabled:opacity-40 flex items-center justify-center cursor-pointer"
             >
               {showsSavedNotice ? (
                 <Check className="w-3.5 h-3.5 text-(--pagella-ok)" />
@@ -299,6 +263,8 @@ export function MarkdownEditorPane({ context, views }: {
             </button>
           </div>
         )}
+          </div>
+        </div>
       </div>
 
       <div

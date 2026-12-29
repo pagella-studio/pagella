@@ -17,6 +17,7 @@ import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { PluginDomHost } from "../../components/PluginDomHost";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import { useI18n } from "../../i18n";
+import { useAutoHideBar } from "../../utils/useAutoHideBar";
 import type { PluginEditorSnapshot, PreviewRenderStats } from "../../types";
 import { publishPreviewStats } from "../../utils/previewStats";
 import { PaperThemeSwitch, usePaperTheme } from "../../components/PaperThemeSwitch";
@@ -108,6 +109,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
     () => ({ ...activeMdPreset, recognition, multiPagePreview }),
     [activeMdPreset, recognition, multiPagePreview]
   );
+  const toolbarAutoHide = useAutoHideBar(formatExpanded);
 
   // Roving tabindex fallback for role="toolbar" when native focusgroup is unsupported.
   useEffect(() => {
@@ -599,14 +601,20 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
         : "";
 
   return (
-    <div className="mord-pane word-preview-pane pagella-preview flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden">
+    <div className="mord-pane word-preview-pane pagella-preview relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden">
       <div
-        ref={toolbarRef}
-        role="toolbar"
-        aria-label={t("mord.toolbar.aria")}
-        {...({ focusgroup: "toolbar wrap" } as Record<string, string>)}
-        className="pagella-preview-toolbar shrink-0"
+        className={`pagella-autohide-chrome${toolbarAutoHide.visible ? " is-visible" : ""}`}
+        {...toolbarAutoHide.handlers}
       >
+        <div className="pagella-autohide-hotspot" aria-hidden="true" />
+        <div className="pagella-autohide-bar">
+          <div
+            ref={toolbarRef}
+            role="toolbar"
+            aria-label={t("mord.toolbar.aria")}
+            {...({ focusgroup: "toolbar wrap" } as Record<string, string>)}
+            className="pagella-preview-toolbar shrink-0"
+          >
         <div className="word-preview-controls flex min-w-0 items-center gap-2 overflow-x-auto no-scrollbar">
           <div role="group" aria-label={t("mord.toolbar.previewControlsAria")} className="flex items-center gap-1.5 shrink-0">
             <PaperThemeSwitch theme={wordPaperTheme} onChange={setWordPaperTheme} />
@@ -647,14 +655,13 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
                   setFormatBarOpen((v) => !v);
                 }
               }}
-              className={`pagella-toolbar-button min-w-6 min-h-6 h-6.5 px-2 rounded-(--pagella-radius-sm) border text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
+              className={`pagella-toolbar-button min-w-6 min-h-6 w-7 h-6.5 rounded-(--pagella-radius-sm) border flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
                 formatExpanded
                   ? "border-(--border-subtle) bg-(--surface-2) text-(--text-primary)"
                   : "border-(--border-subtle) bg-(--surface-0) text-(--text-primary) hover:bg-(--pagella-accent-fill)"
               }`}
             >
               <SlidersHorizontal aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-              <span className="word-preview-action-label">{t("mord.toolbar.format")}</span>
             </button>
           </div>
 
@@ -757,7 +764,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
           <div
             role="group"
             aria-label={t("mord.toolbar.pageZoomAria")}
-            className="pagella-zoom-control inline-flex shrink-0 items-center p-1 text-[11px]"
+            className="pagella-zoom-control inline-flex shrink-0 items-center h-6.5 px-0.5 text-[11px]"
           >
             <button
               type="button"
@@ -825,10 +832,9 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
               aria-disabled={isConverting}
               title={title}
               aria-label={label}
-              className="word-preview-secondary-export min-h-6 h-6.5 px-2 text-[12px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer aria-disabled:opacity-40 aria-disabled:cursor-default"
+              className={`word-preview-secondary-export min-h-6 h-6.5 ${Icon ? "w-7" : "px-2"} text-[12px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer aria-disabled:opacity-40 aria-disabled:cursor-default`}
             >
-              {Icon && <Icon aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />}
-              <span className={Icon ? "word-preview-export-label" : undefined}>{label}</span>
+              {Icon ? <Icon aria-hidden="true" className="w-3.5 h-3.5 shrink-0" /> : <span>{label}</span>}
             </button>
           ))}
           <button
@@ -839,14 +845,13 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
             aria-disabled={isConverting || !activeDoc}
             title={t("mord.toolbar.exportWord")}
             aria-label={t("mord.toolbar.exportWord")}
-            className="pagella-primary min-h-6 h-6.5 px-2.5 text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer aria-disabled:opacity-40 aria-disabled:cursor-default"
+            className="pagella-primary min-h-6 w-7 h-6.5 text-[12px] font-semibold inline-flex items-center justify-center cursor-pointer aria-disabled:opacity-40 aria-disabled:cursor-default"
           >
             {isConverting ? (
               <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Download aria-hidden="true" className="w-3.5 h-3.5" />
             )}
-            <span className="word-preview-export-label">{t("mord.toolbar.exportWord")}</span>
           </button>
         </div>
       </div>
@@ -873,6 +878,8 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
           onResizeRibbonGroup={onResizeRibbonGroup}
         />
       )}
+        </div>
+      </div>
 
       <div
         ref={rightScrollRef}
@@ -884,7 +891,7 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
           if (e.button === 0) e.currentTarget.ownerDocument.defaultView?.setTimeout(handlePreviewSelectionSync, 0);
         }}
         onDoubleClick={(e) => e.currentTarget.ownerDocument.defaultView?.setTimeout(handlePreviewSelectionSync, 0)}
-        className="flex-1 min-h-0 overflow-auto [overflow-anchor:none] p-5"
+        className="flex-1 min-h-0 overflow-auto [overflow-anchor:none] px-5 pt-2 pb-5"
       >
         <ErrorBoundary fallbackTitle={t("mord.preview.errorBoundary")}>
           <WordLivePreview

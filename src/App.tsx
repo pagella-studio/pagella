@@ -1884,6 +1884,15 @@ export default function App() {
     <div className="pagella-shell h-screen w-screen flex flex-col overflow-hidden relative">
       <TitleBar
         activeFileName={activeDoc?.name}
+        sidebarOpen={activeTab === "workspace" && drawerOpen}
+        onToggleSidebar={() => {
+          if (activeTab !== "workspace") {
+            setActiveTab("workspace");
+            setDrawerOpen(true);
+          } else {
+            setDrawerOpen((open) => !open);
+          }
+        }}
         onQuickOpen={pluginRuntime.editorCommands.some((command) => command.id === QUICK_OPEN_COMMAND_ID)
           ? () => { executeRegisteredCommand(QUICK_OPEN_COMMAND_ID); }
           : undefined}
@@ -1896,9 +1905,7 @@ export default function App() {
               activeTab={activeTab}
               onSelectTab={setActiveTab}
               pluginTabs={pluginRuntime.sidebarTabs}
-              railWorkspaceTabs={pluginRuntime.workspaceTabs
-                .filter((tab) => tab.openOnDemand)
-                .map((tab) => ({ id: tab.id, label: tab.label, icon: tab.railIcon }))}
+              railWorkspaceTabs={[]}
               onOpenWorkspaceTab={(tabId) => {
                 setActiveTab("workspace");
                 setWorkspaceTabFocus({ id: tabId, nonce: Date.now() });
@@ -1989,41 +1996,53 @@ export default function App() {
               </WorkspaceDocumentsContext.Provider>
             </div>
 
-            {activeTab === "settings" && (
-              <PresetCatalogContext.Provider value={presetCatalogService}>
-                <Suspense fallback={<div role="status" className="p-4 text-sm">{t("app.loadingSettings")}</div>}>
-                  <SettingsView
-                    health={health}
-                    checkingHealth={checkingHealth}
-                    settings={settings}
-                    onRefreshHealth={refreshHealth}
-                    onUpdateSettings={handleUpdateSettings}
-                    corePlugins={CORE_PLUGINS}
-                    disabledCorePluginIds={disabledCorePluginIds}
-                    onToggleCorePlugin={handleToggleCorePlugin}
-                    plugins={discoveredPlugins}
-                    enabledPluginIds={enabledPluginIds}
-                    pluginSettings={pluginSettings}
-                    pluginRuntimeErrors={pluginRuntime.runtimeErrors}
-                    pluginSettingsSections={pluginRuntime.settingsSections}
-                    pluginSettingsPages={pluginRuntime.settingsPages}
-                    focusPage={settingsPageFocus}
-                    registeredCommands={pluginRuntime.editorCommands}
-                    loadingPlugins={loadingPlugins}
-                    onRefreshPlugins={refreshPlugins}
-                    onTogglePlugin={handleTogglePlugin}
-                    onUpdatePluginSettings={handleUpdatePluginSettings}
-                    updateState={updateState}
-                    checkingUpdate={checkingUpdate}
-                    updateError={updateError}
-                    lastCheckedAt={updateLastCheckedAt}
-                    onCheckUpdates={checkRemoteUpdates}
-                    onCheckSinglePluginUpdate={checkSinglePluginUpdate}
-                    onClearUpdateError={() => setUpdateError(null)}
-                  />
-                </Suspense>
-              </PresetCatalogContext.Provider>
-            )}
+            <AnimatePresence>
+              {activeTab === "settings" && (
+                <motion.div
+                  key="settings-view-overlay"
+                  initial={{ opacity: 0, y: 10, scale: 0.992 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.994 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  className="absolute inset-0 z-10 flex min-w-0 min-h-0"
+                >
+                  <PresetCatalogContext.Provider value={presetCatalogService}>
+                    <Suspense fallback={<div role="status" className="p-4 text-sm">{t("app.loadingSettings")}</div>}>
+                      <SettingsView
+                        health={health}
+                        checkingHealth={checkingHealth}
+                        settings={settings}
+                        onRefreshHealth={refreshHealth}
+                        onUpdateSettings={handleUpdateSettings}
+                        corePlugins={CORE_PLUGINS}
+                        disabledCorePluginIds={disabledCorePluginIds}
+                        onToggleCorePlugin={handleToggleCorePlugin}
+                        plugins={discoveredPlugins}
+                        enabledPluginIds={enabledPluginIds}
+                        pluginSettings={pluginSettings}
+                        pluginRuntimeErrors={pluginRuntime.runtimeErrors}
+                        pluginSettingsSections={pluginRuntime.settingsSections}
+                        pluginSettingsPages={pluginRuntime.settingsPages}
+                        focusPage={settingsPageFocus}
+                        registeredCommands={pluginRuntime.editorCommands}
+                        loadingPlugins={loadingPlugins}
+                        onRefreshPlugins={refreshPlugins}
+                        onTogglePlugin={handleTogglePlugin}
+                        onUpdatePluginSettings={handleUpdatePluginSettings}
+                        updateState={updateState}
+                        checkingUpdate={checkingUpdate}
+                        updateError={updateError}
+                        lastCheckedAt={updateLastCheckedAt}
+                        onCheckUpdates={checkRemoteUpdates}
+                        onCheckSinglePluginUpdate={checkSinglePluginUpdate}
+                        onClearUpdateError={() => setUpdateError(null)}
+                        onBack={() => setActiveTab("workspace")}
+                      />
+                    </Suspense>
+                  </PresetCatalogContext.Provider>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </ErrorBoundary>
         </main>
       </div>
@@ -2031,9 +2050,20 @@ export default function App() {
       <StatusBar
         health={health}
         pluginItems={pluginRuntime.statusBarItems}
-        onOpenEnvStatus={() => {
-          setActiveTab("settings");
-          setSettingsPageFocus({ id: "env-status", nonce: Date.now() });
+        statusWorkspaceTabs={pluginRuntime.workspaceTabs
+          .filter((tab) => tab.openOnDemand)
+          .map((tab) => ({ id: tab.id, label: tab.label, icon: tab.railIcon }))}
+        onOpenWorkspaceTab={(tabId) => {
+          setActiveTab("workspace");
+          setWorkspaceTabFocus({ id: tabId, nonce: Date.now() });
+        }}
+        activeDoc={activeDoc}
+        workspaceTrees={workspaceTrees}
+        theme={settings.theme}
+        onThemeChange={(theme) => handleUpdateSettings({ theme })}
+        settingsActive={activeTab === "settings"}
+        onOpenSettings={() => {
+          setActiveTab((current) => current === "settings" ? "workspace" : "settings");
         }}
       />
 

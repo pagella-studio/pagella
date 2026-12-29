@@ -12,11 +12,12 @@ export function workspaceSeparatorClass(sideBySide: boolean) {
   }`;
 }
 
-export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
+export function WorkspaceSplit({ first, second, third, sideBySide = false, panelDivider = false }: {
   first: ReactNode;
   second?: ReactNode;
   third?: ReactNode;
   sideBySide?: boolean;
+  panelDivider?: boolean;
 }) {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -97,7 +98,9 @@ export function WorkspaceSplit({ first, second, third, sideBySide = false }: {
       animate={animated ? { opacity: 1 } : undefined}
       exit={animated ? { opacity: 0, pointerEvents: "none" } : undefined}
       transition={animated ? { duration: 0.18, ease: splitEase } : undefined}
-      className={workspaceSeparatorClass(sideBySide)}
+      className={panelDivider && sideBySide
+        ? "pagella-panel-divider relative z-10 shrink-0 cursor-col-resize touch-none focus-visible:outline-none"
+        : workspaceSeparatorClass(sideBySide)}
       onPointerDown={handlePointerDown}
       onPointerMove={(event) => {
         const pct = getPointerPct(event);

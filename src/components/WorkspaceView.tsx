@@ -2119,7 +2119,6 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                 : { kind: "pane", side: dropPreview.side }
               : null}
             dragging={draggedDetachedTab ?? undefined}
-            onSplit={() => toggleDetachedSplit(id)}
             onMount={mountDetachedHost}
             onSelect={(side, key) => selectDetachedItem(id, side, key)}
             onAdd={(side, key) => moveToDetachedGroup(key, id, side)}

@@ -413,7 +413,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
 
   return (
     <>
-      <div className="flex flex-col shrink-0 px-2.5 pb-2">
+      <div className="flex flex-col shrink-0 pl-2.5 pr-3.5 pb-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <div
             ref={switcherRef}
@@ -525,46 +525,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
       {/* Middle Expandable Multi-Root Workspace Explorer */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {drawerOpen && (
-          <div className="flex-1 min-h-0 flex flex-col pt-2">
-            <div className="px-3 pb-1.5 flex items-center justify-between gap-1 shrink-0">
-              <span className="text-[11px] font-medium text-(--text-secondary) truncate">
-                {t("explorer.workspace")}
-              </span>
-              <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  title={t("explorer.openFile")}
-                  onClick={onPickSingleFile}
-                  className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) cursor-pointer"
-                >
-                  <FileUp className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  title={t("explorer.filter")}
-                  onClick={() => {
-                    setFilterOpen((v) => !v);
-                    if (filterOpen) setFilterQuery("");
-                  }}
-                  className={`w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer ${
-                    filterOpen || filterQuery
-                      ? "bg-(--surface-2) text-(--text-primary)"
-                      : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
-                  }`}
-                >
-                  <Search className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  title={t("explorer.refresh")}
-                  onClick={onRefreshWorkspaces}
-                  className="w-5.5 h-5.5 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) cursor-pointer"
-                >
-                  <RefreshCw className={`w-3 h-3 ${loadingWorkspaces ? "animate-spin" : ""}`} />
-                </button>
-              </div>
-            </div>
-
+          <div className="flex-1 min-h-0 flex flex-col pt-1">
             <AnimatePresence initial={false}>
               {filterOpen && (
                 <motion.div
@@ -575,7 +536,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
                   transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                   className="overflow-hidden shrink-0"
                 >
-                  <div className="px-1.5 pb-1.5">
+                  <div className="pl-1.5 pr-3.5 pb-1.5">
                     <div className="flex items-center gap-1 px-2 h-7 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0)">
                       <Search className="w-3 h-3 text-(--text-secondary) shrink-0" />
                       <input
@@ -601,12 +562,12 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
             </AnimatePresence>
 
             {inlineError && (
-              <div className="mx-1.5 mb-1.5 px-2 py-1 rounded-(--pagella-radius-sm) text-[11px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+              <div className="ml-1.5 mr-3.5 mb-1.5 px-2 py-1 rounded-(--pagella-radius-sm) text-[11px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                 {inlineError}
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto px-1 space-y-1">
+            <div className="flex-1 overflow-y-auto pl-1 pr-3.5 space-y-1">
               {workspaceTrees.length === 0 ? (
                 <div className="px-1.5 py-4 flex flex-col items-center gap-2 text-center">
                   {loadingWorkspaces || primaryFolder ? (

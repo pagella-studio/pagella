@@ -16,6 +16,21 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.6.0",
+    date: "2026-12-29",
+    summary: "精简工作区布局、自动隐藏工具栏、PDF 纸张配色同步与无边框独立窗口",
+    items: [
+      { tag: "ui", text: "默认收起左侧活动栏与侧边栏，可通过标题栏左侧按钮展开或收起；Canvas 与 Columbia 图标移至底部状态栏，Columbia 图标颜色随当前主题变化" },
+      { tag: "ui", text: "移除标题栏搜索框（保留 Ctrl+P）；底部状态栏显示当前文档相对路径，右侧新增明暗模式切换与设置入口并增加底部留白" },
+      { tag: "ui", text: "工作区编辑区、mord 预览与 PDF 阅读器统一为圆角面板，增大间距，移除分栏条悬停高亮" },
+      { tag: "ui", text: "编辑区、mord 预览与 PDF 阅读器顶部工具栏改为默认隐藏、悬停顶部边缘显示；编辑区与 mord 工具栏按钮改为纯图标或无边框图标，移除 mord 尾页底部摘要文字" },
+      { tag: "ui", text: "PDF 阅读器纸张底色随当前主题配色同步，页面阴影与 mord 预览一致；全局滚动条颜色随当前配色同步" },
+      { tag: "ui", text: "设置页面增加打开与关闭过渡效果及左上角「返回」按钮" },
+      { tag: "ui", text: "独立窗口改为无边框自绘标题栏，移除分栏切换按钮并统一面板、间距与拖放吸附预览样式" },
+      { tag: "fix", text: "修复深色模式下独立窗口中 Markdown 编辑区行号栏显示为浅色背景的问题" },
+    ],
+  },
+  {
     version: "1.5.1",
     date: "2026-12-29",
     summary: "修复独立窗口原生标题栏配色、滚动条、提示框与原生窗口焦点移交",
@@ -158,6 +173,21 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.6.0",
+    date: "2026-12-29",
+    summary: "Streamlined workspace layout, auto-hide toolbars, themed PDF paper, and frameless detached windows",
+    items: [
+      { tag: "ui", text: "Collapse the activity bar and sidebar by default with a toggle in the title bar; move Canvas and Columbia icons to the bottom status bar and theme the Columbia icon" },
+      { tag: "ui", text: "Remove the title bar quick-open input (Ctrl+P remains); show the active document relative path on the left of the status bar and move theme and settings buttons to the right with extra bottom spacing" },
+      { tag: "ui", text: "Unify editor, mord preview, and PDF viewer into rounded panels with wider spacing and no divider hover highlight" },
+      { tag: "ui", text: "Auto-hide editor, mord preview, and PDF viewer toolbars at the top edge; switch editor and mord toolbar actions to borderless or icon-only buttons and remove the mord footer summary line" },
+      { tag: "ui", text: "Sync PDF reader paper background with the active color scheme and match page shadows to mord preview; align global scrollbar colors with the active scheme" },
+      { tag: "ui", text: "Add open/close transitions and a Back button to the Settings view" },
+      { tag: "ui", text: "Switch detached windows to frameless custom title bars, remove the split button, and unify panel spacing and drop preview styling" },
+      { tag: "fix", text: "Fix the Markdown editor line-number gutter rendering with a light background in detached dark windows" },
+    ],
+  },
   {
     version: "1.5.1",
     date: "2026-12-29",
