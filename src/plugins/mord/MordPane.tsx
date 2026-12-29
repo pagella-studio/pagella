@@ -506,9 +506,18 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
   // Word pages, yet keep the last rendered document and layout cache intact so
   // dragging/revealing mord avoids re-parsing and re-paginating from scratch.
   const [previewDocument, setPreviewDocument] = useState(() => (showWordPanel ? activeDoc : null));
+  const hasSamePreviewContent =
+    activeDoc === previewDocument ||
+    Boolean(
+      activeDoc &&
+        previewDocument &&
+        activeDoc.id === previewDocument.id &&
+        activeDoc.content === previewDocument.content &&
+        activeDoc.path === previewDocument.path
+    );
   useEffect(() => {
     if (!showWordPanel || activeDoc === previewDocument) return;
-    if (activeDoc?.id !== previewDocument?.id) {
+    if (activeDoc?.id !== previewDocument?.id || hasSamePreviewContent) {
       startTransition(() => setPreviewDocument(activeDoc));
       return;
     }
@@ -518,10 +527,10 @@ export function MordPane({ context, views, onRunConvert }: MordPaneProps) {
       startTransition(() => setPreviewDocument(activeDoc));
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [activeDoc, previewDocument, showWordPanel]);
+  }, [activeDoc, previewDocument, showWordPanel, hasSamePreviewContent]);
   const previewMarkdown = previewDocument?.content ?? "";
   const lastPreviewLine = useRef<{ documentId: string; line: number | null } | null>(null);
-  const hasCurrentPreview = activeDoc === previewDocument;
+  const hasCurrentPreview = hasSamePreviewContent;
   useLayoutEffect(() => {
     if (activeDoc && hasCurrentPreview) {
       lastPreviewLine.current = { documentId: activeDoc.id, line: activeSourceLine };
