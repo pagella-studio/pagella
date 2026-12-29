@@ -58,7 +58,7 @@ Core capabilities ship built-in. Optional extensions are maintained in separate 
 
 | Extension | Description | Repository | License |
 | --- | --- | --- | --- |
-| **Columbia** | Workspace writing assistant via local ACP backends, with support for quoting mord preview selections. | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
+| **Columbia** | Workspace writing assistant via local ACP backends, supporting Markdown editor and mord preview context quoting. | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
 | **PDFdown** | Offline text-layer PDF to structured Markdown conversion. | [`pagella-studio/pdfdown`](https://github.com/pagella-studio/pdfdown) | AGPL-3.0 |
 | **Canvas** | Pan-and-zoom board for images and text fragments. | [`pagella-studio/canvas`](https://github.com/pagella-studio/canvas) | GPL-3.0 |
 
@@ -74,7 +74,7 @@ Official extensions—or any community plugin by `owner/repo`—can be installed
 2. Run the installer. All conversion dependencies are included.
 3. Open a folder, adjust formatting parameters in `mord`, and export single or merged `.docx` files.
 
-Updates are fetched directly from GitHub Releases. An optional download mirror prefix can be set in **Settings → About → Update Source**.
+Updates are fetched directly from GitHub Releases (preferring the incremental `win64-app.zip` patch when the bundled runtime matches, with silent NSIS fallback). An optional download mirror prefix can be set in **Settings → About → Update Source**.
 
 ---
 

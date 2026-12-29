@@ -58,7 +58,7 @@ Markdown 源文件是唯一的事实来源。纸张尺寸、中西文字体、�
 
 | 扩展 | 说明 | 仓库 | 协议 |
 | --- | --- | --- | --- |
-| **Columbia** | 基于本机 ACP 后端的工作区写作助手，支持引用 mord 预览选区。 | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
+| **Columbia** | 基于本机 ACP 后端的工作区写作助手，支持引用 Markdown 编辑器与 mord 预览中的选区或当前行。 | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
 | **PDFdown** | 将文字型 PDF 离线转换为结构化 Markdown。 | [`pagella-studio/pdfdown`](https://github.com/pagella-studio/pdfdown) | AGPL-3.0 |
 | **Canvas** | 可平移缩放的自由画布，摆放图片与文本片段。 | [`pagella-studio/canvas`](https://github.com/pagella-studio/canvas) | GPL-3.0 |
 
@@ -74,7 +74,7 @@ Markdown 源文件是唯一的事实来源。纸张尺寸、中西文字体、�
 2. 运行安装程序，文档转换依赖已随包内置。
 3. 打开工作区目录，在 `mord` 中配置母版预设，导出单篇或合并 `.docx`。
 
-程序与外部插件默认直连 GitHub Releases 检查更新；如需加速，可在 **「设置 → 关于 → 更新源」** 填写可选下载镜像前缀。
+程序与外部插件默认直连 GitHub Releases 检查更新（运行时版本兼容时优先下载增量包 `win64-app.zip`，否则回退至静默 NSIS 安装包）；如需加速，可在 **「设置 → 关于 → 更新源」** 填写可选下载镜像前缀。
 
 ---
 
