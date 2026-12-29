@@ -10,8 +10,8 @@ import {
   resolveDarkMode,
 } from "../src/theme/colorSchemes.ts";
 
-test("Folio is a third opt-in scheme and leaves the default unchanged", () => {
-  assert.deepEqual(COLOR_SCHEME_IDS, ["neutral", "sage", "folio"]);
+test("Folio and Indigo are opt-in schemes and leave the default unchanged", () => {
+  assert.deepEqual(COLOR_SCHEME_IDS, ["neutral", "sage", "folio", "indigo"]);
   assert.equal(DEFAULT_COLOR_SCHEME, "neutral");
   for (const id of COLOR_SCHEME_IDS) assert.equal(normalizeColorScheme(id), id);
   for (const id of [undefined, null, "", "unknown"]) {
@@ -21,6 +21,10 @@ test("Folio is a third opt-in scheme and leaves the default unchanged", () => {
   assert.equal(folio.labelKey, "settings.appearance.schemeFolioTitle");
   assert.equal(folio.swatches.light.surface, "#FAF6EC");
   assert.equal(folio.swatches.dark.surface, "#252119");
+  const indigo = COLOR_SCHEMES.find((scheme) => scheme.id === "indigo");
+  assert.equal(indigo.labelKey, "settings.appearance.schemeIndigoTitle");
+  assert.equal(indigo.swatches.light.surface, "#F5F8F9");
+  assert.equal(indigo.swatches.dark.surface, "#222B35");
 });
 
 test("startup restores saved scheme before React in either theme mode", () => {

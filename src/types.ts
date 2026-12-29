@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export type ConversionDirection = "md_to_docx";
 export type ThemeMode = "system" | "light" | "dark";
-export type ColorSchemeId = "neutral" | "sage" | "folio";
+export type ColorSchemeId = "neutral" | "sage" | "folio" | "indigo";
 export type LocaleMode = "system" | "zh-CN" | "en";
 export type ResolvedLocale = "zh-CN" | "en";
 export type NavTab = "workspace" | "settings" | `plugin:${string}`;
