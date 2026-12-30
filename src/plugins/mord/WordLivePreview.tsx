@@ -434,12 +434,33 @@ function parseMarkdownForPreview(
       continue;
     }
 
+    const bibDef =
+      syntax.bibliographyDefinition?.(raw) ||
+      (!/^(?: {4}|\t)/.test(raw)
+        ? (() => {
+            const m = s.match(/^\[\^([0-9]+)\]:[ \t]*(.+)$/);
+            return m && m[2].trim() ? { number: m[1], content: m[2].trim() } : null;
+          })()
+        : null);
+    if (bibDef) {
+      blocks.push({
+        kind: "p",
+        text: `[${bibDef.number}] ${bibDef.content}`,
+        lineStart: fmOffset + i,
+        lineEnd: fmOffset + i,
+      });
+      i++;
+      continue;
+    }
+
     const startLine = fmOffset + i;
     const pbuf: string[] = [s];
     i++;
     while (
       i < lines.length &&
       lines[i].trim() !== "" && !syntax.caption(lines[i]) &&
+      !syntax.bibliographyDefinition?.(lines[i]) &&
+      !/^ {0,3}\[\^[0-9]+\]:[ \t]*/.test(lines[i]) &&
       !/^(#{1,6}\s|```|~~~|>|[-*+]\s|\d+[.)]\s|---|\*\*\*|!\[)/.test(lines[i].trim()) &&
       !(lines[i].includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|/.test(lines[i + 1].trim()))
     ) {
@@ -587,6 +608,10 @@ function renderInlineHtml(
       out = out.replace(/\*(?=\S)([^*]+?)(?<=\S)\*/g, "<em>$1</em>");
       out = cleanCjkSpaces(out.replace(/(\d+(?:\.\d+)+) 节/g,"$1\u0000SECSPACE\u0000节"))
         .replaceAll("\u0000SECSPACE\u0000"," ");
+      out = out.replace(
+        /\[\^([0-9]+)\]/g,
+        '<sup class="word-bib-ref" data-preview-source="[^$1]" style="font-size:0.75em;line-height:0;vertical-align:super">[$1]</sup>'
+      );
       out = out.replace(
         /\[([^\]]+)\]\(([^)]+)\)/g,
         '<span style="color:#18181b;text-decoration:underline">$1</span>'

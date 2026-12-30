@@ -143,6 +143,7 @@ export interface PluginReferenceSyntax {
     text: string;
   } | null;
   figureGroup?(lines: readonly string[], start: number): FigureGroup | null;
+  bibliographyDefinition?(line: string): { number: string; content: string } | null;
   normalize(text: string): string;
 }
 

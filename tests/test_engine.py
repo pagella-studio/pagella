@@ -990,6 +990,60 @@ class EngineTemplateTests(unittest.TestCase):
             self.assertNotIn("HIDDEN_BLOCK_COMMENT", all_text)
             self.assertNotIn("HIDDEN_MULTILINE_COMMENT", all_text)
 
+    def test_bibliography_citations_export_superscript_and_end_list(self) -> None:
+        from docx import Document
+        from docx.oxml.ns import qn
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            md_path = tmp_path / "bib.md"
+            md_path.write_text(
+                "\n".join(
+                    [
+                        "模拟结果[^3][^4]。",
+                        "",
+                        "接口说明[^5]。",
+                        "",
+                        "## 参考文献",
+                        "",
+                        "[^3]: Author A. Paper Three.",
+                        "[^4]: Author B. Paper Four.",
+                        "[^5]: Author C. Paper Five.",
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            out = tmp_path / "bib.docx"
+            convert_md_to_docx(
+                md_path,
+                out,
+                default_md_to_word_rules(),
+                find_pandoc(),
+                workspace_folders=[str(tmp_path)],
+            )
+            doc = Document(out)
+            all_text = "\n".join(p.text for p in doc.paragraphs)
+            self.assertIn("模拟结果[3][4]。", all_text)
+            self.assertIn("[3] Author A. Paper Three.", all_text)
+            self.assertIn("[4] Author B. Paper Four.", all_text)
+            self.assertIn("[5] Author C. Paper Five.", all_text)
+            self.assertNotIn("[^3]", all_text)
+            self.assertNotIn("MDTXREF", all_text)
+            self.assertNotIn("MDTBIBDEFSTART", all_text)
+            # Confirm superscript formatting on [3] and [4] runs.
+            sup_texts = [
+                run.text
+                for p in doc.paragraphs
+                for run in p.runs
+                if run._r.find(qn("w:rPr")) is not None
+                and run._r.find(qn("w:rPr")).find(qn("w:vertAlign")) is not None
+                and run._r.find(qn("w:rPr")).find(qn("w:vertAlign")).get(qn("w:val")) == "superscript"
+            ]
+            self.assertIn("[3]", sup_texts)
+            self.assertIn("[4]", sup_texts)
+            self.assertIn("[5]", sup_texts)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
