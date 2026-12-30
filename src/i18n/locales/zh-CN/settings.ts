@@ -7,7 +7,7 @@ export const zhSettings = {
   "settings.nav.appearance": "外观",
   "settings.nav.appearanceKeywords": "外观 主题 浅色 深色 跟随系统 配色 经典 黑白 灰绿 folio indigo 青黛 墨蓝 语言 英文 中文 英语 切换 theme light dark color scheme neutral sage language locale english chinese",
   "settings.nav.editor": "编辑",
-  "settings.nav.editorKeywords": "编辑 编辑器 行号 显示 光标居中 打字机 焦点居中 自动保存 语法高亮 字体 默认字号 快捷键 键盘 公式 注释 导出 空格 消除 高亮 对照 预览 多页 排布 mord word preview 题注 识别 语法 交叉引用 图片标签 表格标签 公式标签 编号 分隔符 图题 表题 markdown editor line numbers typewriter center caret auto save font size shortcut keybinding space highlight",
+  "settings.nav.editorKeywords": "编辑 编辑器 行号 显示 光标居中 打字机 焦点居中 自动保存 语法高亮 字体 默认字号 快捷键 键盘 公式 注释 导出 空格 消除 高亮 纸面 分页 排版 word 题注 识别 语法 交叉引用 图片标签 表格标签 公式标签 编号 分隔符 图题 表题 markdown editor line numbers typewriter center caret auto save font size shortcut keybinding space highlight",
   "settings.nav.envStatus": "依赖状态",
   "settings.nav.envStatusKeywords": "依赖 状态 环境 检测 pandoc python venv pip 安装 dependencies environment status",
   "settings.nav.envPaths": "程序路径",
@@ -28,7 +28,7 @@ export const zhSettings = {
   // Appearance & Language
   "settings.appearance.title": "外观",
   "settings.appearance.themeHeading": "界面主题",
-  "settings.appearance.themeDesc": "仅应用于界面与预览。",
+  "settings.appearance.themeDesc": "应用于界面和纸面。",
   "settings.appearance.themeSystemTitle": "跟随系统",
   "settings.appearance.themeLightTitle": "浅色",
   "settings.appearance.themeDarkTitle": "深色",
@@ -42,20 +42,18 @@ export const zhSettings = {
 
   // Editor settings
   "settings.editor.title": "编辑",
-  "settings.editor.viewHeading": "源码与预览视图",
-  "settings.editor.lineNumbersTitle": "行号",
+  "settings.editor.viewHeading": "纸面与源码",
+  "settings.editor.lineNumbersTitle": "源码行号",
   "settings.editor.typewriterTitle": "打字机模式",
   "settings.editor.typewriterDesc": "输入或键盘跳转时，在滚动范围内固定当前行。",
   "settings.editor.caretAnchorTitle": "当前行距顶部",
-  "settings.editor.multiPageTitle": "mord 多页并排",
-  "settings.editor.multiPageDesc": "缩放至 70% 或更低时，按可用宽度并排。",
-  "settings.editor.highlightLineTitle": "在预览中高亮当前行",
+  "settings.editor.highlightLineTitle": "在纸面上高亮当前行",
   "settings.editor.autoSaveTitle": "自动保存",
   "settings.editor.autoSaveDesc": "已保存到本地的文档在停止输入约 1 秒后自动保存。",
   "settings.editor.stripSpacesTitle": "导出时清理多余空格",
   "settings.editor.stripSpacesDesc": "清理中西文之间、标点附近及表格单元格中的多余空格，保留英文词间空格。",
-  "settings.editor.fontSizeTitle": "默认编辑字号（px）",
-  "settings.editor.fontSizeDesc": "启动或重置字号时使用。",
+  "settings.editor.fontSizeTitle": "源码默认字号（px）",
+  "settings.editor.fontSizeDesc": "实时排版使用母版字号。",
 
   // Shortcuts manager
   "settings.shortcuts.title": "快捷键",

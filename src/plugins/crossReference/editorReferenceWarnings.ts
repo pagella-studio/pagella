@@ -54,7 +54,7 @@ const currentWarningLines = StateField.define<WarningLine[]>({
   create: warningLines,
   update(lines, transaction) {
     return transaction.docChanged ||
-      transaction.startState.field(referenceWarnings) !== transaction.state.field(referenceWarnings)
+      transaction.startState.field(referenceWarnings, false) !== transaction.state.field(referenceWarnings)
       ? warningLines(transaction.state)
       : lines;
   },

@@ -1,0 +1,116 @@
+import { headingLabel, manualNumberLength } from "../word/headingLabel.ts";
+import { syntaxTree } from "@codemirror/language";
+import type { EditorState } from "@codemirror/state";
+
+export type LiveToken = {
+  kind: "hide" | "math" | "display" | "heading" | "quote" | "list" | "code" | "link" | "bullet" | "image";
+  from: number;
+  to: number;
+  level?: number;
+  number?: string;
+};
+
+export function editing(state: EditorState, focused: boolean, from: number, to: number) {
+  return state.selection.ranges.some(range => (focused || !range.empty) && range.from <= to && range.to >= from);
+}
+
+// Only inspect the viewport. Never infer offset ranges from rendered text.
+export function visibleTokens(state: EditorState, from: number, to: number, focused: boolean, numbered = false) {
+  const tokens: LiveToken[] = [];
+  const { doc } = state;
+  const numbers = numbered ? headingNumbers(state) : undefined;
+  syntaxTree(state).iterate({
+    from, to,
+    enter(node) {
+      const { name, from: start, to: end } = node;
+      const active = editing(state, focused, start, end);
+      const hide = (a: number, b: number) => {
+        if (a < b && doc.lineAt(a).number === doc.lineAt(b).number)
+          tokens.push({ kind: "hide", from: a, to: b });
+      };
+      if (name === "Table" || name === "FencedCode" || name === "CodeBlock" || name === "DisplayMath") return false;
+      if (name.startsWith("ATXHeading")) {
+        const number = active ? undefined : numbers?.get(start);
+        tokens.push({ kind: "heading", from: doc.lineAt(start).from, to: end, level: Number(name.at(-1)), number });
+        if (!active) {
+          const prefix = doc.sliceString(start, end).match(/^#+[ \t]+/)?.[0];
+          if (prefix) {
+            const titleStart = start + prefix.length;
+            hide(start, titleStart + (number ? manualNumberLength(doc.sliceString(titleStart, end)) : 0));
+          }
+        }
+      } else if (name === "StrongEmphasis" || name === "Emphasis" || name === "Strikethrough" || name === "InlineCode") {
+        const first = node.node.firstChild, last = node.node.lastChild;
+        if (name === "InlineCode") tokens.push({ kind: "code", from: start, to: end });
+        if (!active && first && last && first.from !== last.from) {
+          hide(first.from, first.to);
+          hide(last.from, last.to);
+        }
+      } else if (name === "Link") {
+        const close = node.node.getChildren("LinkMark")[1];
+        if (close && close.from > start + 1) {
+          tokens.push({ kind: "link", from: start + 1, to: close.from });
+          if (!active) {
+            hide(start, start + 1);
+            hide(close.from, end);
+          }
+        }
+      } else if (name === "Image") {
+        const line = doc.lineAt(start);
+        if (!editing(state, focused, line.from, line.to) && line.text.trimStart().startsWith("![")) {
+          tokens.push({ kind: "image", from: line.from, to: line.to });
+        }
+        return false;
+      } else if (name === "QuoteMark") {
+        const line = doc.lineAt(start);
+        tokens.push({ kind: "quote", from: line.from, to: end });
+        if (!editing(state, focused, line.from, line.to)) hide(start, end);
+      } else if (name === "ListMark") {
+        const line = doc.lineAt(start);
+        tokens.push({ kind: "list", from: line.from, to: end });
+        if (/^[-+*]$/.test(doc.sliceString(start, end)) && !editing(state, focused, line.from, line.to)) tokens.push({ kind: "bullet", from: start, to: end });
+      } else if (name === "InlineMath" && !active) {
+        const display = doc.sliceString(start, start + 2) === "$$";
+        tokens.push({ kind: display ? "display" : "math", from: start, to: end });
+      }
+    },
+  });
+  return tokens;
+}
+
+// Cache by parsed tree. Moving the caret and scrolling must not renumber the document.
+const numberCache = new WeakMap<ReturnType<typeof syntaxTree>, Map<number, string>>();
+function headingNumbers(state: EditorState) {
+  const tree = syntaxTree(state);
+  const cached = numberCache.get(tree);
+  if (cached) return cached;
+  const numbers = new Map<number, string>();
+  const counters = [0, 0, 0, 0, 0, 0];
+  tree.iterate({
+    enter({ name, from, to }) {
+      if (name === "Document") return;
+      if (name.startsWith("ATXHeading")) {
+        const title = state.doc.sliceString(from, to).match(/^#+\s+(.+)$/)?.[1];
+        if (title) numbers.set(from, headingLabel(title, Number(name.at(-1)), counters, true).numPrefix);
+      }
+      return false;
+    },
+  });
+  numberCache.set(tree, numbers);
+  return numbers;
+}
+
+// Multiline replacements must come from a state field before CodeMirror computes its viewport.
+export function displayRanges(state: EditorState) {
+  const ranges: LiveToken[] = [];
+  syntaxTree(state).iterate({
+    enter({ name, from, to }) {
+      if (name === "Document") return;
+      if (name === "DisplayMath" && to - from > 4 && state.doc.sliceString(to - 2, to) === "$$") {
+        ranges.push({ kind: "display", from, to });
+      }
+      return false;
+    },
+  });
+  return ranges;
+}

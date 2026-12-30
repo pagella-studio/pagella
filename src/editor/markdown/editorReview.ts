@@ -22,7 +22,7 @@ export interface EditorReviewResult {
 interface ActiveEditorReview extends EditorReviewRequest {
   lineFrom: number;
   lineTo: number;
-  restoreEditor: StateEffect<unknown>;
+  restoreEditor: () => StateEffect<unknown>;
 }
 
 const reviewEffect = StateEffect.define<ActiveEditorReview | null>();
@@ -30,6 +30,14 @@ const reviewCompartments = new WeakMap<EditorView, { compartment: Compartment; n
 
 export function registerEditorReviewCompartment(view: EditorView, compartment: Compartment, normal: Extension): void {
   reviewCompartments.set(view, { compartment, normal });
+}
+
+// A view-mode change must not unlock a pending review or restore stale table widgets.
+export function setEditorTableMode(view: EditorView, normal: Extension): void {
+  const config = reviewCompartments.get(view);
+  if (!config || config.normal === normal) return;
+  config.normal = normal;
+  if (!view.state.field(reviewField).review) view.dispatch({ effects: config.compartment.reconfigure(normal) });
 }
 
 export function unregisterEditorReviewCompartment(view: EditorView): void {
@@ -67,7 +75,7 @@ const reviewField = StateField.define<{ review: ActiveEditorReview | null; deco:
 const cancelOnDocumentChange = EditorState.transactionExtender.of((transaction) => {
   if (!transaction.docChanged || transaction.effects.some((effect) => effect.is(reviewEffect))) return null;
   const review = transaction.startState.field(reviewField).review;
-  return review ? { effects: [reviewEffect.of(null), review.restoreEditor] } : null;
+  return review ? { effects: [reviewEffect.of(null), review.restoreEditor()] } : null;
 });
 
 class ReviewWidget extends WidgetType {
@@ -140,7 +148,7 @@ export function openEditorReview(view: EditorView, request: EditorReviewRequest)
   const endProbe = to > from ? to - 1 : to;
   const lineTo = doc.lineAt(endProbe).to;
   const review: ActiveEditorReview = {
-    ...request, lineFrom, lineTo, restoreEditor: config.compartment.reconfigure(config.normal),
+    ...request, lineFrom, lineTo, restoreEditor: () => config.compartment.reconfigure(config.normal),
   };
   view.dispatch({
     selection: { anchor: review.lineFrom },
@@ -161,7 +169,7 @@ function finishEditorReview(view: EditorView, accepted: boolean): void {
   const current = view.state.field(reviewField, false);
   const review = current?.review;
   if (!review) return;
-  const effects = [reviewEffect.of(null), review.restoreEditor];
+  const effects = [reviewEffect.of(null), review.restoreEditor()];
   let applied = accepted;
   if (accepted) {
     if (view.state.doc.sliceString(review.from, review.to) !== review.expectedText) {
@@ -176,7 +184,7 @@ function finishEditorReview(view: EditorView, accepted: boolean): void {
         effects: reviewEffect.of(null),
       });
       // Mount tables after the edit so their input formatter cannot rewrite the accepted diff.
-      view.dispatch({ effects: review.restoreEditor });
+      view.dispatch({ effects: review.restoreEditor() });
       view.focus();
     }
   } else {

@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  codemirror-markdown-tables@1.0.1: bff97635cdb14f76dfea745893cf134d1d51fdc208a56651ea791513a7b24bcb
+  codemirror-markdown-tables@1.0.1: 24976020a6a786beda8bb65742f64b88baa8481267c88cb86683d7742756ed2c
 
 importers:
 
@@ -61,7 +61,7 @@ importers:
         version: 2.7.3
       codemirror-markdown-tables:
         specifier: 1.0.1
-        version: 1.0.1(patch_hash=bff97635cdb14f76dfea745893cf134d1d51fdc208a56651ea791513a7b24bcb)(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@lezer/common@1.5.7)(@lezer/highlight@1.2.5)(@lezer/markdown@1.8.3)
+        version: 1.0.1(patch_hash=24976020a6a786beda8bb65742f64b88baa8481267c88cb86683d7742756ed2c)(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@lezer/common@1.5.7)(@lezer/highlight@1.2.5)(@lezer/markdown@1.8.3)
       katex:
         specifier: ^0.16.21
         version: 0.16.47
@@ -1960,7 +1960,7 @@ snapshots:
 
   clsx@2.1.1: {}
 
-  codemirror-markdown-tables@1.0.1(patch_hash=bff97635cdb14f76dfea745893cf134d1d51fdc208a56651ea791513a7b24bcb)(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@lezer/common@1.5.7)(@lezer/highlight@1.2.5)(@lezer/markdown@1.8.3):
+  codemirror-markdown-tables@1.0.1(patch_hash=24976020a6a786beda8bb65742f64b88baa8481267c88cb86683d7742756ed2c)(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@lezer/common@1.5.7)(@lezer/highlight@1.2.5)(@lezer/markdown@1.8.3):
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/commands': 6.11.2

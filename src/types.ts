@@ -85,7 +85,6 @@ export interface WordMathRules {
 
 export interface MdToWordRules {
   recognition?: import("./utils/recognition").Recognition;
-  multiPagePreview?: boolean;
   preset_id: string;
   name: string;
   description?: string;
@@ -217,7 +216,6 @@ export interface AppSettings {
   defaultEditorFontSize?: number;
   stripExportSpaces?: boolean;
   recognition?: import("./utils/recognition").Recognition;
-  multiPagePreview?: boolean;
   highlightPreviewActiveLine?: boolean;
   centerCaretOnInput?: boolean;
   caretAnchorPercent?: number;

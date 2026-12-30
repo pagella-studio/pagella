@@ -81,10 +81,10 @@ plugins/
 | --- | --- |
 | `api.registerRibbonButton({ id, label, title, onClick })` | 在工作台顶部工具栏右侧添加一个自定义按钮 |
 | `api.registerSidebarTab({ id, label, icon?, render(container), placement? })` | 在最左侧活动栏注册一个图标；点击后向右展开对应侧栏面板，再次点击同一图标收起。`placement` 为兼容旧插件保留，当前均按侧栏面板呈现。`render` 接收容器 DOM 节点并可返回卸载清理函数 |
-| `api.registerPreviewToolbarItem({ id, order, render(container) })` | 在 mord 工具栏中部（预览/排版控制与导出操作之间）挂载一个组件，`render` 接收容器 DOM 节点并可返回卸载清理函数 |
+| `api.registerPreviewToolbarItem({ id, order, render(container) })` | 在纸面编辑器底部的统计栏挂载一个组件，`render` 接收容器 DOM 节点并可返回卸载清理函数 |
 | `api.registerEditorCommand({ id, label, shortcut, run })` | 注册 CodeMirror 6 快捷键命令（如 `Ctrl-Alt-k`） |
-| `api.registerEditorCommand({ …, runOnPreviewSelection(snapshot) })` | 可选回调。选中 mord 预览文字时，同一命令可通过预览右键菜单和单段快捷键调用。`snapshot.selection.text` 是渲染后的选中文字，`from` / `to` 指向对应的 Markdown 源码范围。 |
-| `api.registerPreviewHook({ transformMarkdown(md) })` | 在 mord 预览前对文本做非破坏性变换 |
+| `api.registerEditorCommand({ …, runOnPreviewSelection(snapshot) })` | 旧版预览回调仅保留类型兼容。纸面与源码均调用编辑器命令的 run，可通过 api.editor.getSnapshot() 读取 Markdown 选区。 |
+| `api.registerPreviewHook({ transformMarkdown(md) })` | 仅用于内容统计前的文本变换，不改变纸面文字、分页和选区偏移 |
 | `api.getMarkdown()` / `api.setMarkdown(next)` | 读取或修改当前编辑器的 Markdown 全文 |
 | `api.getSelection()` / `api.replaceSelection(text)` | 读取当前编辑器选中文本或替换选区 |
 | `api.getActiveDoc()` | 获取当前打开文件信息（`path`、`name`、`stem`、`ext`、`direction`） |
@@ -129,9 +129,9 @@ plugins/
 - `fetch` 按 `remote` 抓取。`remoteInfo` 返回脱敏地址、远程分支、提交预览和地址校验值 `token`。`publish`、`setUpstream`、`pull`、`push`、`sync` 需要传入最新 `revision`、`remote`、远程分支名 `target` 和 `token`。`pull` 还需传入 `merge`，设为 true 时分叉可合并并停在提交前。`sync` 仅快进并推送当前分支。
 - 内置 `src/plugins/git/` 演示了侧栏面板、工作区订阅及 Git 接口的用法。Git 切换分支后调用 `api.git.refreshWorkspace()` 刷新文件树。
 
-### 预览内容统计接口
+### 纸面编辑器统计接口
 
-预览工具栏插件可直接订阅当前渲染文档的统计结果，无需自行解析 Markdown：
+工具栏插件可订阅当前编辑文档的统计结果，无需自行解析 Markdown：
 
 ```js
 exports.activate = function (api) {
@@ -153,9 +153,9 @@ exports.activate = function (api) {
 
 - `api.preview.getStats()` 返回 `{ pages, words, images, tables, formulas, hasDocument }`。
 - `api.preview.subscribeStats(listener)` 在分页测量完成或文档切换后推送新结果，返回取消订阅函数。
-- 页数来自当前 Word 分页预览的实际测量结果；字数只统计可见文字（含图题注与表题注，忽略 Markdown 标记、链接地址、裸 URL、Pandoc 属性、脚注标记、行内与块级公式）；图数、表数按预览块计数，跨页拆分的同一张表不会重复计数。
+- 页数来自纸面编辑器，长文档尚未显示的部分先按母版估算，源码模式下为 0。字数只统计可见文字（含图题注与表题注，忽略 Markdown 标记、链接地址、裸 URL、Pandoc 属性、脚注标记、行内与块级公式）；图数、表数按文档块计数，跨页拆分的同一张表不会重复计数。
 - `formulas` 仅统计单行/块级公式（`math_block`）：每个非空块级公式计 1 个，块级公式内的多行环境整体计 1 个；行内 `$...$` 公式不计入。跨页拆分不会重复计数。
-- 内置 `src/plugins/contentStats/` 展示了完整用法，并在预览工具栏显示当前文档的总页数、字数、图数、公式数和表数。
+- 内置 `src/plugins/contentStats/` 展示了完整用法，并在纸面底部显示当前文档的总页数、字数、图数、公式数和表数。
 
 ## 4. 自定义样式与统一配色契约 `styles.css`
 
@@ -169,7 +169,7 @@ Pagella 使用「明暗模式（`system` / `light` / `dark`）+ 配色方案（`
 | 分类 | 变量 | 用途 |
 | --- | --- | --- |
 | 表面与画布 | `--surface-0`、`--surface-1`、`--surface-2`、`--pagella-canvas` | 主内容区、侧栏/面板、次级填充、画布底色 |
-| 预览纸张 | `--pagella-paper-light`、`--pagella-paper-dark`、`--pagella-paper-ring-light`、`--pagella-paper-ring-dark` | `mord` 浅色/深色纸张底色与描边，随当前配色方案变化 |
+| 编辑器纸张 | `--pagella-paper-light`、`--pagella-paper-dark`、`--pagella-paper-ring-light`、`--pagella-paper-ring-dark` | 编辑区的浅色/深色纸张底色与描边，随当前配色方案变化 |
 | 边框与文本 | `--border-subtle`、`--text-primary`、`--text-secondary`、`--text-muted` | 分割线与三级文字 |
 | 品牌与交互 | `--pagella-accent`、`--pagella-accent-fill`、`--pagella-primary`、`--pagella-on-primary` | 强调色、悬浮/选中浅底、主按钮背景与前景（**注意**：`neutral` 深色下 `--pagella-accent` 为浅白，实心底色+文字请始终配对使用 `--pagella-primary` / `--pagella-on-primary`） |
 | 拖拽高亮 | `--drag-highlight`、`--drag-highlight-fill` | 拖放提示框与选框 |

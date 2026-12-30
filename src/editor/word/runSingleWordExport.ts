@@ -3,7 +3,7 @@ import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { WordExport } from "../../conversion/wordExport";
 import { t } from "../../i18n";
 import { buildSvgPngFallbackMap } from "../../utils/workspaceImages";
-import { emitAppEvent } from "../pluginManager";
+import { emitAppEvent } from "../../plugins/pluginManager";
 
 export const runSingleWordExport: WordExport = async ({
   document, engine, job, reviewReferences, saveOutputPath, recordHistory,

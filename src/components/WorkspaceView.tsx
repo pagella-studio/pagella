@@ -1859,7 +1859,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
           </div>
         )}
 
-        <button
+        <button data-new-markdown
           type="button"
           title={t("dock.newDoc")}
           aria-label={t("dock.newMarkdownDoc")}
@@ -1933,8 +1933,9 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       const targetSide = focusedSideRef.current;
       handledFocusNonceRef.current = focusWorkspaceTab.nonce;
       setOpenedOnDemandIds((prev) => new Set([...prev, onDemand.id]));
-      setDockGroups((current) => moveDockTab(current ?? groupsRef.current, key, targetSide));
-      setFocusedGroup(targetSide);
+      const newId = focusWorkspaceTab.side === "other" ? crypto.randomUUID() : undefined;
+      setDockGroups((current) => moveDockTab(current ?? groupsRef.current, key, targetSide, { newId }));
+      setFocusedGroup(newId ?? targetSide);
       onChangePreviewPanel(onDemand.id);
       return;
     }

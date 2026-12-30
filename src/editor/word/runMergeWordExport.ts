@@ -4,7 +4,7 @@ import type { MergeExportContext } from "../../conversion/wordExport";
 import { formatBackendError, t } from "../../i18n";
 import { buildSvgPngFallbackMap } from "../../utils/workspaceImages";
 import { folderKey, workspaceName } from "../../utils/workspaceSelection";
-import { emitAppEvent, type PluginApi } from "../pluginManager";
+import { emitAppEvent, type PluginApi } from "../../plugins/pluginManager";
 
 type MergeInput =
   | { kind: "file"; path: string; override_markdown: string }

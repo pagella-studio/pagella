@@ -8,7 +8,7 @@
 
 # Pagella
 
-Markdown writing, live pagination, and Word (`.docx`) typesetting for Windows.
+A Markdown editor for Windows with live Word formatting.
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Releases](https://github.com/pagella-studio/pagella/releases) · [Plugin SDK](PLUGIN_DEV.md)
 
@@ -32,8 +32,8 @@ Markdown remains the sole source of truth. Page dimensions, typography, headings
 
 ## Features
 
-- **Editor and preview (`mord`)** — CodeMirror 6 source editor with math syntax highlighting, document outline, and inline diff view. `mord` renders live paginated pages with synchronized scrolling across light and dark paper.
-- **Formatting and export** — Separate CJK and Latin font rules, line spacing, margins, three-line tables, figure grids, and running headers stored as reusable presets. Inline and display equations export as editable native Word math (OMML) with numbered `\tag` alignment. Inline bold exports as native Word formatting.
+- **Live editing** — Edit Markdown directly on pages laid out with your Word preset. Select across pages, edit table cells, and see headers, footers, and grouped figures as you write. Move the caret into formatted text to reveal the Markdown or switch to Source. Continued tables repeat their header row. Offscreen layout is estimated, and font substitution, equations and images can affect final page breaks in Word.
+- **Formatting and export** — Separate CJK and Latin font rules, line spacing, margins, three-line tables, figure grids, and running headers stored as reusable presets. Inline and display equations export as editable native Word math (OMML) with numbered `\tag` alignment. Inline bold exports as native Word formatting. A standalone note without headings exports without an extra chapter title unless a numbered caption or equation requires a chapter field.
 - **Multi-chapter export** — Assemble multiple chapter files with optional section headings into a single `.docx`, keeping figure, table, equation, and citation numbering linked across files.
 - **Cross-references** — Cross-file completion, inline ghost suggestions (`Tab` to accept), unresolved reference diagnostics, and `Ctrl+Click` bi-directional navigation.
 - **Workspace** — Multi-root folders, dynamic tab groups, detached windows, PDF browsing in the workspace explorer, built-in `PDFView` reader, live document statistics, an integrated Git panel with commit graph, and switchable light/dark modes with monochrome, sage, Folio, and Indigo color schemes.
@@ -58,7 +58,7 @@ Core capabilities ship built-in. Optional extensions are maintained in separate 
 
 | Extension | Description | Repository | License |
 | --- | --- | --- | --- |
-| **Columbia** | Workspace writing assistant via local ACP backends, supporting Markdown editor and mord preview context quoting. | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
+| **Columbia** | Workspace writing assistant via local ACP backends, supporting selection and line context from the editor. | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
 | **PDFdown** | Offline text-layer PDF to structured Markdown conversion. | [`pagella-studio/pdfdown`](https://github.com/pagella-studio/pdfdown) | AGPL-3.0 |
 | **Canvas** | Pan-and-zoom board for images and text fragments. | [`pagella-studio/canvas`](https://github.com/pagella-studio/canvas) | GPL-3.0 |
 
@@ -72,7 +72,7 @@ Official extensions—or any community plugin by `owner/repo`—can be installed
 
 1. Download `Pagella_<version>_x64-setup.exe` from [GitHub Releases](https://github.com/pagella-studio/pagella/releases/latest).
 2. Run the installer. All conversion dependencies are included.
-3. Open a folder, adjust formatting parameters in `mord`, and export single or merged `.docx` files.
+3. Open a Markdown file, adjust the preset from the editor toolbar, then export one or more files to `.docx`.
 
 Updates are fetched directly from GitHub Releases (preferring the incremental `win64-app.zip` patch when the bundled runtime matches, with silent NSIS fallback). An optional download mirror prefix can be set in **Settings → About → Update Source**.
 

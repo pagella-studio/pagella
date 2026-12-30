@@ -9,7 +9,7 @@ export const enSettings = {
   "settings.nav.appearance": "Appearance",
   "settings.nav.appearanceKeywords": "appearance theme light dark system color scheme palette neutral monochrome sage green folio indigo ink blue language locale english chinese 外观 主题 配色 语言",
   "settings.nav.editor": "Editor",
-  "settings.nav.editorKeywords": "editor markdown line numbers typewriter center caret auto save font size shortcut keybinding space highlight preview multi-page mord word caption recognition cross reference 编辑 快捷键 题注",
+  "settings.nav.editorKeywords": "editor markdown line numbers typewriter center caret auto save font size shortcut keybinding space highlight paper pagination word caption recognition cross reference 编辑 快捷键 题注",
   "settings.nav.envStatus": "Dependencies",
   "settings.nav.envStatusKeywords": "dependencies status environment check pandoc python venv pip install 依赖 环境",
   "settings.nav.envPaths": "Executables",
@@ -30,7 +30,7 @@ export const enSettings = {
   // Appearance & Language
   "settings.appearance.title": "Appearance",
   "settings.appearance.themeHeading": "Theme",
-  "settings.appearance.themeDesc": "Applies to the interface and preview only.",
+  "settings.appearance.themeDesc": "Applies to the interface and paper.",
   "settings.appearance.themeSystemTitle": "System",
   "settings.appearance.themeLightTitle": "Light",
   "settings.appearance.themeDarkTitle": "Dark",
@@ -44,20 +44,18 @@ export const enSettings = {
 
   // Editor settings
   "settings.editor.title": "Editor",
-  "settings.editor.viewHeading": "Source & Preview",
-  "settings.editor.lineNumbersTitle": "Line numbers",
+  "settings.editor.viewHeading": "Paper and source",
+  "settings.editor.lineNumbersTitle": "Source line numbers",
   "settings.editor.typewriterTitle": "Typewriter mode",
   "settings.editor.typewriterDesc": "Anchor the current line while typing or navigating by keyboard, within scroll limits.",
   "settings.editor.caretAnchorTitle": "Active line from top",
-  "settings.editor.multiPageTitle": "mord side-by-side pages",
-  "settings.editor.multiPageDesc": "At 70% zoom or lower, fit pages side by side as space allows.",
-  "settings.editor.highlightLineTitle": "Highlight the active line in preview",
+  "settings.editor.highlightLineTitle": "Highlight the active line on paper",
   "settings.editor.autoSaveTitle": "Auto Save",
   "settings.editor.autoSaveDesc": "Save existing local files about 1 second after typing stops.",
   "settings.editor.stripSpacesTitle": "Trim extra spaces on export",
   "settings.editor.stripSpacesDesc": "Trim extra spaces at CJK–Latin boundaries, near punctuation, and in table cells. Keep spaces between English words.",
-  "settings.editor.fontSizeTitle": "Default editor size (px)",
-  "settings.editor.fontSizeDesc": "Used at startup and when resetting the font size.",
+  "settings.editor.fontSizeTitle": "Default source font size (px)",
+  "settings.editor.fontSizeDesc": "Live editing uses the font size in the preset.",
 
   // Shortcuts manager
   "settings.shortcuts.title": "Keyboard Shortcuts",

@@ -170,7 +170,11 @@ test("changelog, core plugin metadata, and math completions are fully translated
     builtinSource.matchAll(/id:\s*CORE_PLUGIN_IDS\.([A-Z0-9_]+)/g),
     (m) => m[1],
   );
-  assert.ok(coreKeys.length >= 12, `expected >=12 core plugins, got ${coreKeys.length}`);
+  const declaredKeys = [...builtinSource.matchAll(/^  ([A-Z0-9_]+): /gm)].map(match => match[1]);
+  assert.ok(declaredKeys.length > 0);
+  assert.deepEqual([...coreKeys].sort(), declaredKeys.sort(), "every core plugin must have metadata");
+  assert.ok(!coreKeys.includes("MARKDOWN_EDITOR") && !coreKeys.includes("MORD"),
+    "native document surfaces must not appear in the plugin catalog");
   const enStart = builtinSource.indexOf("const CORE_PLUGINS_EN");
   assert.ok(enStart > 0, "expected CORE_PLUGINS_EN table in builtinPlugins.ts");
   const enBlock = builtinSource.slice(enStart);

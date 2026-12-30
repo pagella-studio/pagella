@@ -2339,6 +2339,70 @@ fn start_workspace_popup_drag(window: tauri::WebviewWindow, label: String) -> Re
     Ok(false)
 }
 
+#[cfg(target_os = "windows")]
+fn is_current_process_elevated() -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut ret_len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            (&mut elevation as *mut TOKEN_ELEVATION).cast(),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut ret_len,
+        );
+        CloseHandle(token);
+        ok != 0 && elevation.TokenIsElevated != 0
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_current_process_elevated() -> bool {
+    false
+}
+
+/// Isolate WebView2 user-data directories when running a dev build or an
+/// elevated process on Windows. Sharing a single WebView2 user-data folder
+/// between processes at different integrity levels (e.g. an elevated installed
+/// Pagella and a standard-user `pnpm dev:app` instance) breaks UIPI keyboard
+/// and IME routing even when pointer focus still updates the caret.
+fn webview_data_directory_for(
+    base: &Path,
+    is_dev: bool,
+    is_elevated: bool,
+) -> Option<PathBuf> {
+    match (is_dev, is_elevated) {
+        (false, false) => None,
+        (true, false) => Some(base.join("dev")),
+        (false, true) => Some(base.join("elevated")),
+        (true, true) => Some(base.join("dev-elevated")),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn resolve_webview_data_directory(identifier: &str) -> Option<PathBuf> {
+    if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some_and(|v| !v.is_empty()) {
+        return None;
+    }
+    let base = dirs::data_local_dir()?.join(identifier);
+    webview_data_directory_for(&base, cfg!(debug_assertions), is_current_process_elevated())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn resolve_webview_data_directory(_identifier: &str) -> Option<PathBuf> {
+    None
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     plugin_updater::cleanup_update_leftovers();
@@ -2358,7 +2422,14 @@ pub fn run() {
                 .cloned()
                 .ok_or("missing main window config")?;
             let app_handle = app.handle().clone();
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &main_config)?
+            let webview_data_dir = resolve_webview_data_directory(&app.config().identifier);
+            let popup_data_dir = webview_data_dir.clone();
+            let mut main_builder =
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &main_config)?;
+            if let Some(dir) = webview_data_dir {
+                main_builder = main_builder.data_directory(dir);
+            }
+            main_builder
                 .on_new_window(move |url, features| {
                     if url.as_str() != "about:blank" {
                         return tauri::webview::NewWindowResponse::Deny;
@@ -2371,7 +2442,7 @@ pub fn run() {
                             break candidate;
                         }
                     };
-                    let builder = tauri::WebviewWindowBuilder::new(
+                    let mut builder = tauri::WebviewWindowBuilder::new(
                         &app_handle,
                         label,
                         tauri::WebviewUrl::External(url.clone()),
@@ -2385,6 +2456,9 @@ pub fn run() {
                         let _ = window.set_title(&title);
                     })
                     .title("Pagella");
+                    if let Some(dir) = popup_data_dir.clone() {
+                        builder = builder.data_directory(dir);
+                    }
                     match builder.build() {
                         Ok(window) => tauri::webview::NewWindowResponse::Create { window },
                         Err(err) => {
@@ -2542,6 +2616,24 @@ mod plugin_resolution_tests {
         assert_eq!(parse_hex_colorref("1B1814"), None);
         assert_eq!(parse_hex_colorref("#12345"), None);
         assert_eq!(parse_hex_colorref("#zzzzzz"), None);
+    }
+
+    #[test]
+    fn webview_data_directory_isolates_dev_and_elevated_sessions() {
+        let base = Path::new("app.pagella.desktop");
+        assert_eq!(webview_data_directory_for(base, false, false), None);
+        assert_eq!(
+            webview_data_directory_for(base, true, false),
+            Some(base.join("dev"))
+        );
+        assert_eq!(
+            webview_data_directory_for(base, false, true),
+            Some(base.join("elevated"))
+        );
+        assert_eq!(
+            webview_data_directory_for(base, true, true),
+            Some(base.join("dev-elevated"))
+        );
     }
 
     #[test]

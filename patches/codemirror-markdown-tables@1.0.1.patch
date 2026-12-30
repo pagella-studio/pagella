@@ -2,7 +2,21 @@ diff --git a/dist/codemirror-markdown-tables.js b/dist/codemirror-markdown-table
 index 1e666254fb0661a1fb9e0c4fedf864b51d071723..7881bd7c3808747b585c2a2dde7889baa04452af 100644
 --- a/dist/codemirror-markdown-tables.js
 +++ b/dist/codemirror-markdown-tables.js
-@@ -7663,7 +7663,7 @@ function is(e, t = []) {
+@@ -7536,7 +7536,12 @@
+    * May be called again to redestroy after the widget has been recreated.
+    */
+   destroy(t) {
+-    this.destroyWidgetElement?.(), this.destroyWidgetElement = void 0, this.widgetElement = void 0, this.height = Gi;
++    // A new page margin may move the same widget into a different block.
++    // Let CodeMirror finish reconciling before tearing down a reused table.
++    queueMicrotask(() => {
++      if (t !== this.widgetElement || t.isConnected) return;
++      this.destroyWidgetElement?.(), this.destroyWidgetElement = void 0, this.widgetElement = void 0, this.height = Gi;
++    });
+   }
+   create(t) {
+     const n = un(t.dom).createElement("div");
+@@ -7663,7 +7668,7 @@ function is(e, t = []) {
        continue;
      }
      const l = sf(r, e);
@@ -11,12 +25,12 @@ index 1e666254fb0661a1fb9e0c4fedf864b51d071723..7881bd7c3808747b585c2a2dde7889ba
    }
    return { spans: o, formatting: i, complete: Ds(e) };
  }
-@@ -7844,7 +7844,7 @@ const Af = ({
+@@ -7844,7 +7849,7 @@ const Af = ({
    transactions: o,
    view: i
  }) => {
 -  if (!t && !n && Rf(e) || o.some((a) => di(a))) return;
-+  if (!t || o.some((a) => di(a))) return;
++  if (!t || o.some((a) => di(a) || a.isUserEvent("sync.external"))) return;
    const { formatting: r } = fe(e);
    if (eo(r)) return;
    const l = gr.of(r, e.doc.length, e.lineBreak), s = e.selection.map(l);

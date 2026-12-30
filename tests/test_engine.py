@@ -38,6 +38,23 @@ def _spacing_val(p_el, attr: str):
 
 
 class EngineTemplateTests(unittest.TestCase):
+    def test_plain_note_does_not_gain_a_heading_but_chapter_fields_keep_their_anchor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for index, (body, needs_heading) in enumerate([
+                ("正文第一段。\r\n\r\n第二段。", False),
+                (r"$$x=1 \tag{1-1}$$", True),
+                ("![表 1-1 参数]\n\n| 列名 |\n| --- |\n| 数值 |", True),
+            ]):
+                source = root / f"note{index}.md"
+                source.write_text(body, encoding="utf-8")
+                out = source.with_suffix(".docx")
+                convert_md_to_docx(source, out, default_md_to_word_rules(), find_pandoc())
+                doc = Document(out)
+                self.assertEqual(any(p.style.name == "Heading 1" for p in doc.paragraphs), needs_heading)
+                if not needs_heading:
+                    self.assertEqual([p.text for p in doc.paragraphs], ["正文第一段。", "第二段。"])
+
     def test_display_equations_use_available_width_and_preserve_aligned_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

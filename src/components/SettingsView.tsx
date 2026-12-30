@@ -1092,38 +1092,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="px-4 py-3.5 flex items-center justify-between gap-6">
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-(--text-primary)">
-                      {t("settings.editor.multiPageTitle")}
-                    </div>
-                    <div className="text-[12px] text-(--text-secondary) mt-0.5">
-                      {t("settings.editor.multiPageDesc")}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.multiPagePreview !== false}
-                    onClick={() =>
-                      onUpdateSettings({
-                        multiPagePreview: !(
-                          settings.multiPagePreview !== false
-                        ),
-                      })
-                    }
-                    className="pagella-switch-track relative w-10 h-5.5 rounded-full transition-colors cursor-pointer shrink-0"
-                  >
-                    <span
-                      className={`absolute top-0.5 left-0.5 w-4.5 h-4.5 rounded-full shadow-xs transition-transform ${
-                        settings.multiPagePreview !== false
-                          ? "translate-x-4.5"
-                          : "translate-x-0"
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                <div className="px-4 py-3.5 flex items-center justify-between gap-6">
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-(--text-primary)">
                       {t("settings.editor.highlightLineTitle")}
                     </div>
                   </div>

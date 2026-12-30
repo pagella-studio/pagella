@@ -8,7 +8,7 @@
 
 # Pagella
 
-面向 Windows 的 Markdown 写作、实时分页预览与 Word（`.docx`）排版工具。
+在 Windows 上按 Word 版式实时编辑 Markdown。
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [发行版](https://github.com/pagella-studio/pagella/releases) · [插件开发文档](PLUGIN_DEV.md)
 
@@ -32,8 +32,8 @@ Markdown 源文件是唯一的事实来源。纸张尺寸、中西文字体、�
 
 ## 功能
 
-- **编辑与预览（`mord`）** — 基于 CodeMirror 6 的源码编辑器，支持公式高亮、文档大纲与内嵌 Diff；`mord` 按实际纸张尺寸实时分页，支持源码行级同步与深浅纸张切换。
-- **排版与导出** — 中西文字体分离写入、行距与页边距、三线表、两列子图与页眉页码均以参数预设保存；行内与独立公式导出为可编辑的 Word 原生公式（OMML）并自动对齐编号。行内加粗导出为 Word 原生格式。
+- **实时排版** — 直接在按 Word 母版分页的纸张上编辑 Markdown，跨页选择文字、编辑表格，查看页眉页脚和组合图。光标进入格式化内容时显示 Markdown 标记，也可切换到源码模式。跨页表格会重复表头。未显示的区域会先估算版式，字体替换、公式和图片也可能影响 Word 的最终分页。
+- **排版与导出** — 中西文字体分离写入、行距与页边距、三线表、两列子图与页眉页码均以参数预设保存；行内与独立公式导出为可编辑的 Word 原生公式（OMML）并自动对齐编号。行内加粗导出为 Word 原生格式。单篇无标题文档仅在图表或公式编号需要章节域时补充章标题。
 - **合并导出** — 勾选排序多篇章节文档并插入分章标题，合并输出为单一 `.docx`，跨文件的图、表、公式编号与交叉引用保持联动。
 - **交叉引用** — 支持跨文件补全、行内灰色写作建议（Tab 采纳）、缺失目标提示与 `Ctrl + 左键` 双向跳转。
 - **工作区** — 支持多目录工作区、动态标签分栏与独立窗口停靠、资源管理器中的 PDF 文件浏览、内置 `PDFView` 阅读器、实时文档统计、带提交图的 Git 面板，以及浅色/深色模式与经典黑白、灰绿、Folio、Indigo 四套界面配色。
@@ -58,7 +58,7 @@ Markdown 源文件是唯一的事实来源。纸张尺寸、中西文字体、�
 
 | 扩展 | 说明 | 仓库 | 协议 |
 | --- | --- | --- | --- |
-| **Columbia** | 基于本机 ACP 后端的工作区写作助手，支持引用 Markdown 编辑器与 mord 预览中的选区或当前行。 | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
+| **Columbia** | 基于本机 ACP 后端的工作区写作助手，支持引用编辑器中的选区或当前行。 | [`pagella-studio/columbia`](https://github.com/pagella-studio/columbia) | GPL-3.0 |
 | **PDFdown** | 将文字型 PDF 离线转换为结构化 Markdown。 | [`pagella-studio/pdfdown`](https://github.com/pagella-studio/pdfdown) | AGPL-3.0 |
 | **Canvas** | 可平移缩放的自由画布，摆放图片与文本片段。 | [`pagella-studio/canvas`](https://github.com/pagella-studio/canvas) | GPL-3.0 |
 
@@ -72,7 +72,7 @@ Markdown 源文件是唯一的事实来源。纸张尺寸、中西文字体、�
 
 1. 前往 [GitHub Releases](https://github.com/pagella-studio/pagella/releases/latest) 下载 `Pagella_<version>_x64-setup.exe`。
 2. 运行安装程序，文档转换依赖已随包内置。
-3. 打开工作区目录，在 `mord` 中配置母版预设，导出单篇或合并 `.docx`。
+3. 打开 Markdown 文档，在编辑器工具栏调整排版，按需导出单篇或合并导出 `.docx`。
 
 程序与外部插件默认直连 GitHub Releases 检查更新（运行时版本兼容时优先下载增量包 `win64-app.zip`，否则回退至静默 NSIS 安装包）；如需加速，可在 **「设置 → 关于 → 更新源」** 填写可选下载镜像前缀。
 

@@ -2,11 +2,8 @@ import type { CorePluginInfo } from "../types";
 import type { ResolvedLocale } from "../i18n";
 import type { ReleaseNoteEntry } from "../changelog";
 import type { CorePluginApi } from "./pluginManager";
-import { activateMarkdownEditor } from "./markdownEditor/markdownEditorContribution";
-import { MARKDOWN_EDITOR_PLUGIN_ID } from "./markdownEditor/markdownEditorCommands";
 import { activateWorkspaceExplorer, WORKSPACE_EXPLORER_PLUGIN_ID } from "./workspaceExplorer/workspaceExplorerContribution";
 import { activatePdfView, PDF_VIEW_ID } from "./pdfView/contribution";
-import { activateMord, MORD_PLUGIN_ID } from "./mord/mordContribution";
 import { activateEditorSearch, EDITOR_SEARCH_PLUGIN_ID } from "./editorSearch/editorSearchContribution";
 import { activateEditorDiff, EDITOR_DIFF_PLUGIN_ID } from "./editorDiff/editorDiffContribution";
 import { activateOutline } from "./outline/DocumentOutline";
@@ -22,7 +19,6 @@ export interface CorePluginDefinition extends CorePluginInfo {
 }
 
 export const CORE_PLUGIN_IDS = {
-  MARKDOWN_EDITOR: MARKDOWN_EDITOR_PLUGIN_ID,
   WORKSPACE_EXPLORER: WORKSPACE_EXPLORER_PLUGIN_ID,
   OUTLINE: "core.outline",
   EDITOR_SEARCH: EDITOR_SEARCH_PLUGIN_ID,
@@ -31,7 +27,6 @@ export const CORE_PLUGIN_IDS = {
   CROSS_REFERENCE: CROSS_REFERENCE_PLUGIN_ID,
   WRITING_SUGGESTIONS: WRITING_SUGGESTIONS_PLUGIN_ID,
   PDF_VIEW: PDF_VIEW_ID,
-  MORD: MORD_PLUGIN_ID,
   CONTENT_STATS: CONTENT_STATS_PLUGIN_ID,
   GIT: GIT_PLUGIN_ID,
 } as const;
@@ -39,43 +34,6 @@ export const CORE_PLUGIN_IDS = {
 void QUICK_OPEN_COMMAND_ID;
 
 export const CORE_PLUGINS: CorePluginDefinition[] = [
-  {
-    id: CORE_PLUGIN_IDS.MARKDOWN_EDITOR,
-    name: "Markdown 编辑器",
-    version: "1.1.1",
-    category: "编辑",
-    description: "分栏编辑，支持独立窗口、语法高亮和公式补全",
-    capabilities: ["源码编辑", "编辑快捷键", "公式补全", "上下分屏", "独立窗口"],
-    changelog: [
-      {
-        version: "1.1.1",
-        date: "2026-12-29",
-        summary: "统一编辑器工具栏、标签和分栏样式",
-        items: [
-          { tag: "ui", text: "统一编辑器工具栏、标签和分栏样式" },
-        ],
-      },
-      {
-        version: "1.1.0",
-        date: "2026-12-28",
-        summary: "长文键入性能优化与分屏动效",
-        items: [
-          { tag: "perf", text: "合并状态同步、将公式高亮限定至可视区域并缓存公式/代码定界上下文，显著降低长文键入延迟" },
-          { tag: "ui", text: "为上下分屏补充平滑展开与收起动效" },
-        ],
-      },
-      {
-        version: "1.0.0",
-        date: "2026-12-27",
-        summary: "初始版本",
-        items: [
-          { tag: "feat", text: "支持三栏布局、上下分屏、独立窗口与公式语法高亮及补全" },
-        ],
-      },
-    ],
-    required: true,
-    activate: activateMarkdownEditor,
-  },
   {
     id: CORE_PLUGIN_IDS.WORKSPACE_EXPLORER,
     name: "工作区资源管理器",
@@ -318,50 +276,6 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
     activate: activatePdfView,
   },
   {
-    id: CORE_PLUGIN_IDS.MORD,
-    name: "mord",
-    version: "1.1.2",
-    category: "排版与导出",
-    description: "Word 排版、分页预览和合并导出",
-    capabilities: ["实时分页预览", "内嵌排版栏", "程序生成母版", "单篇导出", "合并导出"],
-    changelog: [
-      {
-        version: "1.1.2",
-        date: "2026-12-29",
-        summary: "修复长文档分页预览",
-        items: [
-          { tag: "fix", text: "修复 mord 预览截断长文档、长段落和跨页表格的问题，使预览统计覆盖完整文档。" },
-        ],
-      },
-      {
-        version: "1.1.1",
-        date: "2026-12-29",
-        summary: "重排导出、文档统计和缩放入口，固定排版标签切换时的工具栏高度",
-        items: [
-          { tag: "ui", text: "重排导出、文档统计和缩放入口，固定排版标签切换时的工具栏高度" },
-        ],
-      },
-      {
-        version: "1.1.0",
-        date: "2026-12-28",
-        summary: "分页缓存与高帧率缩放",
-        items: [
-          { tag: "perf", text: "缓存行内渲染 HTML、块级实测高度与跨页分段高度，按页隔离光标高亮重渲染" },
-          { tag: "perf", text: "侧边栏与分栏缩放改为单层 GPU 合成缩放，显著提升缩放流畅度" },
-        ],
-      },
-      {
-        version: "1.0.0",
-        date: "2026-12-27",
-        summary: "初始版本",
-        items: [
-          { tag: "feat", text: "支持实时分页预览、程序生成母版、原生 Word 公式与多章节合并导出" },
-        ],
-      },
-    ],
-    activate: activateMord,
-  },
-  {
     id: CORE_PLUGIN_IDS.CONTENT_STATS,
     name: "内容统计",
     version: "1.0.1",
@@ -426,39 +340,6 @@ type CorePluginLocaleOverride = {
 };
 
 const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
-  [CORE_PLUGIN_IDS.MARKDOWN_EDITOR]: {
-    name: "Markdown Editor",
-    category: "Editing",
-    description: "Split editing, detached windows, syntax highlighting, and math completion",
-    capabilities: ["Source Editing", "Editing Shortcuts", "Math Completions", "Split View", "Detached Windows"],
-    changelog: [
-      {
-        version: "1.1.1",
-        date: "2026-12-29",
-        summary: "Aligned editor toolbars, tabs, and split pane styles",
-        items: [
-          { tag: "ui", text: "Aligned editor toolbars, tabs, and split pane styles" },
-        ],
-      },
-      {
-        version: "1.1.0",
-        date: "2026-12-28",
-        summary: "Long-document typing performance and split-view motion",
-        items: [
-          { tag: "perf", text: "Batched state sync, viewport-only math highlighting, and cached delimiter context to eliminate keystroke lag on long documents" },
-          { tag: "ui", text: "Added smooth expand/collapse motion for stacked split editors" },
-        ],
-      },
-      {
-        version: "1.0.0",
-        date: "2026-12-27",
-        summary: "Initial release",
-        items: [
-          { tag: "feat", text: "Three-pane layouts, vertical split view, detached windows, math highlighting, and LaTeX completions" },
-        ],
-      },
-    ],
-  },
   [CORE_PLUGIN_IDS.WORKSPACE_EXPLORER]: {
     name: "Workspace Explorer",
     category: "Workspace",
@@ -672,47 +553,6 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
         summary: "Initial release",
         items: [
           { tag: "feat", text: "Paginated viewing, thumbnail sidebar, Ctrl+Wheel smooth zoom, text selection, and paper theme toggle" },
-        ],
-      },
-    ],
-  },
-  [CORE_PLUGIN_IDS.MORD]: {
-    name: "mord",
-    category: "Typesetting & Export",
-    description: "Word formatting, paginated preview, and merged export",
-    capabilities: ["Live Paginated Preview", "Embedded Format Bar", "Programmatic Template", "Single Export", "Merge Export"],
-    changelog: [
-      {
-        version: "1.1.2",
-        date: "2026-12-29",
-        summary: "Fix pagination for long documents",
-        items: [
-          { tag: "fix", text: "Fix clipped content in long documents, paragraphs, and multi-page tables in mord, and count the full document in preview statistics." },
-        ],
-      },
-      {
-        version: "1.1.1",
-        date: "2026-12-29",
-        summary: "Reorganized export, statistics, and zoom controls and stabilized typesetting toolbar height across tabs",
-        items: [
-          { tag: "ui", text: "Reorganized export, statistics, and zoom controls and stabilized typesetting toolbar height across tabs" },
-        ],
-      },
-      {
-        version: "1.1.0",
-        date: "2026-12-28",
-        summary: "Pagination cache and smooth resize zoom",
-        items: [
-          { tag: "perf", text: "Cached inline HTML, block heights, and paragraph splits while isolating active-line re-renders per page" },
-          { tag: "perf", text: "GPU-composited live zoom during sidebar and pane resizing" },
-        ],
-      },
-      {
-        version: "1.0.0",
-        date: "2026-12-27",
-        summary: "Initial release",
-        items: [
-          { tag: "feat", text: "Live paginated preview, programmatic Word templates, native equations, and multi-chapter merge export" },
         ],
       },
     ],

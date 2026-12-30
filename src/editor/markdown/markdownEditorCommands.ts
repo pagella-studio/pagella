@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { editorDocumentPath } from "../../documents/editorDocumentPath";
 import { getLocale, t, type MessageKey } from "../../i18n";
 import { getMathCompletions, isPositionInMath } from "../../utils/mathCompletions";
-import type { CorePluginApi } from "../pluginManager";
+import type { CorePluginApi, PluginHostBridge } from "../../plugins/pluginManager";
 import {
   insertCaption,
   insertImage,
@@ -12,9 +12,9 @@ import {
   toggleHeadingLevel,
   toggleHtmlComment,
   toggleInlineWrap,
-} from "../shortcuts";
+} from "../../plugins/shortcuts";
 
-export const MARKDOWN_EDITOR_PLUGIN_ID = "core.markdown-editor";
+export const EDITOR_COMMAND_NAMESPACE = "core.markdown-editor";
 export const HEADING_LEVELS = [1, 2, 3, 4] as const;
 const HEADING_KEYS: readonly MessageKey[] = [
   "editor.cmd.heading1",
@@ -24,32 +24,32 @@ const HEADING_KEYS: readonly MessageKey[] = [
 ];
 
 export const LEGACY_EDITOR_COMMAND_IDS = new Map<string, string>([
-  ["core.md-shortcuts:bold", `${MARKDOWN_EDITOR_PLUGIN_ID}:bold`],
-  ["core.text-format:bold", `${MARKDOWN_EDITOR_PLUGIN_ID}:bold`],
-  ["core.md-shortcuts:comment", `${MARKDOWN_EDITOR_PLUGIN_ID}:comment`],
-  ["core.text-format:comment", `${MARKDOWN_EDITOR_PLUGIN_ID}:comment`],
+  ["core.md-shortcuts:bold", `${EDITOR_COMMAND_NAMESPACE}:bold`],
+  ["core.text-format:bold", `${EDITOR_COMMAND_NAMESPACE}:bold`],
+  ["core.md-shortcuts:comment", `${EDITOR_COMMAND_NAMESPACE}:comment`],
+  ["core.text-format:comment", `${EDITOR_COMMAND_NAMESPACE}:comment`],
   ...HEADING_LEVELS.flatMap((level): [string, string][] => {
-    const target = `${MARKDOWN_EDITOR_PLUGIN_ID}:heading-${level}`;
+    const target = `${EDITOR_COMMAND_NAMESPACE}:heading-${level}`;
     return [
       [`core.outline:heading-${level}`, target],
       [`core.md-shortcuts:heading-${level}`, target],
       [`core.ribbon-heading:heading-${level}`, target],
     ];
   }),
-  ["core.md-shortcuts:table", `${MARKDOWN_EDITOR_PLUGIN_ID}:table`],
-  ["core.ribbon-table:table", `${MARKDOWN_EDITOR_PLUGIN_ID}:table`],
-  ["core.ribbon-table:figure-caption", `${MARKDOWN_EDITOR_PLUGIN_ID}:figure-caption`],
-  ["core.ribbon-table:table-caption", `${MARKDOWN_EDITOR_PLUGIN_ID}:table-caption`],
-  ["core.md-shortcuts:image", `${MARKDOWN_EDITOR_PLUGIN_ID}:image`],
-  ["core.ribbon-image:image", `${MARKDOWN_EDITOR_PLUGIN_ID}:image`],
-  ["core.md-shortcuts:inline-math", `${MARKDOWN_EDITOR_PLUGIN_ID}:inline-math`],
-  ["core.ribbon-math:inline-math", `${MARKDOWN_EDITOR_PLUGIN_ID}:inline-math`],
-  ["core.md-shortcuts:block-math", `${MARKDOWN_EDITOR_PLUGIN_ID}:block-math`],
-  ["core.ribbon-math:block-math", `${MARKDOWN_EDITOR_PLUGIN_ID}:block-math`],
+  ["core.md-shortcuts:table", `${EDITOR_COMMAND_NAMESPACE}:table`],
+  ["core.ribbon-table:table", `${EDITOR_COMMAND_NAMESPACE}:table`],
+  ["core.ribbon-table:figure-caption", `${EDITOR_COMMAND_NAMESPACE}:figure-caption`],
+  ["core.ribbon-table:table-caption", `${EDITOR_COMMAND_NAMESPACE}:table-caption`],
+  ["core.md-shortcuts:image", `${EDITOR_COMMAND_NAMESPACE}:image`],
+  ["core.ribbon-image:image", `${EDITOR_COMMAND_NAMESPACE}:image`],
+  ["core.md-shortcuts:inline-math", `${EDITOR_COMMAND_NAMESPACE}:inline-math`],
+  ["core.ribbon-math:inline-math", `${EDITOR_COMMAND_NAMESPACE}:inline-math`],
+  ["core.md-shortcuts:block-math", `${EDITOR_COMMAND_NAMESPACE}:block-math`],
+  ["core.ribbon-math:block-math", `${EDITOR_COMMAND_NAMESPACE}:block-math`],
   ["core.md-shortcuts:cross-ref", "core.cross-reference:insert"],
 ]);
 
-const completeMath: CompletionSource = (context) => {
+export const completeMath: CompletionSource = (context) => {
   const typed = context.matchBefore(/\\[A-Za-z]*$/);
   if (!typed && !context.explicit) return null;
   if (!isPositionInMath(context.state, context.pos)) return null;
@@ -60,9 +60,10 @@ const completeMath: CompletionSource = (context) => {
   };
 };
 
-export function registerMarkdownEditorCommands(api: CorePluginApi) {
-  api.registerEditorCompletionSource(completeMath);
+type EditorCommands = Pick<PluginHostBridge, "getEditorView" | "getActiveDoc">
+  & Pick<CorePluginApi, "registerCommand" | "getRecognition">;
 
+export function registerMarkdownEditorCommands(api: EditorCommands) {
   const register = (
     id: string,
     labelKey: MessageKey,
@@ -77,7 +78,7 @@ export function registerMarkdownEditorCommands(api: CorePluginApi) {
       shortcut,
       showInEditorMenu,
       run: (origin) => {
-        const view = origin ?? api.editor.getView();
+        const view = origin ?? api.getEditorView();
         if (view) run(view);
       },
     });

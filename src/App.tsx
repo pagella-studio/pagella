@@ -95,14 +95,17 @@ import { QUICK_OPEN_COMMAND_ID } from "./plugins/quickOpen/QuickOpenModal";
 import { CORE_PLUGINS } from "./plugins/builtinPlugins";
 import { APP_GITHUB_REPO, resolvePluginUpdateSource } from "./plugins/officialCatalog";
 import type { EditorToolRequest } from "./plugins/workspaceTabs";
-import { cancelEditorReview, openEditorReview } from "./plugins/markdownEditor/editorReview";
+import { cancelEditorReview, openEditorReview } from "./editor/markdown/editorReview";
 import { editorDocumentPath } from "./documents/editorDocumentPath";
 import { findSingleShortcutCommand, isBrowserReloadShortcut } from "./plugins/shortcuts";
 import { isTextInputHistoryShortcut } from "./utils/textInputShortcuts";
 import { createShortcutSequenceHandler } from "./plugins/shortcutSequences";
 import { PreviewServicesContext } from "./plugins/previewContext";
-import { MORD_PLUGIN_ID, MORD_TAB_ID, MERGE_EXPORT_OPEN_COMMAND } from "./plugins/mord/mordContribution";
-import { LEGACY_EDITOR_COMMAND_IDS } from "./plugins/markdownEditor/markdownEditorCommands";
+import { WORD_COMMAND_NAMESPACE, MERGE_EXPORT_OPEN_COMMAND } from "./editor/word/wordCommands";
+import { documentTabs } from "./editor/documentTabs";
+import { runSingleWordExport } from "./editor/word/runSingleWordExport";
+import { runMergeWordExport } from "./editor/word/runMergeWordExport";
+import { EDITOR_COMMAND_NAMESPACE, LEGACY_EDITOR_COMMAND_IDS } from "./editor/markdown/markdownEditorCommands";
 
 const STATE_VERSION = 14;
 const CANVAS_PLUGIN_ID = "canvas";
@@ -110,6 +113,8 @@ const LEGACY_CANVAS_PLUGIN_ID = "enhanced-clipboard";
 const LEGACY_INFINITE_CANVAS_PLUGIN_ID = "infinite-canvas";
 
 const LEGACY_MORD_CORE_IDS = new Set([
+  WORD_COMMAND_NAMESPACE,
+  EDITOR_COMMAND_NAMESPACE,
   "core.text-format",
   "core.ribbon-heading",
   "core.ribbon-table",
@@ -122,7 +127,7 @@ const LEGACY_MORD_CORE_IDS = new Set([
 ]);
 
 function migratePreviewPanelId(id: string): string {
-  if (id === "word") return MORD_TAB_ID;
+  if (id === "word" || id === "mord") return "editor";
   for (const legacyId of [LEGACY_CANVAS_PLUGIN_ID, LEGACY_INFINITE_CANVAS_PLUGIN_ID]) {
     const previousPrefix = `${legacyId}:`;
     if (id.startsWith(previousPrefix)) return `${CANVAS_PLUGIN_ID}:${id.slice(previousPrefix.length)}`;
@@ -134,9 +139,7 @@ function migrateDisabledCorePluginIds(ids: string[]): string[] {
   const next = new Set<string>();
   for (const id of ids) {
     if (typeof id !== "string") continue;
-    if (id === "core.word-preview-export") {
-      next.add(MORD_PLUGIN_ID);
-    } else if (!LEGACY_MORD_CORE_IDS.has(id)) {
+    if (!LEGACY_MORD_CORE_IDS.has(id)) {
       next.add(id);
     }
   }
@@ -206,7 +209,7 @@ export default function App() {
   const [workspacePanelCount, setWorkspacePanelCount] = useState<WorkspacePaneCount>(1);
   const [workspacePaneWidths, setWorkspacePaneWidths] = useState<number[]>([48, 52]);
   const [workspaceDockLayout, setWorkspaceDockLayout] = useState<SavedDockGroup[]>();
-  const [previewPanelId, setPreviewPanelId] = useState(MORD_TAB_ID);
+  const [previewPanelId, setPreviewPanelId] = useState("editor");
   const [workspaceTabFocus, setWorkspaceTabFocus] = useState<{ id?: string; filePath?: string; side?: "other"; nonce: number } | null>(null);
   const [settingsPageFocus, setSettingsPageFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [previewPanelOrder, setPreviewPanelOrder] = useState<string[]>([]);
@@ -359,14 +362,13 @@ export default function App() {
     editorExtensions: [],
     editorCompletionSources: [],
     referenceProvider: null,
-    wordExport: null,
-    mergeExport: null,
     exporters: [],
     runtimeErrors: {},
   });
   const workspaceTrees = useMemo(() => markdownTree(fileTrees), [fileTrees]);
+  const workspaceSurfaces = useMemo(() => [...documentTabs, ...pluginRuntime.workspaceTabs], [pluginRuntime.workspaceTabs]);
   const { filters, openViewer, updateViewerPaths, workspaceTabs } = useFileViewerTabs(
-    pluginRuntime.workspaceTabs, pluginRuntime.fileViewers,
+    workspaceSurfaces, pluginRuntime.fileViewers,
   );
   const [loadingPlugins, setLoadingPlugins] = useState(false);
   const [pluginToast, setPluginToast] = useState("");
@@ -870,7 +872,6 @@ export default function App() {
                 ps.defaultEditorFontSize ?? DEFAULT_SETTINGS.defaultEditorFontSize,
               stripExportSpaces: ps.stripExportSpaces ?? DEFAULT_SETTINGS.stripExportSpaces,
               recognition: ps.recognition,
-              multiPagePreview: ps.multiPagePreview ?? true,
               highlightPreviewActiveLine:
                 ps.highlightPreviewActiveLine ?? DEFAULT_SETTINGS.highlightPreviewActiveLine,
               centerCaretOnInput:
@@ -1726,13 +1727,19 @@ export default function App() {
     workspace_folders: workspaceFoldersRef.current,
   });
 
+  // A command can run before the editor's debounced workspace update.
+  const exportDocument = () => {
+    const tab = activeEditorTabRef.current;
+    const snapshot = pluginBridgeRef.current?.getEditorSnapshot();
+    return tab && snapshot?.docId === tab.id ? { ...tab, content: snapshot.markdown } : tab;
+  };
+
   const handleRunConvert = async () => {
-    const document = activeEditorTabRef.current;
-    const run = pluginRuntimeRef.current.wordExport;
-    if (!document || !run) return;
+    const document = exportDocument();
+    if (!document || document.loading) return;
     await runConversionJob("single", async (job) => {
       try {
-        await run({
+        await runSingleWordExport({
           document,
           engine: getWordEngineOptions(),
           job,
@@ -1748,17 +1755,23 @@ export default function App() {
   };
 
   const handleRunMergeConvert = async (options: MergeExportOptions, onReviewJump: () => void): Promise<boolean> => {
-    const run = pluginRuntimeRef.current.mergeExport;
-    if (!run) return false;
+    const bridge = pluginBridgeRef.current!;
     return (await runConversionJob("merge", async (job) => {
       try {
-        return await run({
+        return await runMergeWordExport({
           options,
           onReviewJump,
           engine: getWordEngineOptions(),
           job,
           reviewReferences: checkReferences,
-        });
+        }, {
+          getTrees: bridge.getWorkspaceTrees,
+          getOpenTabs: () => {
+            const active = exportDocument();
+            return bridge.getOpenTabs().map(tab => active?.id === tab.id ? active : tab);
+          },
+          readFile: bridge.readFile,
+        }, showPluginToast);
       } catch (error) {
         job.fail(error);
         showPluginToast(tr("app.mergeExportFailed", { error: String(error) }));
@@ -1839,6 +1852,7 @@ export default function App() {
     actions: pluginRuntime.previewActions,
     exporters: pluginRuntime.exporters,
     conversion: conversionStatus,
+    runWordExport: () => runConvertBridgeRef.current(),
   }), [
     activeMdPreset,
     availableFonts,

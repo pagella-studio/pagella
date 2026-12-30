@@ -16,7 +16,7 @@ export interface ContentStatBlock {
 const CJK_CHAR_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/g;
 const LATIN_WORD_RE =
   /[A-Za-z0-9\u00c0-\u024f]+(?:['’-][A-Za-z0-9\u00c0-\u024f]+)*(?:\.\d+)*/g;
-// Mirrors WordLivePreview's inline tokenizer: code spans win over math tokens,
+// Code spans win over math tokens,
 // and a double-dollar token inside a paragraph is rendered literally, not as math.
 const INLINE_MATH_TOKEN_RE =
   /\$\$[\s\S]+?\$\$|\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$/g;
@@ -64,7 +64,7 @@ export function countInlineFormulas(text: string): number {
   return count;
 }
 
-/** Count from the preview parser's source blocks so split pages never double-count. */
+/** Count from the document's source blocks so split pages never double-count. */
 export function countPreviewBlocks(blocks: ContentStatBlock[]): Omit<PreviewRenderStats, "pages"> {
   let words = 0;
   let images = 0;

@@ -1733,10 +1733,26 @@ html[data-motion="off"] *::after {
   }
 }
 .pagella-editor-toolbar {
+  container-type: inline-size;
   background: transparent;
   margin-inline: 10px;
   padding-inline: 3px;
   border-bottom: 1px solid var(--border-subtle);
+}
+@container (max-width: 900px) {
+  .pagella-editor-actions .pagella-zoom-controls { display: none; }
+}
+@container (max-width: 760px) {
+  .pagella-editor-actions .pagella-format-controls { display: none; }
+}
+@container (max-width: 695px) {
+  .pagella-editor-toolbar .pagella-current-heading,
+  .pagella-editor-actions [data-format-toggle] span,
+  .pagella-editor-actions [data-word-export] span { display: none; }
+  .pagella-editor-actions { gap: 2px; }
+}
+@container (max-width: 415px) {
+  .pagella-editor-actions .pagella-history-controls { display: none; }
 }
 .pagella-editor-actions > * {
   flex-shrink: 0;

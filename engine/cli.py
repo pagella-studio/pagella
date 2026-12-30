@@ -362,8 +362,22 @@ def _chapter_heading_parts(item: Dict[str, Any]) -> Tuple[int, str]:
     return level, title
 
 
+def _needs_chapter_field(markdown: str, meta: Dict[str, Any], rules: Dict[str, Any]) -> bool:
+    from recognition import Recognition
+
+    chapter_number = re.compile(r"\d+\D\d+")
+    if any(chapter_number.fullmatch(tag or "") for tag in meta.get("eq_tags", [])):
+        return True
+    syntax = Recognition(rules.get("recognition"))
+    for line in markdown.splitlines():
+        caption = syntax.caption(line.strip())
+        if caption and chapter_number.fullmatch(caption[3]):
+            return True
+    return False
+
+
 def _normalize_chunks_heading_hierarchy(
-    items: List[Dict[str, Any]]
+    items: List[Dict[str, Any]], *, add_missing_chapter: bool = True
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, int]]]:
     """
     Analyze Markdown headings across one or more ordered chunks before Pandoc conversion:
@@ -617,7 +631,7 @@ def _normalize_chunks_heading_hierarchy(
 
     # If the entire export had zero headings (e.g. standalone summary prose), prepend '# 标题1'
     # so Word's STYLEREF 1 \s in captions/equations never errors on F9.
-    if not current_h1_emitted and out_items:
+    if add_missing_chapter and not current_h1_emitted and out_items:
         first = out_items[0]
         first_p = Path(first["path"])
         first_md = str(first.get("markdown") or "")
@@ -779,7 +793,8 @@ def convert_md_to_docx(
             auto_number = bool(rules.get("heading_auto_number", False))
             if auto_number:
                 normalized_items, chapter_starts = _normalize_chunks_heading_hierarchy(
-                    [{"path": input_path, "markdown": raw_md, "kind": "file"}]
+                    [{"path": input_path, "markdown": raw_md, "kind": "file"}],
+                    add_missing_chapter=False,
                 )
             else:
                 normalized_items, chapter_starts = (
@@ -797,6 +812,11 @@ def convert_md_to_docx(
                 workspace_folders=workspace_folders,
                 svg_png_map=svg_png_map,
             )
+            # A standalone note without headings needs no synthetic chapter
+            # unless a chapter-qualified STYLEREF field depends on one.
+            if auto_number and not chapter_starts and _needs_chapter_field(processed_md, meta, rules):
+                processed_md = "# 标题1\n\n" + processed_md
+                chapter_starts = [{"chap": _detect_chapter_number(raw_md, input_path) or 1, "sec": 1, "sub": 1}]
             if chapter_starts:
                 meta["chapter_starts"] = chapter_starts
                 meta["first_chapter_start"] = chapter_starts[0]["chap"]

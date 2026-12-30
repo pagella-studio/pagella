@@ -1,4 +1,7 @@
 export const zhEditor = {
+  "editor.fitPage": "适应窗口",
+  "editor.sourceMode": "源码",
+  "editor.liveMode": "实时排版",
   "editor.tabLabel": "Markdown 编辑器",
   "editor.category": "Markdown 编辑",
   "editor.openMdDialogTitle": "打开 Markdown 文件",

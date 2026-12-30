@@ -23,6 +23,7 @@ interface PreviewServices {
   actions: PreviewAction[];
   exporters: PluginExporter[];
   conversion: ConversionStatus;
+  runWordExport: () => Promise<void>;
 }
 
 export const PreviewServicesContext = createContext<PreviewServices | null>(null);

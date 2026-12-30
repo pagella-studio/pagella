@@ -175,7 +175,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSave: false,
   defaultEditorFontSize: 14,
   stripExportSpaces: true,
-  multiPagePreview: true,
   highlightPreviewActiveLine: true,
   centerCaretOnInput: true,
   caretAnchorPercent: 30,

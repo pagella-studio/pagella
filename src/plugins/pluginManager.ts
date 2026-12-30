@@ -9,7 +9,6 @@ import type { ComponentType, ReactNode } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openAppSelectMenu, type OpenAppSelectOptions } from "../utils/selectMenu";
-import type { MergeExport, WordExport } from "../conversion/wordExport";
 import type {
   AppEventName,
   AppSettings,
@@ -41,9 +40,9 @@ import type {
   WorkspaceNode,
 } from "../types";
 import { CORE_PLUGINS } from "./builtinPlugins";
-import { LEGACY_EDITOR_COMMAND_IDS } from "./markdownEditor/markdownEditorCommands";
+import { LEGACY_EDITOR_COMMAND_IDS, EDITOR_COMMAND_NAMESPACE, completeMath, registerMarkdownEditorCommands } from "../editor/markdown/markdownEditorCommands";
 import { QUICK_OPEN_COMMAND_ID } from "./quickOpen/QuickOpenModal";
-import { MERGE_EXPORT_OPEN_COMMAND } from "./mord/mordContribution";
+import { MERGE_EXPORT_OPEN_COMMAND, WORD_COMMAND_NAMESPACE, wordTools } from "../editor/word/wordCommands";
 import type { BuiltinWorkspaceTab, DomWorkspaceTab, EditorPanelContribution, EditorToolContribution, EditorToolRequest, WorkspaceTabContribution } from "./workspaceTabs";
 import { normalizeShortcut } from "./shortcuts";
 import { BIBLIOGRAPHY_COMMAND_ID, CAPTION_REFERENCE_COMMAND_ID } from "./crossReference/commandIds";
@@ -51,7 +50,7 @@ import { getPreviewStats, subscribePreviewStats } from "../utils/previewStats";
 import type { GitRequest, GitResponse } from "./gitTypes";
 import type { FigureGroup, Issue, Recognition } from "../utils/recognition";
 import { resolveRecognition } from "../utils/recognition";
-import type { EditorReviewRequest, EditorReviewResult } from "./markdownEditor/editorReview";
+import type { EditorReviewRequest, EditorReviewResult } from "../editor/markdown/editorReview";
 import type {
   EmptyReferenceTemplate,
   ReferencePickerMode,
@@ -411,12 +410,9 @@ export interface CorePluginApi extends PluginApi {
   registerSettingsPage: (page: CoreSettingsPage | DomSettingsPage) => void;
   registerRailContent: (content: CoreRailContent) => void;
   registerPreviewAction: (action: PreviewAction) => void;
-  registerWordExport: (run: WordExport) => void;
-  registerMergeExport: (run: MergeExport) => void;
   registerDialog: (dialog: CorePluginDialog) => void;
   openDialog: (id: string) => void;
   toggleDialog: (id: string) => void;
-  runMergeExport: PluginHostBridge["runMergeExport"];
 }
 
 export interface PreviewAction {
@@ -493,8 +489,6 @@ export interface PluginRuntimeSnapshot {
   editorExtensions: Extension[];
   editorCompletionSources: CompletionSource[];
   referenceProvider: ReferenceProvider | null;
-  wordExport: WordExport | null;
-  mergeExport: MergeExport | null;
   exporters: PluginExporter[];
   runtimeErrors: Record<string, string>;
 }
@@ -594,8 +588,6 @@ export function activateEnabledPlugins(
   const editorExtensions: Extension[] = [];
   const editorCompletionSources: CompletionSource[] = [];
   let referenceProvider: ReferenceProvider | null = null;
-  let wordExport: WordExport | null = null;
-  let mergeExport: MergeExport | null = null;
   const exporters: PluginExporter[] = [];
   const runtimeErrors: Record<string, string> = {};
 
@@ -622,19 +614,13 @@ export function activateEnabledPlugins(
     }
   };
 
-const createPluginApi = (
-  pluginId: string,
-  manifest: { id: string; name: string; version: string; description?: string },
-  getSettingsFn: () => Record<string, unknown>,
-  builtin = false,
-  pluginDir = ""
-  ): CorePluginApi => {
+  const commandBindings = (pluginId: string, name: string, builtin: boolean) => {
     const safeRun = (label: string, fn: () => void) => {
       try {
         fn();
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        bridge.notify(t("pluginMgr.errorPrefix", { name: manifest.name, label, error: msg }));
+        bridge.notify(t("pluginMgr.errorPrefix", { name, label, error: msg }));
       }
     };
 
@@ -651,7 +637,7 @@ const createPluginApi = (
         pluginId,
         id: fullId,
         label: cmd.id,
-        category: manifest.name,
+        category: name,
         defaultShortcut: defShortcut || undefined,
         shortcut: resolvedShortcut || undefined,
         showInEditorMenu: cmd.showInEditorMenu,
@@ -668,11 +654,23 @@ const createPluginApi = (
         );
       }
       copyLocalizedField(cmd, entry, "label", cmd.id);
-      copyLocalizedField(cmd, entry, "category", manifest.name);
+      copyLocalizedField(cmd, entry, "category", name);
       editorCommands.push(entry);
       commandRegistry.set(fullId, entry);
       if (builtin && cmd.fallbackShortcut) conditionalShortcuts.set(entry, cmd.fallbackShortcut);
     };
+
+    return { safeRun, registerCmd };
+  };
+
+  const createPluginApi = (
+    pluginId: string,
+    manifest: { id: string; name: string; version: string; description?: string },
+    getSettingsFn: () => Record<string, unknown>,
+    builtin = false,
+    pluginDir = ""
+  ): CorePluginApi => {
+    const { safeRun, registerCmd } = commandBindings(pluginId, manifest.name, builtin);
 
     const onEvent: PluginApi["on"] = (event, listener) => {
       let set = eventListeners.get(event);
@@ -1063,12 +1061,6 @@ const createPluginApi = (
         copyLocalizedField(action, entry, "title", undefined);
         previewActions.push(entry);
       },
-      registerWordExport: (run) => {
-        if (builtin && typeof run === "function") wordExport ??= run;
-      },
-      registerMergeExport: (run) => {
-        if (builtin && typeof run === "function") mergeExport ??= run;
-      },
       registerDialog: (dialog) => {
         if (!builtin || !dialog?.id || typeof dialog.render !== "function") return;
         const id = `${pluginId}:${dialog.id}`;
@@ -1076,9 +1068,6 @@ const createPluginApi = (
       },
       openDialog: (id) => showDialog(id),
       toggleDialog: (id) => showDialog(id, true),
-      runMergeExport: (options, onReviewJump) => builtin
-        ? bridge.runMergeExport(options, onReviewJump)
-        : Promise.resolve(false),
       registerPreviewToolbarItem: (item) => {
         if (!item || !item.id || typeof item.render !== "function") return;
         previewToolbarItems.push({
@@ -1259,6 +1248,20 @@ const createPluginApi = (
   (window as unknown as { pagella?: typeof globalSdk; mdTransformer?: typeof globalSdk }).pagella = globalSdk;
   (window as unknown as { mdTransformer?: typeof globalSdk }).mdTransformer = globalSdk;
 
+  // Native commands share the shortcut registry. Preserve existing keybinding IDs.
+  registerMarkdownEditorCommands({
+    registerCommand: commandBindings(EDITOR_COMMAND_NAMESPACE, "Pagella", true).registerCmd,
+    getEditorView: bridge.getEditorView,
+    getActiveDoc: bridge.getActiveDoc,
+    getRecognition: () => resolveRecognition(bridge.getAppSettings().recognition),
+  });
+  editorCompletionSources.push(completeMath);
+  const word = wordTools(bridge);
+  commandBindings(WORD_COMMAND_NAMESPACE, "Pagella", true).registerCmd(word.mergeCommand);
+  dialogs.push(word.dialog);
+  previewActions.push(word.mergeAction);
+  settingsPages.push(word.templates);
+
   // 1. Activate enabled built-in Core Plugins via the exact same SDK
   for (const core of CORE_PLUGINS) {
     if (!core.required && disabledCoreSet.has(core.id)) continue;
@@ -1373,8 +1376,6 @@ const createPluginApi = (
     editorExtensions,
     editorCompletionSources,
     referenceProvider,
-    wordExport,
-    mergeExport,
     exporters,
     runtimeErrors,
   };

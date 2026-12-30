@@ -1,6 +1,9 @@
 import type { zhEditor } from "../zh-CN/editor";
 
 export const enEditor: Record<keyof typeof zhEditor, string> = {
+  "editor.fitPage": "Fit page width",
+  "editor.sourceMode": "Source",
+  "editor.liveMode": "Live editing",
   "editor.tabLabel": "Markdown Editor",
   "editor.category": "Markdown Editing",
   "editor.openMdDialogTitle": "Open Markdown File",

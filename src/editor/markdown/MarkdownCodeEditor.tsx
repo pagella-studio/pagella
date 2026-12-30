@@ -34,9 +34,10 @@ import {
   cancelEditorReview,
   editorReviewExtension,
   registerEditorReviewCompartment,
+  setEditorTableMode,
   unregisterEditorReviewCompartment,
 } from "./editorReview";
-import { clearInlineDiff, inlineDiffExtension } from "../editorDiff/inlineDiffExtension";
+import { clearInlineDiff, inlineDiffExtension } from "../../plugins/editorDiff/inlineDiffExtension";
 import { useLocale } from "../../i18n";
 
 interface MarkdownCodeEditorProps {
@@ -44,6 +45,7 @@ interface MarkdownCodeEditorProps {
   value: string;
   fontSize: number;
   showLineNumbers: boolean;
+  sourceMode?: boolean;
   centerCaretOnInput?: boolean;
   caretAnchorPercent?: number;
   bgColor?: string;
@@ -57,6 +59,7 @@ interface MarkdownCodeEditorProps {
   onSave?: () => void;
   completionSources?: CompletionSource[];
   docPath?: string;
+  startInBody?: boolean;
 }
 
 // Keep navigation and occurrence selection available independently of search UI.
@@ -102,6 +105,7 @@ const IDE_FONT_LIGATURES =
  * visible without rewriting the file as soon as it opens; alignment is written
  * only after an actual document edit.
  */
+const RAW_TABLES: Extension = [];
 const MD_TABLE_EXTENSION = markdownTables({
   theme: TableTheme.light.with({
     "--tbl-theme-row-background": "var(--cm-bg)",
@@ -451,6 +455,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   value: sourceText,
   fontSize,
   showLineNumbers,
+  sourceMode,
   centerCaretOnInput = true,
   caretAnchorPercent = 30,
   bgColor,
@@ -464,6 +469,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   onSave,
   completionSources,
   docPath,
+  startInBody,
 }) => {
   // Compare and patch using the same line endings as CodeMirror's document.
   const value = useMemo(
@@ -483,6 +489,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   const completionComp = useRef(new Compartment());
   const documentPathComp = useRef(new Compartment());
   const reviewComp = useRef(new Compartment());
+  const tableMode = sourceMode ? RAW_TABLES : MD_TABLE_EXTENSION;
 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -568,8 +575,9 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     const head = view.state.selection.main.head;
     const block = view.lineBlockAt(head);
     const rect = scroller.getBoundingClientRect();
-    const lineCenterInViewport =
-      view.documentTop + block.top + block.height / 2 - rect.top;
+    const caret = view.coordsAtPos(head);
+    const lineCenterInViewport = (caret ? (caret.top + caret.bottom) / 2 :
+      view.documentTop + block.top + block.height / 2) - rect.top;
     const maxScroll = Math.max(0, scroller.scrollHeight - viewportHeight);
     const target = Math.min(
       maxScroll,
@@ -634,6 +642,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
 
     return EditorState.create({
       doc: docText,
+      selection: startInBody ? { anchor: docText.length } : undefined,
       extensions: [
         phrasesComp.current.of(EditorState.phrases.of(locale === "zh-CN" ? ZH_CM_PHRASES : {})),
         lineNumbersComp.current.of(
@@ -654,10 +663,21 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
         saveKeymap,
         keymap.of([...EDITOR_NAVIGATION_KEYMAP, ...defaultKeymap, ...historyKeymap]),
         pluginExtComp.current.of(extraExtensions || []),
-        reviewComp.current.of(MD_TABLE_EXTENSION),
+        reviewComp.current.of(tableMode),
         ...editorReviewExtension,
         inlineDiffExtension,
         EditorView.domEventHandlers({
+          click(event, view) {
+            if (event.button !== 0 || view.hasFocus || !view.state.facet(EditorView.editable)) return false;
+            const target = event.target as Element;
+            if (!target.closest(".cm-line") || target.closest("[contenteditable=false],button,input,textarea")) return false;
+            // WebView2 can leave the host focused after activating a pane.
+            // Let CodeMirror handle the pointer selection before restoring focus.
+            const doc = view.dom.ownerDocument;
+            if (!doc.hasFocus()) doc.defaultView?.focus();
+            view.focus();
+            return false;
+          },
           blur() {
             flushPendingChange();
             return false;
@@ -715,6 +735,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     extraExtensions?: Extension[];
     completionSources?: CompletionSource[];
     docPath?: string;
+  startInBody?: boolean;
   } | null>(null);
 
   useLayoutEffect(() => {
@@ -724,7 +745,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     const state = createEditorState(value);
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
-    registerEditorReviewCompartment(view, reviewComp.current, MD_TABLE_EXTENSION);
+    registerEditorReviewCompartment(view, reviewComp.current, tableMode);
     activeTabKeyRef.current = tabKey;
     lastLocalEdit.current = { tabKey, doc: state.doc, value };
     appliedConfigRef.current = {
@@ -877,6 +898,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
         ),
         fontComp.current.reconfigure(buildFontTheme(fontSize, bgColor)),
         pluginExtComp.current.reconfigure(extraExtensions || []),
+        reviewComp.current.reconfigure(tableMode),
         completionComp.current.reconfigure(completionExtension()),
         documentPathComp.current.reconfigure(editorDocumentPath.of(docPath ?? "")),
       ];
@@ -963,10 +985,22 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     if (!view) return;
     if (appliedConfigRef.current && appliedConfigRef.current.extraExtensions === extraExtensions) return;
     if (appliedConfigRef.current) appliedConfigRef.current.extraExtensions = extraExtensions;
+    // Anchor by document position. Pixel scrollTop can be several pages off
+    // after switching between a Word preset and the source font in a long file.
+    const head = view.state.selection.main.head;
+    const caret = view.coordsAtPos(head);
+    const viewport = view.scrollDOM.getBoundingClientRect();
+    const anchor = caret && caret.top >= viewport.top && caret.bottom <= viewport.bottom
+      ? EditorView.scrollIntoView(head, { y: "start", yMargin: caret.top - viewport.top })
+      : view.scrollSnapshot();
     view.dispatch({
-      effects: pluginExtComp.current.reconfigure(extraExtensions || []),
+      effects: [pluginExtComp.current.reconfigure(extraExtensions || []), anchor],
     });
   }, [extraExtensions]);
+
+  useEffect(() => {
+    if (viewRef.current) setEditorTableMode(viewRef.current, tableMode);
+  }, [tableMode]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -991,6 +1025,9 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   useLayoutEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    // Tab swaps flush queued input and restore their own selection in the
+    // tab effect. Never apply a new tab's text to the outgoing document.
+    if (tabKey !== activeTabKeyRef.current) return;
     const local = lastLocalEdit.current;
     if (local && local.tabKey === activeTabKeyRef.current && local.value === value) {
       if (local.doc === view.state.doc) return;
@@ -1021,11 +1058,14 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
       externalSyncRef.current = true;
       view.dispatch({
         changes: { from, to, insert: value.slice(from, insertEnd) },
+        // The other view already applied input filters, including table edits.
+        filter: false,
+        userEvent: "sync.external",
         annotations: Transaction.addToHistory.of(false),
       });
       externalSyncRef.current = false;
     }
-  }, [value]);
+  }, [value, tabKey]);
 
   return (
     <div

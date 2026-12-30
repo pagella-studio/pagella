@@ -3,9 +3,9 @@ import { Prec, type Extension } from "@codemirror/state";
 import { ViewPlugin, type EditorView } from "@codemirror/view";
 import { t } from "../../i18n";
 import type { EditorTab, PluginContextMenuItem, PluginEditorCommand } from "../../types";
-import { commandShortcuts, eventToShortcut, shortcutChords } from "../shortcuts";
-import { createShortcutSequenceHandler } from "../shortcutSequences";
-import type { WorkspaceMenuItem } from "../workspaceTabs";
+import { commandShortcuts, eventToShortcut, shortcutChords } from "../../plugins/shortcuts";
+import { createShortcutSequenceHandler } from "../../plugins/shortcutSequences";
+import type { WorkspaceMenuItem } from "../../plugins/workspaceTabs";
 
 const extensionsByCommands = new WeakMap<PluginEditorCommand[], { input: Extension[]; result: Extension[] }>();
 
@@ -36,7 +36,7 @@ export function buildMarkdownExtensions(pluginEditorCommands: PluginEditorComman
     }, {
       eventHandlers: {
         keydown(event, view) {
-          if (event.isComposing || event.getModifierState("AltGraph")) return false;
+          if (view.composing || event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph")) return false;
           if (this.sequences.handle(event)) return true;
           const shortcut = eventToShortcut(event);
           const command = shortcut ? singleCommands.get(shortcut) : undefined;
