@@ -16,6 +16,21 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.7.0",
+    date: "2026-12-31",
+    summary: "Word 母版分页编辑、跨页表格与长文档性能优化",
+    items: [
+      { tag: "feat", text: "按 Word 母版分页编辑 Markdown，支持跨页选择、续表编辑、重复表头和页眉页脚。可随时切换源码模式。" },
+      { tag: "feat", text: "支持拖动表格列宽、原位编辑图注和预览公式。导出 Word 时保留列宽比例、参考文献上标和文末列表。" },
+      { tag: "ui", text: "工具栏可自动收起或固定，支持按需展开格式面板。上下分屏可独立缩放，拖动分割条至边缘可收起分屏。" },
+      { tag: "ui", text: "支持切换多个工作区，Canvas 和 Columbia 默认在右侧打开。页数、字数及图表统计移至底部状态栏。" },
+      { tag: "perf", text: "优化长文档打开、标签切换、滚动和连续缩放，减少图片、表格加载时的分页跳动。" },
+      { tag: "fix", text: "修复分栏合并后残留空白、缩放后大纲跳转偏移及滚动位置回弹的问题。" },
+      { tag: "fix", text: "修复中文输入焦点、连续空行、跨页表格光标和题注编辑时图片闪烁的问题。" },
+      { tag: "fix", text: "隔离 Windows 开发版及管理员进程的 WebView2 数据，避免不同权限的实例相互干扰。" },
+    ],
+  },
+  {
     version: "1.6.1",
     date: "2026-12-29",
     summary: "新增 Indigo 配色，修复 mord 长文档分页预览",
@@ -182,6 +197,21 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.7.0",
+    date: "2026-12-31",
+    summary: "Paginated Markdown editing, continued tables and faster navigation",
+    items: [
+      { tag: "feat", text: "Edit Markdown on pages laid out from a Word template. Select across pages, edit continued tables, repeat headers and switch to source mode." },
+      { tag: "feat", text: "Resize columns, edit captions in place and preview equations. Word export preserves column proportions, superscript citations and bibliography entries." },
+      { tag: "ui", text: "Pin or auto-hide the toolbar and expand formatting controls on demand. Zoom stacked panes independently or drag a divider to the edge to collapse a pane." },
+      { tag: "ui", text: "Switch workspaces and open Canvas and Columbia on the right by default. Document statistics now appear in the status bar." },
+      { tag: "perf", text: "Improved long document loading, tab switching, scrolling and continuous zoom. Reduced pagination shifts as images and tables load." },
+      { tag: "fix", text: "Fixed gaps after merging panes, inaccurate outline jumps after zooming and scroll position resets." },
+      { tag: "fix", text: "Fixed Chinese input focus, consecutive blank lines, cursor placement in continued tables and image flicker while editing captions." },
+      { tag: "fix", text: "Separated WebView2 data for development and elevated Windows instances to avoid permission conflicts." },
+    ],
+  },
   {
     version: "1.6.1",
     date: "2026-12-29",

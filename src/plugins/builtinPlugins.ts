@@ -37,11 +37,17 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.WORKSPACE_EXPLORER,
     name: "工作区资源管理器",
-    version: "1.0.1",
+    version: "1.0.2",
     category: "工作区",
     description: "管理工作区文件夹与文档",
     capabilities: ["多目录树", "工作区切换", "文件管理"],
     changelog: [
+      {
+        version: "1.0.2",
+        date: "2026-12-31",
+        summary: "文件树和筛选结果随当前工作区切换。",
+        items: [{ tag: "feat", text: "文件树和筛选结果随当前工作区切换。" }],
+      },
       {
         version: "1.0.1",
         date: "2026-12-29",
@@ -64,11 +70,17 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.OUTLINE,
     name: "文档大纲",
-    version: "1.0.1",
+    version: "1.0.2",
     category: "编辑",
     description: "按标题定位章节",
     capabilities: ["层级大纲", "即时定位"],
     changelog: [
+      {
+        version: "1.0.2",
+        date: "2026-12-31",
+        summary: "修复缩放后大纲跳转位置偏移的问题。",
+        items: [{ tag: "fix", text: "修复缩放后大纲跳转位置偏移的问题。" }],
+      },
       {
         version: "1.0.1",
         date: "2026-12-29",
@@ -153,11 +165,17 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.QUICK_OPEN,
     name: "快速跳转",
-    version: "1.0.1",
+    version: "1.0.2",
     category: "工作区",
     description: "按文件名打开工作区文档",
     capabilities: ["模糊检索", "快捷切换"],
     changelog: [
+      {
+        version: "1.0.2",
+        date: "2026-12-31",
+        summary: "修复快速打开面板被编辑器遮挡的问题。",
+        items: [{ tag: "fix", text: "修复快速打开面板被编辑器遮挡的问题。" }],
+      },
       {
         version: "1.0.1",
         date: "2026-12-29",
@@ -180,11 +198,17 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.CROSS_REFERENCE,
     name: "交叉引用",
-    version: "1.1.1",
+    version: "1.1.2",
     category: "编辑",
     description: "跨文档查找、补全和校验图表、公式及文献引用",
     capabilities: ["题注与文献引用", "跨文件检索", "双向跳转", "引用校验"],
     changelog: [
+      {
+        version: "1.1.2",
+        date: "2026-12-31",
+        summary: "适配分页编辑器中的交叉引用跳转和提示。",
+        items: [{ tag: "fix", text: "适配分页编辑器中的交叉引用跳转和提示。" }],
+      },
       {
         version: "1.1.1",
         date: "2026-12-29",
@@ -278,11 +302,17 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.CONTENT_STATS,
     name: "内容统计",
-    version: "1.0.1",
+    version: "1.0.2",
     category: "排版与导出",
     description: "实时统计页数、字数、图表和公式",
     capabilities: ["实时统计", "窄栏紧凑显示"],
     changelog: [
+      {
+        version: "1.0.2",
+        date: "2026-12-31",
+        summary: "在底部状态栏显示文档统计。",
+        items: [{ tag: "ui", text: "在底部状态栏显示文档统计。" }],
+      },
       {
         version: "1.0.1",
         date: "2026-12-29",
@@ -347,6 +377,12 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Multi-Folder Tree", "Workspace Switcher", "File Management"],
     changelog: [
       {
+        version: "1.0.2",
+        date: "2026-12-31",
+        summary: "Show files and filter results from the active workspace.",
+        items: [{ tag: "feat", text: "Show files and filter results from the active workspace." }],
+      },
+      {
         version: "1.0.1",
         date: "2026-12-29",
         summary: "Aligned file tree, workspace switcher, and context menu styles and spacing",
@@ -370,6 +406,12 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     description: "Navigate sections by heading",
     capabilities: ["Heading Hierarchy", "Instant Navigation"],
     changelog: [
+      {
+        version: "1.0.2",
+        date: "2026-12-31",
+        summary: "Correct outline navigation after zooming.",
+        items: [{ tag: "fix", text: "Correct outline navigation after zooming." }],
+      },
       {
         version: "1.0.1",
         date: "2026-12-29",
@@ -451,6 +493,12 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Fuzzy Search", "Fast Switching"],
     changelog: [
       {
+        version: "1.0.2",
+        date: "2026-12-31",
+        summary: "Keep Quick Open above the editor.",
+        items: [{ tag: "fix", text: "Keep Quick Open above the editor." }],
+      },
+      {
         version: "1.0.1",
         date: "2026-12-29",
         summary: "Added a title bar entry point and spaced Quick Open results",
@@ -474,6 +522,12 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     description: "Find, complete, and validate figure, table, equation, and bibliography references across files",
     capabilities: ["Captions & Citations", "Cross-File Lookup", "Two-Way Jump", "Validation"],
     changelog: [
+      {
+        version: "1.1.2",
+        date: "2026-12-31",
+        summary: "Support reference navigation and warnings in the paginated editor.",
+        items: [{ tag: "fix", text: "Support reference navigation and warnings in the paginated editor." }],
+      },
       {
         version: "1.1.1",
         date: "2026-12-29",
@@ -563,6 +617,12 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     description: "Live counts for pages, words, figures, tables, and equations",
     capabilities: ["Live Metrics", "Compact Narrow Layout"],
     changelog: [
+      {
+        version: "1.0.2",
+        date: "2026-12-31",
+        summary: "Show document statistics in the status bar.",
+        items: [{ tag: "ui", text: "Show document statistics in the status bar." }],
+      },
       {
         version: "1.0.1",
         date: "2026-12-29",
