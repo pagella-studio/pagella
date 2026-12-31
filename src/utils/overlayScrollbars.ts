@@ -115,13 +115,28 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   };
 
   const syncGeometry = () => {
-    if (!activeTarget || !activeTarget.isConnected || activeTarget.closest(".dock-host-inactive")) {
+    if (
+      !activeTarget ||
+      !activeTarget.isConnected ||
+      activeTarget.closest(".dock-host-inactive")
+    ) {
       setVisible(false, true);
       activeTarget = null;
       resizeObserver?.disconnect();
       return;
     }
-    const rect = activeTarget.getBoundingClientRect();
+    if (activeTarget.closest("[data-pg-zooming]")) {
+      setVisible(false, true);
+      return;
+    }
+    const rawRect = activeTarget.getBoundingClientRect();
+    const clipHost = activeTarget.closest<HTMLElement>("[data-editor-section], [data-workspace-group]");
+    const clipRect = clipHost?.getBoundingClientRect();
+    const left = clipRect ? Math.max(rawRect.left, clipRect.left) : rawRect.left;
+    const right = clipRect ? Math.min(rawRect.right, clipRect.right) : rawRect.right;
+    const top = clipRect ? Math.max(rawRect.top, clipRect.top) : rawRect.top;
+    const bottom = clipRect ? Math.min(rawRect.bottom, clipRect.bottom) : rawRect.bottom;
+    const rect = { left, right, top, bottom, width: right - left, height: bottom - top };
     if (rect.width <= 0 || rect.height <= 0) {
       setVisible(false, true);
       return;
@@ -243,10 +258,22 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (target.matches(IGNORE_SELECTOR)) return;
-    if (target.closest(".dock-host-inactive")) return;
+    if (target.closest(".dock-host-inactive") || target.closest("[data-pg-zooming]")) return;
     if (!isScrollableY(target, win) && !isScrollableX(target, win)) return;
     activateTarget(target);
     scheduleHide(SCROLL_HIDE_DELAY);
+  };
+
+  const onWheel = (event: WheelEvent) => {
+    if (event.ctrlKey && visible && !dragState) {
+      setVisible(false, true);
+    }
+  };
+
+  const onZoomSettled = () => {
+    if (activeTarget && activeTarget.isConnected && !activeTarget.closest(".dock-host-inactive")) {
+      requestSync();
+    }
   };
 
   const onDockReparent = () => {
@@ -342,10 +369,12 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   const onHDown = onThumbPointerDown("x", hTrack, hThumb);
 
   win.addEventListener("pointermove", onPointerMove, { passive: true });
+  win.addEventListener("wheel", onWheel, { passive: true, capture: true });
   win.addEventListener("scroll", onScroll, true);
   win.addEventListener("resize", onResize);
   win.addEventListener("transitionend", onTransitionEnd, true);
   doc.addEventListener("md-dock-reparent", onDockReparent, true);
+  doc.addEventListener("pagella-zoom-settled", onZoomSettled, true);
   doc.documentElement.addEventListener("pointerleave", onDocumentLeave);
   vTrack.addEventListener("pointerenter", onTrackEnter);
   vTrack.addEventListener("pointerleave", onTrackLeave);
@@ -360,10 +389,12 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     if (rafId !== null) win.cancelAnimationFrame(rafId);
     if (moveRafId !== null) win.cancelAnimationFrame(moveRafId);
     win.removeEventListener("pointermove", onPointerMove);
+    win.removeEventListener("wheel", onWheel, true);
     win.removeEventListener("scroll", onScroll, true);
     win.removeEventListener("resize", onResize);
     win.removeEventListener("transitionend", onTransitionEnd, true);
     doc.removeEventListener("md-dock-reparent", onDockReparent, true);
+    doc.removeEventListener("pagella-zoom-settled", onZoomSettled, true);
     win.removeEventListener("pointerup", onPointerUp, true);
     win.removeEventListener("pointercancel", onPointerUp, true);
     doc.documentElement.removeEventListener("pointerleave", onDocumentLeave);

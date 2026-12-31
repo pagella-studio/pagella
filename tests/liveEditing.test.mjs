@@ -81,10 +81,19 @@ test("inline and display math respect code, incomplete delimiters and range sele
 });
 
 test("code and table cells are owned by their respective editors", () => {
-  const state = documentState("~~~md\n# Heading **raw**\n~~~\n\n| **cell** | b |\n| --- | --- |\n| 1 | 2 |\n\n![图](a.svg)");
+  const state = documentState("~~~md\n# Heading **raw**\n~~~\n\n| **cell** | b |\n| --- | --- |\n| 1 | 2 |\n\n![图](a.svg){width=95%}");
   assert.deepEqual(tokens(state).map(t => t.kind), ["image"]);
   const focused = state.update({selection:{anchor: state.doc.length}}).state;
   assert.deepEqual(tokens(focused, true), []);
+  // Selecting `{width=95%}` right up to the closing `}` stays in edit mode
+  const imgLine = state.doc.line(9);
+  const attrStart = imgLine.from + imgLine.text.indexOf("{width=95%}");
+  const attrSelected = state.update({ selection: { anchor: attrStart, head: imgLine.to } }).state;
+  assert.ok(editing(attrSelected, true, imgLine.from, imgLine.to));
+  assert.deepEqual(tokens(attrSelected, true), []);
+  // Selecting the whole image atomically stays in preview mode
+  const wholeSelected = state.update({ selection: { anchor: imgLine.from, head: imgLine.to } }).state;
+  assert.equal(editing(wholeSelected, true, imgLine.from, imgLine.to), false);
 });
 
 test("blank line separator collapses only first blank between paragraphs and preserves extra/trailing blanks", () => {

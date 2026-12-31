@@ -15,7 +15,7 @@ export function editing(state: EditorState, focused: boolean, from: number, to: 
   return state.selection.ranges.some(range =>
     range.empty
       ? range.from <= to && range.to >= from
-      : range.from > from && range.to < to
+      : range.from >= from && range.to <= to && (range.from > from || range.to < to)
   );
 }
 
