@@ -22,9 +22,14 @@ export const zhEditor = {
   "editor.openDocument": "打开文档",
   "editor.openOrDropMd": "打开或拖入 Markdown 文档",
 
+  "editor.comment.region": "批注",
+  "editor.comment.content": "批注内容",
+  "editor.comment.delete": "删除批注",
+  "editor.comment.placeholder": "添加批注…",
+
   "editor.cmd.body": "正文",
   "editor.cmd.bold": "加粗",
-  "editor.cmd.comment": "快捷注释",
+  "editor.cmd.comment": "插入注释",
   "editor.cmd.heading1": "一级标题",
   "editor.cmd.heading2": "二级标题",
   "editor.cmd.heading3": "三级标题",

@@ -59,6 +59,7 @@ export function buildMarkdownExtensions(pluginEditorCommands: PluginEditorComman
 }
 
 const INSERT_MENU_COMMAND_IDS = new Set([
+  "core.markdown-editor:comment",
   "core.markdown-editor:table",
   "core.markdown-editor:image",
   "core.markdown-editor:figure-caption",
@@ -79,7 +80,6 @@ function isInsertMenuItem(item: { id: string; label: string }) {
 const HIDDEN_MENU_COMMAND_IDS = new Set([
   "core.markdown-editor:body",
   "core.markdown-editor:bold",
-  "core.markdown-editor:comment",
 ]);
 
 export function markdownContextMenu(

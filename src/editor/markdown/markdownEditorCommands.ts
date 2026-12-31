@@ -11,9 +11,9 @@ import {
   setBodyParagraph,
   toggleBlockMath,
   toggleHeadingLevel,
-  toggleHtmlComment,
   toggleInlineWrap,
 } from "../../plugins/shortcuts";
+import { insertMarkdownComment } from "./commentEditing";
 
 export const EDITOR_COMMAND_NAMESPACE = "core.markdown-editor";
 export const HEADING_LEVELS = [1, 2, 3, 4] as const;
@@ -87,7 +87,7 @@ export function registerMarkdownEditorCommands(api: EditorCommands) {
 
   register("body", "editor.cmd.body", "", setBodyParagraph, true);
   register("bold", "editor.cmd.bold", "Ctrl+B", (view) => toggleInlineWrap(view, "**", "**"), true);
-  register("comment", "editor.cmd.comment", "Ctrl+/", (view) => toggleHtmlComment(view), true);
+  register("comment", "editor.cmd.comment", "Ctrl+/", (view) => { insertMarkdownComment(view); }, true);
 
   for (const level of HEADING_LEVELS) {
     register(`heading-${level}`, HEADING_KEYS[level - 1], `Ctrl+${level}`, (view) =>

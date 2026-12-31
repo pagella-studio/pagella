@@ -24,9 +24,14 @@ export const enEditor: Record<keyof typeof zhEditor, string> = {
   "editor.openDocument": "Open document",
   "editor.openOrDropMd": "Open or drop a Markdown document",
 
+  "editor.comment.region": "Comments",
+  "editor.comment.content": "Comment text",
+  "editor.comment.delete": "Delete comment",
+  "editor.comment.placeholder": "Add a comment…",
+
   "editor.cmd.body": "Body Text",
   "editor.cmd.bold": "Bold",
-  "editor.cmd.comment": "Toggle Comment",
+  "editor.cmd.comment": "Insert Comment",
   "editor.cmd.heading1": "Heading 1",
   "editor.cmd.heading2": "Heading 2",
   "editor.cmd.heading3": "Heading 3",

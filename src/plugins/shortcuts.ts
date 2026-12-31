@@ -316,53 +316,6 @@ export function toggleBlockMath(view: EditorView): boolean {
   return true;
 }
 
-/** Toggle Markdown HTML comment (<!-- ... -->) on selection or current line. */
-export function toggleHtmlComment(view: EditorView): boolean {
-  const { state } = view;
-  const sel = state.selection.main;
-
-  if (!sel.empty) {
-    const text = state.doc.sliceString(sel.from, sel.to);
-    const wrapped = text.match(/^<!--\s?([\s\S]*?)\s?-->$/);
-    if (wrapped) {
-      const inner = wrapped[1];
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert: inner },
-        selection: { anchor: sel.from, head: sel.from + inner.length },
-      });
-    } else {
-      const insert = `<!-- ${text} -->`;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert },
-        selection: { anchor: sel.from + 5, head: sel.from + 5 + text.length },
-      });
-    }
-    view.focus();
-    return true;
-  }
-
-  const line = state.doc.lineAt(sel.from);
-  const trimmed = line.text.trim();
-  const lead = line.text.slice(0, line.text.length - line.text.trimStart().length);
-  const m = trimmed.match(/^<!--\s?(.*?)\s?-->$/);
-  if (m) {
-    const next = `${lead}${m[1]}`;
-    view.dispatch({
-      changes: { from: line.from, to: line.to, insert: next },
-      selection: { anchor: line.from + next.length },
-    });
-  } else {
-    const next = trimmed ? `${lead}<!-- ${trimmed} -->` : `${lead}<!--  -->`;
-    const cursor = trimmed ? line.from + next.length : line.from + lead.length + 5;
-    view.dispatch({
-      changes: { from: line.from, to: line.to, insert: next },
-      selection: { anchor: cursor },
-    });
-  }
-  view.focus();
-  return true;
-}
-
 /** Convert all lines touched by the current selection to plain body paragraphs. */
 export function setBodyParagraph(view: EditorView): boolean {
   const { state } = view;

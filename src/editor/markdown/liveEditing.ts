@@ -14,6 +14,9 @@ import { displayRanges, editing, needsWindowing, visibleTokens, type LiveToken }
 import { parseColWidthsComment, tableColumnResize } from "./tableColWidths";
 import { tableCellMath } from "./tableCellMath";
 import { captionTitleRange, captionTitleText } from "./captionEdit";
+import { isLayoutComment, parseHtmlComments, type MarkdownComment } from "../../utils/markdownComments";
+
+export const PAPER_CHANGE_EVENT = "pagella-paper-change";
 
 const objectIds = new WeakMap<object, number>();
 let nextObjectId = 0;
@@ -410,6 +413,19 @@ class Bullet extends WidgetType {
   ignoreEvent() { return false; }
 }
 
+class CommentMark extends WidgetType {
+  constructor(readonly from: number) { super(); }
+  eq(other: CommentMark) { return this.from === other.from; }
+  toDOM(view: EditorView) {
+    const el = view.dom.ownerDocument.createElement("span");
+    el.className = "pg-comment-mark";
+    el.dataset.commentFrom = String(this.from);
+    el.setAttribute("aria-hidden", "true");
+    return el;
+  }
+  ignoreEvent() { return false; }
+}
+
 function paperTheme(rules: MdToWordRules, dark: boolean) {
   const { fonts, body, headings, blockquote, math, table } = rules;
   const fallback = { ...fonts, font_size_pt: 10.5, color: "#000000", align: "center" as const,
@@ -507,6 +523,15 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
     },
     "&.pg-live .pg-code": { fontFamily: JSON.stringify(fonts.mono_font) + ", monospace", background: "var(--surface-2)" },
     "&.pg-live .pg-link": { color: "var(--pagella-accent)", textDecoration: "underline" },
+    "&.pg-live .pg-comment-mark": {
+      display: "inline-block", width: "2.5px", height: "1.08em", margin: "0 2px",
+      verticalAlign: "-0.16em", borderRadius: "999px", background: "var(--pagella-accent)",
+      cursor: "text", userSelect: "none",
+      transition: "background-color 120ms ease, box-shadow 120ms ease",
+    },
+    "&.pg-live .pg-comment-mark:hover, &.pg-live .pg-comment-mark[data-comment-active=\"true\"]": {
+      boxShadow: "0 0 0 2px var(--pagella-accent-fill)",
+    },
     "&.pg-live sup.pg-ref-widget": { fontSize: "0.75em", lineHeight: "0", verticalAlign: "super", top: "auto" },
     "&.pg-live .pg-ref": { color: "var(--cm-link)", textDecoration: "none" },
     "&.pg-live .pg-ref-widget": { color: "var(--cm-link)", textDecoration: "none", cursor: "text" },
@@ -860,6 +885,19 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
   const groupField = provider && rules.image.show_caption ? figureGroups(rules, provider, path, folders, textWidth) : null;
   const reference = provider?.createSyntax(rules.recognition);
   let inlineCaption: { view: EditorView; element: HTMLElement; commit: () => void; cancel: () => void; map: (changes: ChangeDesc) => void } | null = null;
+  let commentsDoc: EditorState["doc"] | null = null;
+  let commentsCache: MarkdownComment[] = [];
+  let commentAtomicRanges: ReturnType<typeof Decoration.set> = Decoration.none;
+  const docComments = (doc: EditorState["doc"]) => {
+    if (doc !== commentsDoc) {
+      commentsDoc = doc;
+      commentsCache = parseHtmlComments(doc.toString()).filter(comment => !isLayoutComment(comment));
+      commentAtomicRanges = commentsCache.length
+        ? Decoration.set(commentsCache.map(comment => Decoration.mark({}).range(comment.from, comment.to)), true)
+        : Decoration.none;
+    }
+    return commentsCache;
+  };
 
   function openInlineCaption(view: EditorView, host: HTMLElement, altFrom: number, original: string, event: MouseEvent) {
     inlineCaption?.commit();
@@ -972,6 +1010,18 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
     const renderedGroups = new Set(groupState?.active ?? []);
     const refSpans = new Map<number, { from: number; to: number }[]>();
     const captionImageLines = new Set<number>();
+    const comments = docComments(doc);
+    let commentCursor = 0;
+    const overlapsComment = (from: number, to: number) => {
+      let lo = 0;
+      let hi = comments.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (comments[mid].to <= from) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo < comments.length && comments[lo].from < to && comments[lo].to > from;
+    };
 
     // Editing a figure group keeps the picture grid mounted and exposes only
     // the caption that owns the caret. Other rows collapse in place, which
@@ -1067,6 +1117,11 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
 
     for (let pos = viewport.from; pos <= viewport.to;) {
       const line = doc.lineAt(pos);
+      while (commentCursor < comments.length && comments[commentCursor].to <= line.from) commentCursor++;
+      let lineComments: MarkdownComment[] | null = null;
+      for (let ci = commentCursor; ci < comments.length && comments[ci].from <= line.to; ci++) {
+        if (comments[ci].to > line.from) (lineComments ??= []).push(comments[ci]);
+      }
       if (groupBlocks.some(block => line.from >= block.from && line.from <= block.to)) {
         pos = line.to + 1;
         continue;
@@ -1086,6 +1141,38 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
         }
       }
       if (pos > line.to) continue;
+      if (lineComments) {
+        for (const comment of lineComments) {
+          if (comment.standalone) {
+            if (line.number === comment.lineFrom) {
+              ranges.push(Decoration.line({
+                class: "pg-separator pg-comment-gap",
+                attributes: { "data-comment-gap": String(comment.from) },
+              }).range(line.from));
+            } else {
+              lineClass(line.from, "pg-separator");
+            }
+            if (line.length) ranges.push(Decoration.replace({}).range(line.from, line.to));
+            continue;
+          }
+          const mark = new CommentMark(comment.from);
+          const startsHere = comment.from >= line.from && comment.from <= line.to;
+          const endsHere = comment.to >= line.from && comment.to <= line.to;
+          if (startsHere && endsHere) {
+            ranges.push(Decoration.replace({ widget: mark }).range(comment.from, comment.to));
+          } else if (startsHere) {
+            if (comment.from < line.to) ranges.push(Decoration.replace({ widget: mark }).range(comment.from, line.to));
+            else ranges.push(Decoration.widget({ widget: mark, side: 1 }).range(comment.from));
+          } else if (endsHere) {
+            if (line.from < comment.to) ranges.push(Decoration.replace({}).range(line.from, comment.to));
+          } else {
+            lineClass(line.from, "pg-separator");
+            if (line.length) ranges.push(Decoration.replace({}).range(line.from, line.to));
+          }
+        }
+        pos = line.to + 1;
+        continue;
+      }
       if (!node.type.is("CodeText") && !node.type.is("CodeMark")) {
         const active = editing(state, view.hasFocus, line.from, line.to);
         const caption = reference?.caption(line.text);
@@ -1160,6 +1247,7 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
       const { from, to, kind } = token;
       if (hideMetadata && from <= doc.line(frontmatter).to) continue;
       if (groupBlocks.some(block => from >= block.from && to <= block.to)) continue;
+      if (overlapsComment(from, to)) continue;
       const spans = refSpans.get(doc.lineAt(from).from);
       if (spans && (kind === "link" || kind === "hide") && spans.some(span => from < span.to && to > span.from)) continue;
       switch (kind) {
@@ -1240,6 +1328,13 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
           this.decorations = decorate(update.view);
       }
     }, { decorations: plugin => plugin.decorations }),
+    EditorView.updateListener.of((update) => {
+      update.view.dom.dispatchEvent(new CustomEvent(PAPER_CHANGE_EVENT));
+    }),
+    EditorView.atomicRanges.of((view) => {
+      docComments(view.state.doc);
+      return commentAtomicRanges;
+    }),
     EditorView.domEventHandlers({
       mousedown(event, view) {
         const target = (event.target as Element).closest(".pg-equation, .pg-inline-math, .pg-figure, .pg-figure-group, .pg-ref-widget, .pg-group-title");

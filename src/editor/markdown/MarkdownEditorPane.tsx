@@ -21,6 +21,7 @@ import { paperMetrics } from "../word/paperMetrics";
 import { documentBlocks } from "../word/documentBlocks";
 import { countPreviewBlocks, publishPreviewStats } from "../../utils/previewStats";
 import { liveEditing, sourcePaperTheme } from "./liveEditing";
+import { EditorCommentsOverlay } from "./EditorCommentsOverlay";
 import { EDITOR_COMMAND_NAMESPACE } from "./markdownEditorCommands";
 import { applyEditorZoom, finishEditorZoom, bindWheelZoom } from "./editorZoom";
 
@@ -400,7 +401,7 @@ export function MarkdownEditorPane({ context, views }: {
         role={hasSplit ? "group" : undefined}
         data-editor-section={section}
         aria-label={hasSplit ? (section === "bottom" ? t("editor.splitBottomAria") : t("editor.splitTopAria")) : undefined}
-        className="flex flex-1 min-h-0 min-w-0"
+        className="relative flex flex-1 min-h-0 min-w-0"
         onFocusCapture={activateView}
         onPointerDownCapture={activateView}
         onWheelCapture={current ? undefined : activateView}
@@ -422,6 +423,7 @@ export function MarkdownEditorPane({ context, views }: {
           completionSources={editor.completionSources}
           docPath={activeDoc.path}
         />
+        {!source && <EditorCommentsOverlay />}
       </div>
     );
   }
