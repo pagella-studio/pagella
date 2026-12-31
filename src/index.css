@@ -1668,7 +1668,9 @@ html[data-motion="off"] *::after {
   background: var(--pagella-accent-fill);
 }
 .pagella-workspace-panels {
-  padding: 0 14px 6px 0;
+  /* Keep 1px of room for the panel's outward ring shadow on the top/left edges;
+     without it the parent's overflow clipping hides those borders. */
+  padding: 1px 14px 6px 1px;
 }
 [data-sidebar-open="false"] + main .pagella-workspace-panels {
   padding-left: 14px;
