@@ -181,3 +181,29 @@ test("long document keystroke simulation stays fast with cached delimiter contex
   const elapsedMs = performance.now() - start;
   assert.ok(elapsedMs < 250, `Expected 30+ keystrokes on 1800-line doc < 250ms, got ${elapsedMs.toFixed(1)}ms`);
 });
+
+test("bibliography citations preserve offsets and leave protected Markdown untouched", async () => {
+  const { recognition } = await import("../src/utils/recognition.ts");
+  const { bibliographyEntry, citationLabel } = await import("../src/editor/word/bibliography.ts");
+  const syntax = recognition();
+  const line = "模拟结果[^3][^4]。说明[^5]。" + " \x60[^7]\x60 $[^8]$";
+  const refs = syntax.referenceTokens(line).filter(t => t.bibliography);
+  assert.deepEqual(refs.map(t => citationLabel(t.key)), ["[3]", "[4]", "[5]"]);
+  assert.deepEqual(refs.map(t => line.slice(t.from,t.to)), ["[^3]", "[^4]", "[^5]"]);
+  assert.equal(bibliographyEntry("    [^3]: code", syntax), null);
+  assert.equal(bibliographyEntry("[^3]:  ", syntax), null);
+  for (const text of ["  [^3]:  Author", "[^3]\\: Author", "[^3]:Author"]) {
+    const entry = bibliographyEntry(text, syntax);
+    assert.equal(entry.label, "[3]");
+    assert.equal(text.slice(entry.contentStart), "Author");
+  }
+});
+
+test("adjacent bibliography entries stay separate from the preceding paragraph", async () => {
+  const { recognition } = await import("../src/utils/recognition.ts");
+  const { documentBlocks } = await import("../src/editor/word/documentBlocks.ts");
+  const blocks = documentBlocks("正文\n[^3]: Paper A\n[^4]: Paper B", {}, {createSyntax: recognition});
+  assert.deepEqual(blocks.map(b => [b.text, b.lineStart, b.lineEnd]), [
+    ["正文", 0, 0], ["[3] Paper A", 1, 1], ["[4] Paper B", 2, 2],
+  ]);
+});

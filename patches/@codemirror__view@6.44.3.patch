@@ -9,7 +9,7 @@ diff --git a/dist/index.cjs b/dist/index.cjs
 +    // manuscript in full and prefetching several screens of larger ones.
 +    paperViewport() {
 +        let paper = this.view.dom.classList.contains("pg-live");
-+        let full = paper && this.state.doc.length <= 24000 && this.state.doc.lines <= 450;
++        let full = paper && this.state.doc.length <= 24000 && this.state.doc.lines <= 450 && !this.view.dom.classList.contains("pg-windowed");
 +        let margin = paper ? Math.max(2500, Math.min(8000, (this.visibleBottom - this.visibleTop) * 4)) : 1000;
 +        return { full, margin };
 +    }
@@ -94,7 +94,7 @@ diff --git a/dist/index.js b/dist/index.js
 +    // manuscript in full and prefetching several screens of larger ones.
 +    paperViewport() {
 +        let paper = this.view.dom.classList.contains("pg-live");
-+        let full = paper && this.state.doc.length <= 24000 && this.state.doc.lines <= 450;
++        let full = paper && this.state.doc.length <= 24000 && this.state.doc.lines <= 450 && !this.view.dom.classList.contains("pg-windowed");
 +        let margin = paper ? Math.max(2500, Math.min(8000, (this.visibleBottom - this.visibleTop) * 4)) : 1000;
 +        return { full, margin };
 +    }

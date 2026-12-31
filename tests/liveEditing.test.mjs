@@ -130,3 +130,15 @@ test("table colwidths comment parses, normalizes, inserts and updates cleanly", 
   assert.equal(updated.doc.line(3).text, "<!-- colwidths: 30%, 40%, 30% -->");
   assert.equal(updated.doc.lines, inserted.doc.lines);
 });
+
+test("small documents window dense formulas, tables and images without changing their source", async () => {
+  const { needsWindowing } = await import("../src/editor/markdown/liveSyntax.ts");
+  const doc = documentState("short note").doc;
+  assert.equal(needsWindowing(doc), false);
+  for (const text of ["$x$ ".repeat(80), "|a|b|c|\n".repeat(80), "![x](x.jpg)\n".repeat(22), "a".repeat(26000)]) {
+    const next = doc.replace(0, doc.length, documentState(text).doc);
+    assert.equal(needsWindowing(next), true);
+    assert.equal(next.toString(), text);
+    assert.equal(needsWindowing(doc), false);
+  }
+});

@@ -541,11 +541,17 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
         // reading all of them before writing the first gap.
         const key = pagePlanKey(plan, zoom);
         const writes: Array<() => void> = [];
+        // Table row offsets can be unchanged while the page number or
+        // total in a repeated footer changes after an edit elsewhere.
+        const tableKeys = new Map<number, string>();
+        if (this.tables.size) plan.breaks.forEach((b, index) => {
+          if (!b.tableRow || !this.tables.has(b.at)) return;
+          const total = hf.page_number_format === "of_total" ? plan.breaks.length + 1 : 0;
+          const part = [index + 1, total, b.tableRow, Math.round(b.remaining * 4)].join(":");
+          tableKeys.set(b.at, (tableKeys.get(b.at) ?? "") + "," + part);
+        });
         for (const [from, el] of this.tables) {
-          const tableBreaks = plan.breaks
-            .filter(b => b.at === from && b.tableRow)
-            .map(b => `${b.tableRow}:${Math.round(b.remaining * 4)}`)
-            .join(",");
+          const tableBreaks = tableKeys.get(from) ?? "";
           const unchanged = !force && oldTables.get(from) === el && !this.changedTables.has(el) &&
             (key === this.last || this.tableBreakKeys.get(el) === tableBreaks);
           if (unchanged) continue;

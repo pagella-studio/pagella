@@ -1111,6 +1111,15 @@ def _register_sections(doc, next_id, used):
     return sections, next_id
 
 
+def _resolve_marked_bibliography_definitions(doc):
+    """Strip internal bibliography-entry markers so entries stay as normal end-of-document list items."""
+    from recognition import BIB_DEF
+    for node in doc.element.body.iter(qn("w:t")):
+        text = node.text or ""
+        if BIB_DEF in text:
+            node.text = text.replace(BIB_DEF, "")
+
+
 def _resolve_marked_references(doc, captions, equations, sections, auto_number):
     """Replace only explicit source tokens. Never reparse ordinary Word text."""
     split_figures = {num.rsplit("(", 1)[0] for family, num in captions if family == "图" and figure_panels(num)}
@@ -1132,6 +1141,17 @@ def _resolve_marked_references(doc, captions, equations, sections, auto_number):
             panels = figure_panels(sub) if kind == "fig" else []
             group_number = key
             use_composite = bool(panels and group_number not in split_figures and ("图", group_number) in captions)
+            if m.start() > cursor:
+                elements.append(_build_plain_run_el(text[cursor:m.start()]))
+            cursor = m.end()
+            if kind == "bib":
+                bib_run = _build_plain_run_el(f"[{num}]")
+                bib_rpr = bib_run.get_or_add_rPr()
+                vert = OxmlElement("w:vertAlign")
+                vert.set(qn("w:val"), "superscript")
+                bib_rpr.append(vert)
+                elements.append(bib_run)
+                continue
             if kind == "sec":
                 registry = sections
             elif kind == "eq":
@@ -1140,9 +1160,6 @@ def _resolve_marked_references(doc, captions, equations, sections, auto_number):
                 registry = captions
                 key = ("图" if kind == "fig" else "表", key)
             hit = registry.get(key)
-            if m.start() > cursor:
-                elements.append(_build_plain_run_el(text[cursor:m.start()]))
-            cursor = m.end()
             if key in registry and hit is None:
                 elements.append(_build_plain_run_el(raw))
                 continue
@@ -3162,6 +3179,7 @@ def postprocess_docx(
     )
 
     _resolve_marked_references(doc, caption_registry, eq_registry, sections, auto_number)
+    _resolve_marked_bibliography_definitions(doc)
     if has_any_h1 and auto_number and (caption_registry or eq_registry or sections):
         _enable_update_fields_on_open(doc)
 

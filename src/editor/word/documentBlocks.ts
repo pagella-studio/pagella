@@ -1,3 +1,4 @@
+import { bibliographyEntry } from "./bibliography";
 import { headingLabel } from "./headingLabel";
 import type { MdToWordRules } from "../../types";
 import { standaloneMarkdownImage } from "../../utils/workspaceImages";
@@ -266,11 +267,17 @@ export function documentBlocks(
     }
 
     const startLine = fmOffset + i;
+    const entry = bibliographyEntry(raw, syntax);
+    if (entry) {
+      blocks.push({ kind: "p", text: entry.label + " " + entry.content, lineStart: startLine, lineEnd: startLine });
+      i++;
+      continue;
+    }
     const pbuf: string[] = [s];
     i++;
     while (
       i < lines.length &&
-      lines[i].trim() !== "" && !syntax.caption(lines[i]) &&
+      lines[i].trim() !== "" && !syntax.caption(lines[i]) && !bibliographyEntry(lines[i], syntax) &&
       !/^(#{1,6}\s|```|~~~|>|[-*+]\s|\d+[.)]\s|---|\*\*\*|!\[)/.test(lines[i].trim()) &&
       !(lines[i].includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|/.test(lines[i + 1].trim()))
     ) {

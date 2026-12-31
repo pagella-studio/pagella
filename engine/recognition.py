@@ -6,6 +6,7 @@ from pathlib import Path
 DEFAULTS = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
 CAP = "MDTCAPTIONSTART"
 GROUP_CAP = "MDTGROUPCAPSTART"
+BIB_DEF = "MDTBIBDEFSTART"
 REF = re.compile(r"MDTXREF([0-9a-f]+)ENDMDT")
 SECTION = re.compile(r"MDTSECTION(\d+(?:X\d+)+)ENDMDT")
 FIGURE_PANEL = r"[（(][a-z][）)]"
@@ -53,6 +54,8 @@ class Recognition:
             self.figure_captions = []
             self.table_captions = []
             self.refs = []
+            self.bib_ref = None
+            self.bib_def = None
             return
         def words(key):
             return re.split(r"[\s,，]+", cfg[key].strip(" ,，"))
@@ -83,6 +86,26 @@ class Recognition:
                 r"|节[ \t]*(?P<sec>\d+(?:\.\d+)+))")
         self.refs = [re.compile(literal(t).replace(re.escape("{引用}"), core), re.I)
                      for t in cfg["references"]]
+        bib_ref_tpl = str(cfg.get("bibliographyReference") or DEFAULTS["bibliographyReference"])
+        bib_ref_pat = literal(bib_ref_tpl).replace(re.escape("{参考文献序号}"), r"([ \t]*[0-9]+[ \t]*)")
+        self.bib_ref = re.compile(bib_ref_pat, re.I)
+        bib_def_tpl = str(cfg.get("bibliographyDefinition") or DEFAULTS["bibliographyDefinition"]).strip().replace(r"\:", ":")
+        bib_def_pat = (
+            literal(bib_def_tpl)
+            .replace(":", r"\\?:")
+            .replace(re.escape("{序号}"), r"([0-9]+)")
+            .replace(re.escape("{引用内容}"), r"(.+?)")
+        )
+        self.bib_def = re.compile(r"^" + bib_def_pat + r"$", re.I)
+
+    def bibliography_definition(self, line):
+        if not self.enabled or self.bib_def is None or line.startswith(("    ", "\t")):
+            return None
+        match = self.bib_def.fullmatch(line.strip())
+        if not match:
+            return None
+        content = match[2].strip()
+        return (match[1], content) if content else None
 
     def family(self, label):
         return ("图", "fig", "图") if label.lower() in self.figures else ("表", "tbl", "表")
@@ -142,7 +165,13 @@ class Recognition:
         if not self.enabled:
             return line
         stripped = line.strip()
-        if line.startswith(("    ", "\t")) or re.match(r"^(?:#{1,6}\s|\[[^]]+\]:)", stripped):
+        if line.startswith(("    ", "\t")):
+            return line
+        bib_entry = self.bibliography_definition(line)
+        if bib_entry:
+            num, content = bib_entry
+            return f"{BIB_DEF}[{num}] {content}"
+        if re.match(r"^(?:#{1,6}\s|\[[^]]+\]:)", stripped):
             return line
         image = STANDALONE_IMAGE.fullmatch(stripped)
         m = self._match_caption(image[1], self.figure_captions) if image else self._match_caption(stripped, self.table_captions)
@@ -165,12 +194,32 @@ class Recognition:
                 return m[0]
             data = [kind, num, label, "".join(figure_panels(m["sub"] or "")), m[0]]
             return "MDTXREF" + json.dumps(data, ensure_ascii=False).encode().hex() + "ENDMDT"
+        def replace_bib(m):
+            raw = m[0]
+            if not raw.startswith("[^") and self.is_link(raw):
+                return raw
+            num = m[1].strip()
+            if not num:
+                return raw
+            data = ["bib", num, f"[{num}]", "", raw]
+            return "MDTXREF" + json.dumps(data, ensure_ascii=False).encode().hex() + "ENDMDT"
         def prose(text):
             for pattern in self.refs:
                 text = pattern.sub(replace, text)
+            if self.bib_ref is not None:
+                text = self.bib_ref.sub(replace_bib, text)
             return text
         start, parts = 0, []
         for m in PROTECTED.finditer(line):
-            parts.extend((prose(line[start:m.start()]), m[0]))
+            parts.append(prose(line[start:m.start()]))
+            token = m[0]
+            if token.startswith("[^") and self.bib_ref is not None and self.bib_ref.fullmatch(token):
+                parts.append(self.bib_ref.sub(replace_bib, token))
+            else:
+                pair = re.fullmatch(r"\[([^\]]*)\]\[([^\]]*)\]", token)
+                if pair and self.bib_ref is not None and (pair[1].startswith("^") or pair[2].startswith("^")):
+                    parts.append(self.bib_ref.sub(replace_bib, token))
+                else:
+                    parts.append(token)
             start = m.end()
         return "".join(parts) + prose(line[start:])

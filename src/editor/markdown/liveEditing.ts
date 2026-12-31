@@ -1,3 +1,4 @@
+import { bibliographyEntry, citationLabel } from "../word/bibliography";
 import { sharedTheme } from "./sharedTheme";
 import type { ReferenceProvider } from "../../plugins/pluginManager";
 import { documentBlocks } from "../word/documentBlocks";
@@ -9,7 +10,7 @@ import type { MdToWordRules } from "../../types";
 import { mountImagePreview, resolveAndLoadImage, standaloneMarkdownImage } from "../../utils/workspaceImages";
 import { adaptColorForPaper, renderKatexCached } from "../word/wordLayout";
 import { displayEquation, fontPixels, frontmatterLines, imageWidthCss, isParagraphSeparatorBlankLine, lastNonBlankLineNumber, latinLine, paperMetrics, points, proseMetrics, resolveSpacingPx, wordLine } from "../word/paperMetrics";
-import { displayRanges, editing, visibleTokens, type LiveToken } from "./liveSyntax";
+import { displayRanges, editing, needsWindowing, visibleTokens, type LiveToken } from "./liveSyntax";
 import { parseColWidthsComment, tableColumnResize } from "./tableColWidths";
 import { tableCellMath } from "./tableCellMath";
 import { captionTitleRange, captionTitleText } from "./captionEdit";
@@ -386,10 +387,12 @@ function figureGroups(rules: MdToWordRules, provider: ReferenceProvider, path: s
 }
 
 class ReferenceWidget extends WidgetType {
-  constructor(readonly display: string, readonly from: number) { super(); }
-  eq(other: ReferenceWidget) { return this.display === other.display && this.from === other.from; }
+  constructor(readonly display: string, readonly from: number, readonly citation = false) { super(); }
+  eq(other: ReferenceWidget) {
+    return this.display === other.display && this.from === other.from && this.citation === other.citation;
+  }
   toDOM(view: EditorView) {
-    const el = view.dom.ownerDocument.createElement("span");
+    const el = view.dom.ownerDocument.createElement(this.citation ? "sup" : "span");
     el.className = "pg-ref pg-ref-widget";
     el.textContent = this.display;
     el.dataset.refFrom = String(this.from);
@@ -504,6 +507,7 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
     },
     "&.pg-live .pg-code": { fontFamily: JSON.stringify(fonts.mono_font) + ", monospace", background: "var(--surface-2)" },
     "&.pg-live .pg-link": { color: "var(--pagella-accent)", textDecoration: "underline" },
+    "&.pg-live sup.pg-ref-widget": { fontSize: "0.75em", lineHeight: "0", verticalAlign: "super", top: "auto" },
     "&.pg-live .pg-ref": { color: "var(--cm-link)", textDecoration: "none" },
     "&.pg-live .pg-ref-widget": { color: "var(--cm-link)", textDecoration: "none", cursor: "text" },
     // A block inside an inline replacement used to put CodeMirror's two
@@ -1023,13 +1027,23 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
 
     const addReferences = (line: { from: number; text: string }) => {
       const syntax = reference;
+      const entry = bibliographyEntry(line.text, syntax);
+      if (entry) {
+        const from = line.from + entry.start;
+        const to = line.from + entry.contentStart;
+        if (!editing(state, view.hasFocus, from, to)) {
+          ranges.push(Decoration.replace({ widget: new ReferenceWidget(entry.label + " ", from) }).range(from, to));
+        }
+        refSpans.set(line.from, [{ from, to }]);
+        return;
+      }
       if (!syntax?.referenceTokens) return;
       const tokens = syntax.referenceTokens(line.text, line.text);
       if (!tokens.length) return;
       const seen = new Set<string>();
       const spans: { from: number; to: number }[] = [];
       for (const token of tokens) {
-        if (token.bibliography || token.key === null) continue;
+        if (token.key === null) continue;
         if (token.from < 0 || token.to > line.text.length || token.to <= token.from) continue;
         const id = token.from + ":" + token.to;
         if (seen.has(id)) continue;
@@ -1037,15 +1051,15 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
         const from = line.from + token.from;
         const to = line.from + token.to;
         spans.push({ from, to });
-        const display = syntax.normalize(token.raw);
-        if (editing(state, view.hasFocus, from, to) || !display || display === token.raw) {
+        const display = token.bibliography ? citationLabel(token.key) : syntax.normalize(token.raw);
+        if (editing(state, view.hasFocus, from, to) || !display || (!token.bibliography && display === token.raw)) {
           ranges.push(Decoration.mark({ class: "pg-ref" }).range(from, to));
           if (token.raw.startsWith("["))
             ranges.push(Decoration.mark({ class: "cm-math-delim" }).range(from, from + 1));
           if (token.raw.endsWith("]") && to - from > 1)
             ranges.push(Decoration.mark({ class: "cm-math-delim" }).range(to - 1, to));
         } else {
-          ranges.push(Decoration.replace({ widget: new ReferenceWidget(display, from) }).range(from, to));
+          ranges.push(Decoration.replace({ widget: new ReferenceWidget(display, from, token.bibliography) }).range(from, to));
         }
       }
       if (spans.length) refSpans.set(line.from, spans);
@@ -1190,7 +1204,7 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
     return Decoration.set(ranges, true);
   }
   return [
-    EditorView.editorAttributes.of({ class: "pg-live" }),
+    EditorView.editorAttributes.of(view => ({ class: needsWindowing(view.state.doc) ? "pg-live pg-windowed" : "pg-live" })),
     EditorView.editorAttributes.of((view) => view.state.selection.main.empty ? null : { class: "pg-has-selection" }),
     // The focus-state fields are created unfocused. If the pane auto-focuses
     // the editor immediately after mount there may be no focus transition

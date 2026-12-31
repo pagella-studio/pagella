@@ -2,6 +2,26 @@ import { headingLabel, manualNumberLength } from "../word/headingLabel.ts";
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 
+// Even a short paper can contain thousands of KaTeX or table nodes.
+// Bound the scan to the small-document path in the paper viewport patch.
+const windowed = new WeakMap<EditorState["doc"], boolean>();
+export function needsWindowing(doc: EditorState["doc"]) {
+  if (doc.length > 24000 || doc.lines > 450) return true;
+  const cached = windowed.get(doc);
+  if (cached !== undefined) return cached;
+  let cost = doc.length / 160;
+  for (const line of doc.iterLines()) {
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === "$") cost += 1;
+      else if (line[i] === "|") cost += 0.5;
+      else if (line[i] === "!" && line[i + 1] === "[") cost += 6;
+    }
+    if (cost >= 120) break;
+  }
+  windowed.set(doc, cost >= 120);
+  return cost >= 120;
+}
+
 export type LiveToken = {
   kind: "hide" | "math" | "display" | "heading" | "quote" | "list" | "code" | "link" | "bullet" | "image";
   from: number;
