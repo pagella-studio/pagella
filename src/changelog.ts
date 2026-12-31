@@ -16,6 +16,16 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.7.1",
+    date: "2026-12-31",
+    summary: "HTML 注释批注、插入注释与工作区边框修复",
+    items: [
+      { tag: "feat", text: "实时预览将 HTML 注释显示为纸张左侧或右侧的批注，卡片支持直接编辑、拖动、删除、超长内容滚动，宽度随侧边留白自适应。" },
+      { tag: "feat", text: "「插入」菜单新增「插入注释」；Ctrl+/ 改为插入空白注释块并自动聚焦批注卡片。" },
+      { tag: "fix", text: "修复工作区面板顶部边框被裁切、不显示的问题。" },
+    ],
+  },
+  {
     version: "1.7.0",
     date: "2026-12-31",
     summary: "Word 母版分页编辑、跨页表格与长文档性能优化",
@@ -197,6 +207,16 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.7.1",
+    date: "2026-12-31",
+    summary: "Markdown annotations, comment insertion and workspace border fix",
+    items: [
+      { tag: "feat", text: "Render HTML comments in the live preview as annotations on the left or right side of the paper, with editable, draggable and deletable cards, scrolling for long notes, and widths that follow the available margin." },
+      { tag: "feat", text: "Added Insert Comment to the Insert menu; Ctrl+/ now inserts an empty comment block and focuses its card." },
+      { tag: "fix", text: "Fixed the missing top border on workspace panels." },
+    ],
+  },
   {
     version: "1.7.0",
     date: "2026-12-31",
