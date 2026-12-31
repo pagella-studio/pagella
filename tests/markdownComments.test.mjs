@@ -13,7 +13,11 @@ import {
   sanitizeCommentContent,
   updateMarkdownComment,
 } from "../src/editor/markdown/commentEditing.ts";
-import { layoutCommentCards } from "../src/editor/markdown/commentLayout.ts";
+import {
+  COMMENT_CARD_MAX_WIDTH,
+  COMMENT_CARD_MIN_WIDTH,
+  layoutCommentCards,
+} from "../src/editor/markdown/commentLayout.ts";
 import { getLocaleMode, setLocaleMode, tFor } from "../src/i18n/index.ts";
 
 // The command modules import browser-side helpers without file extensions and
@@ -388,6 +392,7 @@ test("layoutCommentCards picks sides from the text midpoint and mirrors card/ico
   assert.deepEqual(cards.map(card => card.side), ["right", "left", "left", "right"]);
   const [gap, leftFirst, leftSecond, right] = cards;
   assert.equal(gap.width, 240);
+  assert.equal(gap.width, COMMENT_CARD_MAX_WIDTH);
   assert.equal(gap.left, 714);
   assert.equal(gap.top, 68);
   assert.equal(gap.barX, 650);
@@ -475,7 +480,7 @@ test("layoutCommentCards clamps cards, bottom edges, estimates and narrow hosts"
   const rightEdge = layoutCommentCards(
     [{ from: 1, kind: "inline", x: 950, top: 100, bottom: 114 }],
     new Map(),
-    { ...layoutOptions, paperLeft: 500, paperRight: 960, textLeft: 550, textRight: 900 },
+    { ...layoutOptions, paperLeft: 400, paperRight: 738, textLeft: 450, textRight: 900 },
   );
   assert.equal(rightEdge[0].side, "right");
   assert.equal(rightEdge[0].width, 240);
@@ -516,13 +521,151 @@ test("layoutCommentCards clamps cards, bottom edges, estimates and narrow hosts"
     narrowOptions,
   );
   assert.deepEqual(narrow.map(card => card.side), ["left", "right"]);
-  assert.equal(narrow[0].width, 240);
+  assert.equal(narrow[0].width, COMMENT_CARD_MIN_WIDTH);
+  assert.equal(narrow[1].width, COMMENT_CARD_MIN_WIDTH);
   assert.equal(narrow[0].left, 8);
-  assert.equal(narrow[1].left, 52);
+  assert.equal(narrow[1].left, 172);
   for (const card of narrow) {
     assert.ok(card.left >= 8);
     assert.ok(card.left + card.width <= 300 - 8);
     assert.ok(card.iconLeft >= 4);
     assert.ok(card.iconLeft + card.iconSize <= 300 - 4);
   }
+});
+
+test("layoutCommentCards adapts each side width to its own margin space", () => {
+  const options = {
+    hostWidth: 940,
+    hostHeight: 600,
+    paperLeft: 250,
+    paperRight: 720,
+    textLeft: 300,
+    textRight: 670,
+  };
+  const cards = layoutCommentCards(
+    [
+      { from: 1, kind: "inline", x: 350, top: 100, bottom: 114 },
+      { from: 2, kind: "inline", x: 650, top: 100, bottom: 114 },
+    ],
+    new Map([[1, 60], [2, 60]]),
+    options,
+  );
+  const [left, right] = cards;
+  // leftAvailable = (250 - 14) - 8 = 228; rightAvailable = 940 - 8 - (720 + 14) = 198
+  assert.equal(left.side, "left");
+  assert.equal(left.width, 228);
+  assert.equal(left.left, 8);
+  assert.equal(left.left + left.width, 236); // paperLeft - sideOffset
+  assert.equal(left.iconLeft, 276);
+  assert.ok(left.iconLeft >= left.left + left.width + 8);
+  assert.ok(left.iconLeft + left.iconSize <= 300);
+  assert.equal(right.side, "right");
+  assert.equal(right.width, 198);
+  assert.equal(right.left, 734); // paperRight + sideOffset
+  assert.equal(right.left + right.width, 932); // hostWidth - edge
+  assert.equal(right.iconLeft, 676);
+  assert.ok(right.iconLeft >= 670);
+  assert.ok(right.iconLeft + right.iconSize <= right.left - 8);
+  assert.equal(left.top, 106);
+  assert.equal(right.top, 106);
+});
+
+test("layoutCommentCards keeps minimum width for tight margins and tiny hosts", () => {
+  const smallOptions = {
+    hostWidth: 880,
+    hostHeight: 600,
+    paperLeft: 110,
+    paperRight: 770,
+    textLeft: 160,
+    textRight: 720,
+  };
+  const small = layoutCommentCards(
+    [
+      { from: 1, kind: "inline", x: 300, top: 100, bottom: 114 },
+      { from: 2, kind: "inline", x: 600, top: 100, bottom: 114 },
+    ],
+    new Map([[1, 60], [2, 60]]),
+    smallOptions,
+  );
+  const [smallLeft, smallRight] = small;
+  // Both sides have 88px available, below the 120px minimum.
+  assert.equal(smallLeft.width, COMMENT_CARD_MIN_WIDTH);
+  assert.equal(smallRight.width, COMMENT_CARD_MIN_WIDTH);
+  assert.equal(smallLeft.left, 8);
+  assert.equal(smallRight.left, 752);
+  for (const card of small) {
+    assert.ok(card.left >= 8);
+    assert.ok(card.left + card.width <= 880 - 8);
+    assert.ok(card.iconLeft >= 4);
+    assert.ok(card.iconLeft + card.iconSize <= 880 - 4);
+  }
+  assert.equal(smallLeft.iconLeft, 136);
+  assert.ok(smallLeft.iconLeft >= smallLeft.left + smallLeft.width + 8);
+  assert.ok(smallLeft.iconLeft + smallLeft.iconSize <= 160);
+  assert.equal(smallRight.iconLeft, 726);
+  assert.ok(smallRight.iconLeft >= 720 + 6);
+  assert.ok(smallRight.iconLeft + smallRight.iconSize <= smallRight.left - 8);
+
+  for (const hostWidth of [120, 110]) {
+    const tiny = layoutCommentCards(
+      [
+        { from: 1, kind: "inline", x: 20, top: 100, bottom: 114 },
+        { from: 2, kind: "inline", x: 90, top: 100, bottom: 114 },
+        { from: 3, kind: "gap", x: 90, top: 140, bottom: 140 },
+      ],
+      new Map([[1, 60], [2, 60], [3, 60]]),
+      {
+        hostWidth,
+        hostHeight: 400,
+        paperLeft: 20,
+        paperRight: 100,
+        textLeft: 30,
+        textRight: 90,
+      },
+    );
+    assert.ok(tiny.every(card => card.width === COMMENT_CARD_MIN_WIDTH));
+    assert.deepEqual(tiny.map(card => card.side), ["left", "right", "right"]);
+    assert.ok(tiny.every(card => card.left === 8));
+  }
+});
+
+test("layoutCommentCards shares each side's width across cards and keeps avoidance valid", () => {
+  const options = {
+    hostWidth: 940,
+    hostHeight: 600,
+    paperLeft: 250,
+    paperRight: 720,
+    textLeft: 300,
+    textRight: 670,
+  };
+  const cards = layoutCommentCards(
+    [
+      { from: 1, kind: "inline", x: 350, top: 100, bottom: 114 },
+      { from: 2, kind: "inline", x: 360, top: 100, bottom: 114 },
+      { from: 3, kind: "inline", x: 650, top: 100, bottom: 114 },
+      { from: 4, kind: "inline", x: 660, top: 100, bottom: 114 },
+    ],
+    new Map([[1, 100], [2, 60], [3, 60], [4, 60]]),
+    options,
+  );
+  const byFrom = new Map(cards.map(card => [card.from, card]));
+  assert.equal(byFrom.get(1).side, "left");
+  assert.equal(byFrom.get(1).width, 228);
+  assert.equal(byFrom.get(2).width, 228);
+  assert.equal(byFrom.get(2).left, 8);
+  assert.equal(byFrom.get(1).top, 106);
+  assert.equal(byFrom.get(2).top, 214); // avoids card 1 on the left side
+  assert.equal(byFrom.get(1).iconLeft, 276);
+  assert.equal(byFrom.get(2).iconLeft, 256); // left icon steps toward the left card
+  assert.ok(byFrom.get(2).iconLeft >= 8 + 228 + 8);
+
+  assert.equal(byFrom.get(3).side, "right");
+  assert.equal(byFrom.get(3).width, 198);
+  assert.equal(byFrom.get(4).width, 198);
+  assert.equal(byFrom.get(4).left, 734);
+  assert.equal(byFrom.get(3).top, 106);
+  assert.equal(byFrom.get(4).top, 174); // avoids card 3 on the right side
+  assert.equal(byFrom.get(3).iconLeft, 676);
+  assert.equal(byFrom.get(4).iconLeft, 696); // right icon steps toward the right card
+  assert.ok(byFrom.get(4).iconLeft + byFrom.get(4).iconSize <= 734 - 8);
 });

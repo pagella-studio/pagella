@@ -31,6 +31,7 @@ export interface CommentLayoutOptions {
   textLeft: number;
   textRight: number;
   cardWidth?: number;
+  minCardWidth?: number;
   estimateHeight?: number;
   topOffset?: number;
   gap?: number;
@@ -39,13 +40,17 @@ export interface CommentLayoutOptions {
   iconSize?: number;
 }
 
+export const COMMENT_CARD_MIN_WIDTH = 120;
+export const COMMENT_CARD_MAX_WIDTH = 240;
+
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * Place comment cards in the paper's side margins, sorted by anchor height.
  * Inline comments on the left half of the text column go to the left margin;
  * comments on the right half (and standalone gap rows) go to the right margin.
- * Each side avoids overlap independently and stays clamped inside the host.
+ * Each side's width adapts to its own margin space (between 120px and 240px),
+ * avoids overlap independently, and stays clamped inside the host.
  * Inline anchors route a vertical and horizontal lead through the line spacing
  * to a margin icon; gap anchors only need the icon and the curve to the card.
  */
@@ -61,11 +66,16 @@ export function layoutCommentCards(
   const topOffset = options.topOffset ?? 12;
   const estimateHeight = options.estimateHeight ?? 64;
   const iconSize = options.iconSize ?? 18;
-  const width = Math.max(120, Math.min(options.cardWidth ?? 240, hostWidth - edge * 2));
-  const maxCardLeft = hostWidth - width - edge;
-  const rightCardLeft = Math.max(edge, Math.min(paperRight + sideOffset, maxCardLeft));
-  const leftCardLeft = Math.max(edge, Math.min(paperLeft - sideOffset - width, maxCardLeft));
-  const leftCardRight = leftCardLeft + width;
+  const maxCardWidth = options.cardWidth ?? COMMENT_CARD_MAX_WIDTH;
+  const minCardWidth = options.minCardWidth ?? COMMENT_CARD_MIN_WIDTH;
+  const maxFit = hostWidth - edge * 2;
+  const rightAvailable = hostWidth - edge - (paperRight + sideOffset);
+  const leftAvailable = (paperLeft - sideOffset) - edge;
+  const rightWidth = round2(Math.max(minCardWidth, Math.min(maxCardWidth, rightAvailable, maxFit)));
+  const leftWidth = round2(Math.max(minCardWidth, Math.min(maxCardWidth, leftAvailable, maxFit)));
+  const rightCardLeft = Math.max(edge, Math.min(paperRight + sideOffset, hostWidth - edge - rightWidth));
+  const leftCardLeft = Math.max(edge, Math.min(paperLeft - sideOffset - leftWidth, hostWidth - edge - leftWidth));
+  const leftCardRight = leftCardLeft + leftWidth;
   const centerX = (textLeft + textRight) / 2;
 
   const rightIconMax = Math.max(4, rightCardLeft - iconSize - 8);
@@ -92,6 +102,7 @@ export function layoutCommentCards(
 
   for (const { anchor, side, elbowY } of sorted) {
     const height = Math.max(1, heights.get(anchor.from) ?? estimateHeight);
+    const width = side === "right" ? rightWidth : leftWidth;
     const desiredTop = Math.max(edge, elbowY - topOffset, previousBottom[side] + gap);
     const maxTop = Math.max(edge, hostHeight - edge - height);
     const top = Math.min(desiredTop, maxTop);
