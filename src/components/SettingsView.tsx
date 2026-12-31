@@ -332,6 +332,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [settings.downloadMirrorPrefix]);
 
   const mergedChangelog = useMemo<ReleaseNoteEntry[]>(() => {
+    if (activePage !== "updates" && activePage !== "about") return [];
     const localChangelog = getAppChangelog(locale);
     const remote = Array.isArray(updateState.app?.changelog) ? updateState.app.changelog : [];
     const seen = new Set<string>();
@@ -342,7 +343,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       list.push(entry);
     }
     return list.sort((a, b) => compareSemver(b.version, a.version));
-  }, [updateState.app, locale]);
+  }, [activePage, updateState.app, locale]);
 
   const localizedCorePlugins = useMemo(
     () => corePlugins.map((cp) => getLocalizedCorePlugin(cp, locale)),

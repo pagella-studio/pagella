@@ -25,9 +25,9 @@ const FALLBACK_FONTS = [
   "Cascadia Code",
 ];
 
-type MordFormatTabId = "body" | "heading" | "table" | "image" | "caption" | "math" | "page";
+export type MordFormatTabId = "body" | "heading" | "table" | "image" | "caption" | "math" | "page";
 
-const MORD_FORMAT_TABS: Array<{ id: MordFormatTabId; labelKey: MessageKey }> = [
+export const MORD_FORMAT_TABS: Array<{ id: MordFormatTabId; labelKey: MessageKey }> = [
   { id: "body", labelKey: "mord.format.tab.body" },
   { id: "heading", labelKey: "mord.format.tab.heading" },
   { id: "table", labelKey: "mord.format.tab.table" },
@@ -80,6 +80,10 @@ interface MordFormatBarProps {
   panelId: string;
   open: boolean;
   locked: boolean;
+  activeTabId?: MordFormatTabId;
+  onActiveTabChange?: (tab: MordFormatTabId) => void;
+  hideTabBar?: boolean;
+  hideLockButton?: boolean;
   onRequestClose: () => void;
   onLockedChange: (locked: boolean) => void;
   activeMdPreset: MdToWordRules;
@@ -94,6 +98,10 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
   panelId,
   open,
   locked,
+  activeTabId: controlledTabId,
+  onActiveTabChange,
+  hideTabBar = false,
+  hideLockButton = false,
   onRequestClose,
   onLockedChange,
   activeMdPreset,
@@ -106,7 +114,12 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
   const { t } = useI18n();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const anchorName = `--mord-tab-${uid}`;
-  const [activeTabId, setActiveTabId] = useState<MordFormatTabId>("body");
+  const [internalTabId, setInternalTabId] = useState<MordFormatTabId>("body");
+  const activeTabId = controlledTabId ?? internalTabId;
+  const setActiveTabId = useCallback((tab: MordFormatTabId) => {
+    setInternalTabId(tab);
+    onActiveTabChange?.(tab);
+  }, [onActiveTabChange]);
   const [selectedHeadingLevel, setSelectedHeadingLevel] = useState(1);
   const [selectedCaptionKind, setSelectedCaptionKind] = useState<CaptionKind>("figure");
   const idleTimerRef = useRef<number | null>(null);
@@ -115,6 +128,16 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
   const pointerInsideRef = useRef(false);
 
   const expanded = open || locked;
+  // Defer mounting each format tab's controls (including font pickers) until
+  // that tab is actually opened, then keep visited tabs mounted.
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<MordFormatTabId>>(
+    () => (expanded ? new Set([activeTabId]) : new Set()),
+  );
+  useEffect(() => {
+    if (!expanded) return;
+    setVisitedTabs((prev) => (prev.has(activeTabId) ? prev : new Set([...prev, activeTabId])));
+  }, [expanded, activeTabId]);
+  const hasVisitedAny = visitedTabs.size > 0;
   const fonts = availableFonts.length > 0 ? availableFonts : FALLBACK_FONTS;
 
   useScrollEdgeFades(tablistRef, [expanded]);
@@ -240,7 +263,9 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
       className="mord-format-drawer shrink-0 w-full bg-(--surface-1) select-none"
     >
       <div className="mord-format-drawer-inner min-h-0 overflow-hidden">
+        {(expanded || hasVisitedAny) && <>
         {/* Compact Formatting Tabs Header */}
+        {!hideTabBar && (
         <div className="h-8 px-2 flex items-center justify-between gap-2 border-b border-(--border-subtle) bg-(--surface-0)">
           <div
             ref={tablistRef}
@@ -317,25 +342,64 @@ export const MordFormatBar: React.FC<MordFormatBarProps> = ({
             </button>
           </div>
         </div>
+        )}
 
         {/* All panels share one grid cell so the tallest wrapped tab sets the height. */}
         <div
           role="tabpanel"
-          aria-labelledby={activeTabDomId}
-          className="grid w-full grid-cols-[minmax(0,1fr)] items-start border-b border-(--border-subtle) bg-(--surface-1)"
+          aria-labelledby={hideTabBar ? undefined : activeTabDomId}
+          aria-label={hideTabBar ? t(MORD_FORMAT_TABS.find((tab) => tab.id === activeTabId)?.labelKey ?? "mord.format.tab.body") : undefined}
+          className="relative grid w-full grid-cols-[minmax(0,1fr)] items-start border-b border-(--border-subtle) bg-(--surface-1)"
         >
+          {hideTabBar && (
+            <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 rounded-(--pagella-radius-sm) bg-(--surface-0)/90 p-0.5 border border-(--border-subtle)">
+              {!hideLockButton && (
+                <button
+                  type="button"
+                  aria-label={t("mord.format.lockAria")}
+                  aria-pressed={locked}
+                  title={locked ? t("mord.format.unlock") : t("mord.format.lock")}
+                  onClick={() => onLockedChange(!locked)}
+                  className={`min-w-5.5 min-h-5.5 w-6 h-6 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
+                    locked
+                      ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                      : "text-(--text-secondary) hover:bg-(--pagella-accent-fill)"
+                  }`}
+                >
+                  <Pin aria-hidden="true" className={`w-3 h-3 ${locked ? "fill-current" : "rotate-45"}`} />
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label={t("mord.format.collapseAria")}
+                title={locked ? t("mord.format.locked") : t("mord.format.collapse")}
+                aria-disabled={locked}
+                onClick={() => {
+                  if (!locked) onRequestClose();
+                }}
+                className={`min-w-5.5 min-h-5.5 w-6 h-6 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
+                  locked
+                    ? "opacity-40 cursor-default"
+                    : "hover:bg-(--pagella-accent-fill) cursor-pointer"
+                }`}
+              >
+                <ChevronUp aria-hidden="true" className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           <RibbonLayoutContext.Provider value={ribbonLayout}>
-            {MORD_FORMAT_TABS.map(({ id }) => (
+            {MORD_FORMAT_TABS.map(({ id }) => (visitedTabs.has(id) || (expanded && id === activeTabId)) && (
               <div
                 key={id}
                 inert={id !== activeTabId}
                 className={`col-start-1 row-start-1 min-w-0 max-h-[min(24rem,46vh)] overflow-auto ${id === activeTabId ? "" : "invisible"}`}
               >
-                <div className="w-full flex flex-wrap items-stretch gap-1.5 p-1.5">{panels[id]}</div>
+                <div className={`w-full flex flex-wrap items-stretch gap-1.5 p-1.5 ${hideTabBar ? (hideLockButton ? "pr-10" : "pr-16") : ""}`}>{panels[id]}</div>
               </div>
             ))}
           </RibbonLayoutContext.Provider>
         </div>
+        </>}
       </div>
     </div>
   );

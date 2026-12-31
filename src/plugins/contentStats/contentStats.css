@@ -84,6 +84,29 @@
   }
 }
 
+.pagella-statusbar-stats .mdx-content-stats {
+  height: 20px;
+  background: transparent;
+  border: 0;
+  color: var(--text-secondary);
+  padding-inline: 0;
+  font-size: 11px;
+}
+.pagella-statusbar-stats .mdx-stat {
+  padding-inline: 5px;
+}
+.pagella-statusbar-stats .mdx-stat-value {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.pagella-statusbar-stats .mdx-label-full {
+  display: none;
+}
+.pagella-statusbar-stats .mdx-label-short {
+  display: inline;
+}
+
 .pagella-preview-stats .mdx-content-stats {
   background: transparent;
   border: 0;

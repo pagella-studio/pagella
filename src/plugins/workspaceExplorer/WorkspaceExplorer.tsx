@@ -207,12 +207,20 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
   }
 
   const trimmedFilter = filterQuery.trim().toLowerCase();
+  const activeTree = useMemo(() => {
+    if (workspaceTrees.length === 0) return [];
+    const primaryKey = primaryFolder ? folderKey(primaryFolder) : "";
+    const matched = primaryKey
+      ? workspaceTrees.find((root) => folderKey(root.path) === primaryKey)
+      : undefined;
+    return [matched ?? workspaceTrees[0]];
+  }, [workspaceTrees, primaryFolder]);
   const visibleTrees = useMemo(() => {
-    if (!trimmedFilter) return workspaceTrees;
-    return workspaceTrees
+    if (!trimmedFilter) return activeTree;
+    return activeTree
       .map((root) => filterTree(root, trimmedFilter))
       .filter((r): r is WorkspaceNode => r !== null);
-  }, [workspaceTrees, trimmedFilter]);
+  }, [activeTree, trimmedFilter]);
 
   const renderInlineCreator = (parentDir: string, depth: number) => {
     if (
@@ -804,7 +812,7 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
               onMouseDown={(e) => {
                 if (e.target === e.currentTarget) setPendingDelete(null);
               }}
-              className="fixed inset-0 z-[9998] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+              className="fixed inset-0 z-[9998] bg-black/45 flex items-center justify-center p-4"
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.97, y: 6 }}

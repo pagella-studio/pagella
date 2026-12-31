@@ -2,12 +2,14 @@ import React, { useMemo } from "react";
 import { ChevronRight, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { version as appVersion } from "../../package.json";
 import { useI18n } from "../i18n";
-import type { EditorTab, EngineHealth, PluginStatusBarItem, ThemeMode, WorkspaceNode } from "../types";
+import type { EditorTab, EngineHealth, PluginPreviewToolbarItem, PluginStatusBarItem, ThemeMode, WorkspaceNode } from "../types";
+import { PluginDomHost } from "./PluginDomHost";
 import { CanvasFrameIcon, ColumbiaTabIcon } from "./WorkspaceDock";
 
 interface StatusBarProps {
   health: EngineHealth | null;
   pluginItems: PluginStatusBarItem[];
+  previewToolbarItems?: PluginPreviewToolbarItem[];
   statusWorkspaceTabs?: Array<{ id: string; label: string; icon?: string }>;
   onOpenWorkspaceTab?: (tabId: string) => void;
   activeDoc?: EditorTab | null;
@@ -15,6 +17,7 @@ interface StatusBarProps {
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
   settingsActive?: boolean;
+  onPreloadSettings?: () => void;
   onOpenSettings: () => void;
 }
 
@@ -31,6 +34,7 @@ function getStatusPathParts(tab: EditorTab, roots: WorkspaceNode[]) {
 export const StatusBar: React.FC<StatusBarProps> = ({
   health,
   pluginItems,
+  previewToolbarItems = [],
   statusWorkspaceTabs = [],
   onOpenWorkspaceTab,
   activeDoc,
@@ -38,6 +42,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   theme,
   onThemeChange,
   settingsActive,
+  onPreloadSettings,
   onOpenSettings,
 }) => {
   const { t } = useI18n();
@@ -67,8 +72,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   const rightItems = pluginItems.filter((item) => item.align === "right");
 
   return (
-    <footer className="pagella-statusbar shrink-0 h-8 px-4 pt-0.5 pb-1.5 flex items-center justify-between gap-3 text-[11.5px] select-none">
-      <div className="flex items-center gap-3 min-w-0 h-full">
+    <footer className="pagella-statusbar shrink-0 h-8 px-4 pt-0.5 pb-1.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 text-[11.5px] select-none">
+      <div className="flex items-center gap-3 min-w-0 h-full justify-self-start">
         {activeDoc && (
           <div
             aria-label={t("editor.filePathAria")}
@@ -112,7 +117,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         ))}
       </div>
 
-      <div className="flex items-center gap-3 shrink-0 h-full">
+      <div className="pagella-statusbar-stats flex items-center justify-center gap-2 min-w-0 h-full justify-self-center">
+        {activeDoc && previewToolbarItems.map((item) => (
+          <PluginDomHost key={item.id} render={item.render} className="min-w-0 max-w-full flex items-center" />
+        ))}
+      </div>
+
+      <div className="flex items-center gap-3 shrink-0 h-full justify-self-end">
         {rightItems.map((item) => (
           <button
             key={item.id}
@@ -165,6 +176,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
         <button
           type="button"
+          onPointerEnter={onPreloadSettings}
+          onFocus={onPreloadSettings}
           onClick={onOpenSettings}
           title={envReady ? t("rail.settings") : t("rail.settings.tooltipWithStatus", { status: envTooltip })}
           aria-label={t("rail.settings.aria")}

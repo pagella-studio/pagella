@@ -1,0 +1,170 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -6635,14 +6635,25 @@
+     }
+     get visibleTop() { return this.scaler.fromDOM(this.pixelViewport.top); }
+     get visibleBottom() { return this.scaler.fromDOM(this.pixelViewport.bottom); }
++    // Pagella's bounded paper surface benefits from rendering a small
++    // manuscript in full and prefetching several screens of larger ones.
++    paperViewport() {
++        let paper = this.view.dom.classList.contains("pg-live");
++        let full = paper && this.state.doc.length <= 24000 && this.state.doc.lines <= 450;
++        let margin = paper ? Math.max(2500, Math.min(8000, (this.visibleBottom - this.visibleTop) * 4)) : 1000;
++        return { full, margin };
++    }
+     getViewport(bias, scrollTarget) {
++        let { full, margin } = this.paperViewport();
++        if (full)
++            return new Viewport(0, this.state.doc.length);
+         // This will divide VP.Margin between the top and the
+         // bottom, depending on the bias (the change in viewport position
+         // since the last update). It'll hold a number between 0 and 1
+-        let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / 1000 /* VP.Margin */ / 2));
++        let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / margin / 2));
+         let map = this.heightMap, oracle = this.heightOracle;
+         let { visibleTop, visibleBottom } = this;
+-        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).to);
++        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * margin, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * margin, QueryType.ByHeight, oracle, 0, 0).to);
+         // If scrollTarget is given, make sure the viewport includes that position
+         if (scrollTarget) {
+             let { head } = scrollTarget.range;
+@@ -6655,7 +6666,7 @@
+                     topPos = block.top;
+                 else
+                     topPos = block.bottom - viewHeight;
+-                viewport = new Viewport(map.lineAt(topPos - 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).to);
++                viewport = new Viewport(map.lineAt(topPos - margin / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + margin / 2, QueryType.ByHeight, oracle, 0, 0).to);
+             }
+         }
+         return viewport;
+@@ -6669,13 +6680,17 @@
+     viewportIsAppropriate({ from, to }, bias = 0) {
+         if (!this.inView)
+             return true;
++        let { full, margin } = this.paperViewport();
++        if (full)
++            return from == 0 && to == this.state.doc.length;
++        let cover = margin == 1000 ? 250 : Math.min(1000, margin / 4);
+         let { top } = this.heightMap.lineAt(from, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { bottom } = this.heightMap.lineAt(to, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { visibleTop, visibleBottom } = this;
+-        return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, 250 /* VP.MaxCoverMargin */))) &&
++        return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, cover))) &&
+             (to == this.state.doc.length ||
+-                bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, 250 /* VP.MaxCoverMargin */))) &&
+-            (top > visibleTop - 2 * 1000 /* VP.Margin */ && bottom < visibleBottom + 2 * 1000 /* VP.Margin */);
++                bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, cover))) &&
++            (top > visibleTop - 2 * margin && bottom < visibleBottom + 2 * margin);
+     }
+     mapLineGaps(gaps, changes) {
+         if (!gaps.length || changes.empty)
+@@ -8393,6 +8408,14 @@
+             return;
+         if (this.measureScheduled > -1)
+             this.win.cancelAnimationFrame(this.measureScheduled);
++        // Pagella actively magnifies already-laid-out paper during a wheel
++        // gesture. Do not rebuild the scaled height map on every animation
++        // frame or ResizeObserver notification. Explicit synchronous reads
++        // still work, and the gesture end requests a fresh measurement.
++        if (flush && this.dom.hasAttribute("data-pg-zooming")) {
++            this.measureScheduled = -1;
++            return;
++        }
+         if (this.observer.delayedAndroidKey) {
+             this.measureScheduled = -1;
+             this.requestMeasure();
+@@ -8412,7 +8435,7 @@
+                 if (scrollAnchorHeight < 0) {
+                     if (isScrolledToBottom(scroll || this.win)) {
+                         scrollAnchorPos = -1;
+-                        scrollAnchorHeight = this.viewState.heightMap.height / this.viewState.scaleY;
++                        scrollAnchorHeight = this.viewState.heightMap.height;
+                     }
+                     else {
+                         let block = this.viewState.scrollAnchorAt(scrollOffset);
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -6630,14 +6630,25 @@
+     }
+     get visibleTop() { return this.scaler.fromDOM(this.pixelViewport.top); }
+     get visibleBottom() { return this.scaler.fromDOM(this.pixelViewport.bottom); }
++    // Pagella's bounded paper surface benefits from rendering a small
++    // manuscript in full and prefetching several screens of larger ones.
++    paperViewport() {
++        let paper = this.view.dom.classList.contains("pg-live");
++        let full = paper && this.state.doc.length <= 24000 && this.state.doc.lines <= 450;
++        let margin = paper ? Math.max(2500, Math.min(8000, (this.visibleBottom - this.visibleTop) * 4)) : 1000;
++        return { full, margin };
++    }
+     getViewport(bias, scrollTarget) {
++        let { full, margin } = this.paperViewport();
++        if (full)
++            return new Viewport(0, this.state.doc.length);
+         // This will divide VP.Margin between the top and the
+         // bottom, depending on the bias (the change in viewport position
+         // since the last update). It'll hold a number between 0 and 1
+-        let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / 1000 /* VP.Margin */ / 2));
++        let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / margin / 2));
+         let map = this.heightMap, oracle = this.heightOracle;
+         let { visibleTop, visibleBottom } = this;
+-        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).to);
++        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * margin, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * margin, QueryType.ByHeight, oracle, 0, 0).to);
+         // If scrollTarget is given, make sure the viewport includes that position
+         if (scrollTarget) {
+             let { head } = scrollTarget.range;
+@@ -6650,7 +6661,7 @@
+                     topPos = block.top;
+                 else
+                     topPos = block.bottom - viewHeight;
+-                viewport = new Viewport(map.lineAt(topPos - 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).to);
++                viewport = new Viewport(map.lineAt(topPos - margin / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + margin / 2, QueryType.ByHeight, oracle, 0, 0).to);
+             }
+         }
+         return viewport;
+@@ -6664,13 +6675,17 @@
+     viewportIsAppropriate({ from, to }, bias = 0) {
+         if (!this.inView)
+             return true;
++        let { full, margin } = this.paperViewport();
++        if (full)
++            return from == 0 && to == this.state.doc.length;
++        let cover = margin == 1000 ? 250 : Math.min(1000, margin / 4);
+         let { top } = this.heightMap.lineAt(from, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { bottom } = this.heightMap.lineAt(to, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { visibleTop, visibleBottom } = this;
+-        return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, 250 /* VP.MaxCoverMargin */))) &&
++        return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, cover))) &&
+             (to == this.state.doc.length ||
+-                bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, 250 /* VP.MaxCoverMargin */))) &&
+-            (top > visibleTop - 2 * 1000 /* VP.Margin */ && bottom < visibleBottom + 2 * 1000 /* VP.Margin */);
++                bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, cover))) &&
++            (top > visibleTop - 2 * margin && bottom < visibleBottom + 2 * margin);
+     }
+     mapLineGaps(gaps, changes) {
+         if (!gaps.length || changes.empty)
+@@ -8388,6 +8403,14 @@
+             return;
+         if (this.measureScheduled > -1)
+             this.win.cancelAnimationFrame(this.measureScheduled);
++        // Pagella actively magnifies already-laid-out paper during a wheel
++        // gesture. Do not rebuild the scaled height map on every animation
++        // frame or ResizeObserver notification. Explicit synchronous reads
++        // still work, and the gesture end requests a fresh measurement.
++        if (flush && this.dom.hasAttribute("data-pg-zooming")) {
++            this.measureScheduled = -1;
++            return;
++        }
+         if (this.observer.delayedAndroidKey) {
+             this.measureScheduled = -1;
+             this.requestMeasure();
+@@ -8407,7 +8430,7 @@
+                 if (scrollAnchorHeight < 0) {
+                     if (isScrolledToBottom(scroll || this.win)) {
+                         scrollAnchorPos = -1;
+-                        scrollAnchorHeight = this.viewState.heightMap.height / this.viewState.scaleY;
++                        scrollAnchorHeight = this.viewState.heightMap.height;
+                     }
+                     else {
+                         let block = this.viewState.scrollAnchorAt(scrollOffset);

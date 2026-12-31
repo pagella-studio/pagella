@@ -46,6 +46,156 @@ _UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
 _TABLE_RUN_SPACES_RE = re.compile(r"[ \t\u00a0]+")
 _EN_WORD_END_RE = re.compile(r"(?:[A-Za-z]|[A-Za-z][.,;:])$")
 _EN_WORD_START_RE = re.compile(r"^[A-Za-z]")
+BLANK_LINE_MARKER = "MDTBLANKLINE"
+_COLWIDTHS_COMMENT_RE = re.compile(r"^\s*<!--\s*colwidths\s*:\s*([0-9.,%\s]+?)\s*-->\s*$", re.IGNORECASE)
+
+
+def _parse_colwidths_comment(line: str) -> Optional[List[float]]:
+    m = _COLWIDTHS_COMMENT_RE.fullmatch(line.strip("\r"))
+    if not m:
+        return None
+    raw = m.group(1)
+    parts = raw.split(",") if "," in raw else raw.strip().split()
+    vals: List[float] = []
+    for part in parts:
+        cleaned = part.strip().rstrip("%").strip()
+        if not cleaned:
+            continue
+        try:
+            v = float(cleaned)
+        except ValueError:
+            return None
+        if v <= 0:
+            return None
+        vals.append(v)
+    if len(vals) < 2:
+        return None
+    total = sum(vals)
+    if total <= 0:
+        return None
+    return [v * 100.0 / total for v in vals]
+
+
+def _extract_table_colwidths(body: str) -> List[Optional[List[float]]]:
+    """
+    Scan Markdown body in document order (before HTML comments are stripped)
+    and return a list of normalized percentage widths (or None) for each pipe
+    table found.
+    """
+    lines = re.sub(r"\r+\n", "\n", body).replace("\r", "\n").split("\n")
+    result: List[Optional[List[float]]] = []
+    n = len(lines)
+    i = 0
+    in_display_math = False
+    while i < n:
+        stripped = lines[i].strip()
+        if stripped.startswith("$$"):
+            if stripped == "$$" or not stripped.endswith("$$") or len(stripped) < 4:
+                in_display_math = not in_display_math
+            i += 1
+            continue
+        if in_display_math:
+            if stripped.endswith("$$"):
+                in_display_math = False
+            i += 1
+            continue
+        if _TABLE_SEP_LINE_RE.fullmatch(lines[i]) and i > 0 and "|" in lines[i - 1] and lines[i - 1].strip():
+            hdr_idx = i - 1
+            widths: Optional[List[float]] = None
+            if hdr_idx > 0:
+                widths = _parse_colwidths_comment(lines[hdr_idx - 1])
+                if widths is None and lines[hdr_idx - 1].strip() == "" and hdr_idx > 1:
+                    widths = _parse_colwidths_comment(lines[hdr_idx - 2])
+            result.append(widths)
+            # Advance past table body rows
+            j = i + 1
+            while j < n and lines[j].strip() and "|" in lines[j]:
+                j += 1
+            i = j
+            continue
+        i += 1
+    return result
+
+
+def _preserve_extra_blank_lines(text: str) -> str:
+    """
+    Preserve intentional extra blank lines (2nd+ consecutive blank lines between
+    blocks and 2nd+ trailing blank lines at EOF) as explicit placeholder
+    paragraphs so Pandoc does not collapse them. Runs before HTML comments are
+    stripped so removed comments never become blank paragraphs.
+    """
+    normalized = re.sub(r"\r+\n", "\n", text).replace("\r", "\n")
+    lines = normalized.split("\n")
+    if not lines:
+        return text
+
+    last_non_blank = -1
+    for idx in range(len(lines) - 1, -1, -1):
+        if lines[idx].strip() != "":
+            last_non_blank = idx
+            break
+    if last_non_blank < 0:
+        return text
+
+    out: List[str] = []
+    in_comment = False
+    in_display_math = False
+
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+
+        if in_comment:
+            out.append(line)
+            if "-->" in line:
+                in_comment = False
+            continue
+
+        if not in_display_math and "<!--" in line:
+            out.append(line)
+            if "-->" not in line[line.index("<!--") + 4 :]:
+                in_comment = True
+            continue
+
+        if stripped.startswith("$$"):
+            out.append(line)
+            if stripped == "$$" or not stripped.endswith("$$") or len(stripped) < 4:
+                in_display_math = not in_display_math
+            continue
+
+        if in_display_math:
+            out.append(line)
+            if stripped.endswith("$$"):
+                in_display_math = False
+            continue
+
+        if stripped == "":
+            if idx < last_non_blank:
+                # 1st blank line after a non-blank line is the standard Markdown separator.
+                # 2nd+ consecutive blank lines are intentional blank paragraphs.
+                if idx > 0 and lines[idx - 1].strip() == "":
+                    if out and out[-1] != "":
+                        out.append("")
+                    out.append(BLANK_LINE_MARKER)
+                    out.append("")
+                else:
+                    if not out or out[-1] != "":
+                        out.append("")
+            else:
+                # At EOF: lines[last_non_blank + 1] is the standard trailing newline
+                # (when file ends with "\n"); any further empty lines are intentional
+                # trailing blank paragraphs.
+                if idx >= last_non_blank + 2:
+                    if out and out[-1] != "":
+                        out.append("")
+                    out.append(BLANK_LINE_MARKER)
+                    out.append("")
+                else:
+                    if not out or out[-1] != "":
+                        out.append("")
+        else:
+            out.append(line)
+
+    return "\n".join(out)
 
 
 def extract_frontmatter(md_text: str) -> Tuple[Dict[str, Any], str]:
@@ -320,7 +470,7 @@ def _consume_until_newline(text: str, pos: int) -> int:
     return len(text) if nl < 0 else nl + 1
 
 
-def strip_html_comments_preserve_layout(text: str) -> str:
+def strip_html_comments_preserve_layout(text: str, preserve_colwidths: bool = False) -> str:
     """Remove HTML comments outside fenced code, inline code and math.
 
     Line endings inside removed comments are kept so downstream line-based
@@ -389,7 +539,13 @@ def strip_html_comments_preserve_layout(text: str) -> str:
         if text.startswith("<!--", i):
             close = text.find("-->", i + 4)
             end = n if close < 0 else close + 3
-            for ch in text[i:end]:
+            segment = text[i:end]
+            if preserve_colwidths and _COLWIDTHS_COMMENT_RE.fullmatch(segment.strip("\r")):
+                out.append(segment)
+                i = end
+                line_start = i > 0 and text[i - 1] == "\n"
+                continue
+            for ch in segment:
                 if ch in ("\r", "\n"):
                     out.append(ch)
             i = end
@@ -646,6 +802,8 @@ def preprocess_markdown(
     # authoring. Drop fence markers (keeping the inner text and line count) so
     # legacy snippets are processed as ordinary prose.
     body = LEGACY_FENCE_LINE_RE.sub("", body)
+    table_colwidths = _extract_table_colwidths(body)
+    body = _preserve_extra_blank_lines(body)
     body = strip_html_comments_preserve_layout(body)
 
     if "title" not in meta or not meta["title"]:
@@ -821,4 +979,5 @@ def preprocess_markdown(
         body = section_marker(section[1]) + "\n\n" + body
     meta["eq_tags"] = eq_tags
     meta["svg_originals"] = svg_originals_by_hash
+    meta["table_colwidths"] = table_colwidths
     return body, meta

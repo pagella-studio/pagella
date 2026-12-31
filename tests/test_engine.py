@@ -1007,6 +1007,44 @@ class EngineTemplateTests(unittest.TestCase):
             self.assertNotIn("HIDDEN_BLOCK_COMMENT", all_text)
             self.assertNotIn("HIDDEN_MULTILINE_COMMENT", all_text)
 
+    def test_extra_and_trailing_blank_lines_are_preserved_in_word(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            md_path = tmp_path / "blanks.md"
+            # Standard single blank line between A and B -> 0 extra blanks
+            # Two blank lines between B and C -> 1 extra blank paragraph
+            # Trailing double newline at EOF -> 1 trailing blank paragraph
+            md_path.write_text("第一段。\n\n第二段。\n\n\n第三段。\n\n", encoding="utf-8")
+            out = tmp_path / "blanks.docx"
+            convert_md_to_docx(md_path, out, default_md_to_word_rules(), find_pandoc())
+            doc = Document(out)
+            self.assertEqual([p.text for p in doc.paragraphs], ["第一段。", "第二段。", "", "第三段。", ""])
+
+    def test_table_colwidths_comment_applies_word_grid_and_is_not_exported_as_text(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            md_path = tmp_path / "colwidths.md"
+            md_path.write_text(
+                "<!-- colwidths: 20%, 50%, 30% -->\n"
+                "| 甲 | 乙 | 丙 |\n"
+                "| --- | --- | --- |\n"
+                "| 1 | 2 | 3 |\n",
+                encoding="utf-8",
+            )
+            out = tmp_path / "colwidths.docx"
+            convert_md_to_docx(md_path, out, default_md_to_word_rules(), find_pandoc())
+            doc = Document(out)
+            all_text = "\n".join(p.text for p in doc.paragraphs)
+            self.assertNotIn("colwidths", all_text)
+            self.assertEqual(len(doc.tables), 1)
+            tbl = doc.tables[0]._tbl
+            grid_cols = [int(el.get(qn("w:w"))) for el in tbl.findall(f"./{qn('w:tblGrid')}/{qn('w:gridCol')}")]
+            self.assertEqual(len(grid_cols), 3)
+            total = sum(grid_cols)
+            self.assertAlmostEqual(grid_cols[0] / total, 0.2, places=2)
+            self.assertAlmostEqual(grid_cols[1] / total, 0.5, places=2)
+            self.assertAlmostEqual(grid_cols[2] / total, 0.3, places=2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

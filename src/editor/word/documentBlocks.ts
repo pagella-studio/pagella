@@ -35,11 +35,24 @@ const NO_REFERENCE_SYNTAX: PluginReferenceSyntax = {
   normalize: (text) => text,
 };
 
+const blocksCache: Array<{
+  md: string;
+  rules: MdToWordRules;
+  referenceProvider: ReferenceProvider | null | undefined;
+  blocks: PreviewBlock[];
+}> = [];
+
 export function documentBlocks(
   md: string,
   rules: MdToWordRules,
   referenceProvider?: ReferenceProvider | null
 ): PreviewBlock[] {
+  for (let idx = blocksCache.length - 1; idx >= 0; idx--) {
+    const entry = blocksCache[idx];
+    if (entry.md === md && entry.rules === rules && entry.referenceProvider === referenceProvider) {
+      return entry.blocks;
+    }
+  }
   const fmMatch = md.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
   const fmOffset = fmMatch ? fmMatch[0].split(/\r?\n/).length - 1 : 0;
   const bodyWithoutComments = stripHtmlCommentsPreserveLayout(
@@ -269,5 +282,7 @@ export function documentBlocks(
     blocks.push({ kind: "p", text: syntax.normalize(joined), lineStart: startLine, lineEnd: endLine });
   }
 
+  if (blocksCache.length >= 4) blocksCache.shift();
+  blocksCache.push({ md, rules, referenceProvider, blocks });
   return blocks;
 }

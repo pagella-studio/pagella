@@ -24,6 +24,7 @@ export const enEditor: Record<keyof typeof zhEditor, string> = {
   "editor.openDocument": "Open document",
   "editor.openOrDropMd": "Open or drop a Markdown document",
 
+  "editor.cmd.body": "Body Text",
   "editor.cmd.bold": "Bold",
   "editor.cmd.comment": "Toggle Comment",
   "editor.cmd.heading1": "Heading 1",
@@ -37,12 +38,21 @@ export const enEditor: Record<keyof typeof zhEditor, string> = {
   "editor.cmd.inlineMath": "Inline Math",
   "editor.cmd.blockMath": "Display Math",
 
+  "editor.ribbon.history": "History",
+  "editor.ribbon.style": "Style",
+  "editor.ribbon.insert": "Insert",
+  "editor.ribbon.format": "Format",
+  "editor.ribbon.view": "View",
+  "editor.ribbon.document": "Document",
+  "editor.ribbon.export": "Export",
+
   "editor.menu.undo": "Undo",
   "editor.menu.redo": "Redo",
   "editor.menu.cut": "Cut",
   "editor.menu.copy": "Copy",
   "editor.menu.paste": "Paste",
   "editor.menu.selectAll": "Select All",
+  "editor.menu.insert": "Insert",
 
   "editor.review.defaultLabel": "Columbia · Change Preview",
   "editor.review.reject": "Reject",

@@ -176,13 +176,27 @@ function publishDocumentChange(change: { path: string; name: string; content: st
   emitAppEvent("doc:change", change);
 }
 
-const SettingsView = lazy(() =>
-  import("./components/SettingsView").then((module) => ({ default: module.SettingsView })),
-);
+const loadSettingsView = () =>
+  import("./components/SettingsView").then((module) => ({ default: module.SettingsView }));
+const SettingsView = lazy(loadSettingsView);
 
 export default function App() {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<NavTab>("workspace");
+  // Preload the Settings chunk during idle time so first open is instant
+  // without stalling the enter transition.
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (win.requestIdleCallback) {
+      const id = win.requestIdleCallback(() => { void loadSettingsView(); }, { timeout: 1500 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => { void loadSettingsView(); }, 900);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [presetCatalog, setPresetCatalog] = useState<PresetCatalog>(() => ({
     presets: BUILTIN_MD_TO_WORD_PRESETS.map((preset) => ({ ...preset })),
     activeMdToWordPresetId: DEFAULT_MASTER_PRESET_ID,
@@ -210,7 +224,7 @@ export default function App() {
   const [workspacePaneWidths, setWorkspacePaneWidths] = useState<number[]>([48, 52]);
   const [workspaceDockLayout, setWorkspaceDockLayout] = useState<SavedDockGroup[]>();
   const [previewPanelId, setPreviewPanelId] = useState("editor");
-  const [workspaceTabFocus, setWorkspaceTabFocus] = useState<{ id?: string; filePath?: string; side?: "other"; nonce: number } | null>(null);
+  const [workspaceTabFocus, setWorkspaceTabFocus] = useState<{ id?: string; filePath?: string; side?: "other"; toggle?: boolean; nonce: number } | null>(null);
   const [settingsPageFocus, setSettingsPageFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [previewPanelOrder, setPreviewPanelOrder] = useState<string[]>([]);
   const [editorToolRequest, setEditorToolRequest] = useState<EditorToolRequest>();
@@ -617,7 +631,14 @@ export default function App() {
     },
     openWorkspaceTab: (tabId: string) => {
       setActiveTab("workspace");
-      setWorkspaceTabFocus((previous) => ({ id: tabId, nonce: (previous?.nonce ?? 0) + 1 }));
+      const rawId = tabId.replace(/^preview:/, "");
+      const matched = pluginRuntimeRef.current.workspaceTabs.find((tab) => tab.id === rawId);
+      const isRightSide = matched
+        ? matched.defaultSide === "right"
+        : rawId === "columbia" || rawId.startsWith("columbia:") ||
+          rawId === "canvas" || rawId.startsWith("canvas:") ||
+          rawId === LEGACY_INFINITE_CANVAS_PLUGIN_ID || rawId.startsWith(`${LEGACY_INFINITE_CANVAS_PLUGIN_ID}:`);
+      setWorkspaceTabFocus((previous) => ({ id: tabId, side: isRightSide ? "other" : undefined, nonce: (previous?.nonce ?? 0) + 1 }));
     },
     openSettings: (pageId?: string) => {
       setActiveTab("settings");
@@ -1208,10 +1229,13 @@ export default function App() {
       });
       if (!picked) return;
       const folders = Array.isArray(picked) ? picked : [picked];
+      if (folders.length === 0) return;
       setDrawerOpen(true);
-      await applyWorkspaceSelection(
-        updateWorkspaceFolders(workspaceSelectionRef.current, [...workspaceFoldersRef.current, ...folders])
-      );
+      let next = workspaceSelectionRef.current;
+      for (const folder of folders) {
+        next = openWorkspace(next, folder);
+      }
+      await applyWorkspaceSelection(next);
     } catch (error) {
       showPluginToast(String(error));
     }
@@ -1922,7 +1946,14 @@ export default function App() {
               railWorkspaceTabs={[]}
               onOpenWorkspaceTab={(tabId) => {
                 setActiveTab("workspace");
-                setWorkspaceTabFocus({ id: tabId, nonce: Date.now() });
+                const rawId = tabId.replace(/^preview:/, "");
+                const matched = pluginRuntime.workspaceTabs.find((tab) => tab.id === rawId);
+                const isRightSide = matched
+                  ? matched.defaultSide === "right"
+                  : rawId === "columbia" || rawId.startsWith("columbia:") ||
+                    rawId === "canvas" || rawId.startsWith("canvas:") ||
+                    rawId === LEGACY_INFINITE_CANVAS_PLUGIN_ID || rawId.startsWith(`${LEGACY_INFINITE_CANVAS_PLUGIN_ID}:`);
+                setWorkspaceTabFocus((previous) => ({ id: tabId, side: isRightSide ? "other" : undefined, toggle: true, nonce: (previous?.nonce ?? 0) + 1 }));
               }}
               onOpenSettingsPage={(pageId) => {
                 setActiveTab("settings");
@@ -2014,10 +2045,11 @@ export default function App() {
               {activeTab === "settings" && (
                 <motion.div
                   key="settings-view-overlay"
-                  initial={{ opacity: 0, y: 10, scale: 0.992 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.994 }}
-                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ willChange: "transform, opacity", contain: "layout style paint" }}
                   className="absolute inset-0 z-10 flex min-w-0 min-h-0"
                 >
                   <PresetCatalogContext.Provider value={presetCatalogService}>
@@ -2064,18 +2096,27 @@ export default function App() {
       <StatusBar
         health={health}
         pluginItems={pluginRuntime.statusBarItems}
+        previewToolbarItems={pluginRuntime.previewToolbarItems}
         statusWorkspaceTabs={pluginRuntime.workspaceTabs
           .filter((tab) => tab.openOnDemand)
           .map((tab) => ({ id: tab.id, label: tab.label, icon: tab.railIcon }))}
         onOpenWorkspaceTab={(tabId) => {
           setActiveTab("workspace");
-          setWorkspaceTabFocus({ id: tabId, nonce: Date.now() });
+          const rawId = tabId.replace(/^preview:/, "");
+          const matched = pluginRuntime.workspaceTabs.find((tab) => tab.id === rawId);
+          const isRightSide = matched
+            ? matched.defaultSide === "right"
+            : rawId === "columbia" || rawId.startsWith("columbia:") ||
+              rawId === "canvas" || rawId.startsWith("canvas:") ||
+              rawId === LEGACY_INFINITE_CANVAS_PLUGIN_ID || rawId.startsWith(`${LEGACY_INFINITE_CANVAS_PLUGIN_ID}:`);
+          setWorkspaceTabFocus((previous) => ({ id: tabId, side: isRightSide ? "other" : undefined, toggle: true, nonce: (previous?.nonce ?? 0) + 1 }));
         }}
         activeDoc={activeDoc}
         workspaceTrees={workspaceTrees}
         theme={settings.theme}
         onThemeChange={(theme) => handleUpdateSettings({ theme })}
         settingsActive={activeTab === "settings"}
+        onPreloadSettings={() => { void loadSettingsView(); }}
         onOpenSettings={() => {
           setActiveTab((current) => current === "settings" ? "workspace" : "settings");
         }}
@@ -2123,7 +2164,7 @@ export default function App() {
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setPluginModal(null);
             }}
-            className="fixed inset-0 z-[9997] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+            className="fixed inset-0 z-[9997] bg-black/45 flex items-center justify-center p-4"
           >
             <motion.div
               role="dialog"
@@ -2170,7 +2211,7 @@ export default function App() {
               if (pendingWorkspaceRemoval) setPendingWorkspaceRemoval(null);
               else setPendingCloseQueue([]);
             }}
-            className="fixed inset-0 z-[9998] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+            className="fixed inset-0 z-[9998] bg-black/45 flex items-center justify-center p-4"
           >
             <motion.div
               role="dialog"

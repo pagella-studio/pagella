@@ -164,7 +164,7 @@ function QuickOpenModal({
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
-          className="fixed inset-0 z-[9990] bg-black/35 backdrop-blur-[1px] flex items-start justify-center pt-[12vh] px-4"
+          className="fixed inset-0 z-[9990] bg-black/35 flex items-start justify-center pt-[12vh] px-4"
         >
           <motion.div
             role="dialog"

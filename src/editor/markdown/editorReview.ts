@@ -33,11 +33,16 @@ export function registerEditorReviewCompartment(view: EditorView, compartment: C
 }
 
 // A view-mode change must not unlock a pending review or restore stale table widgets.
-export function setEditorTableMode(view: EditorView, normal: Extension): void {
+export function editorTableModeEffect(view: EditorView, normal: Extension): StateEffect<unknown> | null {
   const config = reviewCompartments.get(view);
-  if (!config || config.normal === normal) return;
+  if (!config || config.normal === normal) return null;
   config.normal = normal;
-  if (!view.state.field(reviewField).review) view.dispatch({ effects: config.compartment.reconfigure(normal) });
+  return view.state.field(reviewField).review ? null : config.compartment.reconfigure(normal);
+}
+
+export function setEditorTableMode(view: EditorView, normal: Extension): void {
+  const effect = editorTableModeEffect(view, normal);
+  if (effect) view.dispatch({ effects: effect });
 }
 
 export function unregisterEditorReviewCompartment(view: EditorView): void {

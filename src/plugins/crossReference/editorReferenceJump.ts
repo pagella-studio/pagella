@@ -70,15 +70,33 @@ const hoverRangeField = StateField.define<JumpHit | null>({
     ),
 });
 
+function isPointInsideRect(rect: DOMRect, clientX: number, clientY: number, pad = 4): boolean {
+  if (rect.width === 0 && rect.height === 0) return false;
+  return (
+    clientX >= rect.left - pad &&
+    clientX <= rect.right + pad &&
+    clientY >= rect.top - pad &&
+    clientY <= rect.bottom + pad
+  );
+}
+
+function findRefWidget(view: EditorView, from: number): HTMLElement | null {
+  return view.contentDOM.querySelector<HTMLElement>(`.pg-ref-widget[data-ref-from="${from}"]`);
+}
+
 function isPointInsideRange(
   view: EditorView,
   from: number,
   to: number,
   clientX: number,
   clientY: number,
-  pad = 2
+  pad = 4
 ): boolean {
   if (to <= from) return false;
+  const widget = findRefWidget(view, from);
+  if (widget) {
+    return isPointInsideRect(widget.getBoundingClientRect(), clientX, clientY, pad);
+  }
   try {
     const start = view.domAtPos(from);
     const end = view.domAtPos(to);
@@ -88,16 +106,7 @@ function isPointInsideRange(
     const rects = range.getClientRects();
     if (!rects.length) return true;
     for (let i = 0; i < rects.length; i++) {
-      const rect = rects[i];
-      if (rect.width === 0 && rect.height === 0) continue;
-      if (
-        clientX >= rect.left - pad &&
-        clientX <= rect.right + pad &&
-        clientY >= rect.top - pad &&
-        clientY <= rect.bottom + pad
-      ) {
-        return true;
-      }
+      if (isPointInsideRect(rects[i], clientX, clientY, pad)) return true;
     }
     return false;
   } catch {
@@ -116,6 +125,7 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
     private flashTimer: number | null = null;
     private tooltipTimer: number | null = null;
     private pendingTooltipKey = "";
+    private hoveredWidget: HTMLElement | null = null;
 
     constructor(view: EditorView) {
       this.view = view;
@@ -128,8 +138,8 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
       dom.addEventListener("mousemove", this.onMouseMove);
       dom.addEventListener("mouseleave", this.onMouseLeave);
       dom.addEventListener("mousedown", this.onMouseDown, true);
-      win.addEventListener("keydown", this.onKeyChange);
-      win.addEventListener("keyup", this.onKeyChange);
+      win.addEventListener("keydown", this.onKeyChange, true);
+      win.addEventListener("keyup", this.onKeyChange, true);
       win.addEventListener("blur", this.clearHover);
     }
 
@@ -140,14 +150,16 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
     destroy() {
       if (this.flashTimer !== null) window.clearTimeout(this.flashTimer);
       if (this.tooltipTimer !== null) window.clearTimeout(this.tooltipTimer);
+      this.hoveredWidget?.classList.remove("cm-ctrl-hover-link");
+      this.hoveredWidget = null;
       this.tooltip.remove();
       const dom = this.view.contentDOM;
       const win = dom.ownerDocument.defaultView ?? window;
       dom.removeEventListener("mousemove", this.onMouseMove);
       dom.removeEventListener("mouseleave", this.onMouseLeave);
       dom.removeEventListener("mousedown", this.onMouseDown, true);
-      win.removeEventListener("keydown", this.onKeyChange);
-      win.removeEventListener("keyup", this.onKeyChange);
+      win.removeEventListener("keydown", this.onKeyChange, true);
+      win.removeEventListener("keyup", this.onKeyChange, true);
       win.removeEventListener("blur", this.clearHover);
     }
 
@@ -190,6 +202,12 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
     private readonly setHover = (hit: JumpHit | null, showUnderline: boolean) => {
       const prev = this.view.state.field(hoverRangeField, false);
       const nextDecoration = showUnderline ? hit : null;
+      const nextWidget = nextDecoration ? findRefWidget(this.view, nextDecoration.from) : null;
+      if (this.hoveredWidget !== nextWidget) {
+        this.hoveredWidget?.classList.remove("cm-ctrl-hover-link");
+        this.hoveredWidget = nextWidget;
+        this.hoveredWidget?.classList.add("cm-ctrl-hover-link");
+      }
       if (prev?.from !== nextDecoration?.from || prev?.to !== nextDecoration?.to) {
         this.view.contentDOM.style.cursor = nextDecoration ? "pointer" : "";
         this.view.dispatch({ effects: setHoverRange.of(nextDecoration) });
@@ -284,8 +302,18 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
     };
 
     private readonly onKeyChange = (event: KeyboardEvent) => {
-      if (event.key !== "Control" && event.key !== "Meta") return;
-      this.modifierHeld = event.ctrlKey || event.metaKey;
+      const isModifierKey =
+        event.key === "Control" ||
+        event.key === "Meta" ||
+        event.code === "ControlLeft" ||
+        event.code === "ControlRight" ||
+        event.code === "MetaLeft" ||
+        event.code === "MetaRight";
+      const nextHeld = event.type === "keydown"
+        ? (event.ctrlKey || event.metaKey || isModifierKey)
+        : (event.ctrlKey || event.metaKey);
+      if (!isModifierKey && nextHeld === this.modifierHeld) return;
+      this.modifierHeld = nextHeld;
       this.refreshHover(true);
     };
 

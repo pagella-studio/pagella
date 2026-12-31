@@ -23,6 +23,34 @@ export function proseMetrics(text: string) {
 }
 export const textHeight = (pt: number, multiple: number) => fontPixels(pt) * wordLine(multiple);
 
+export interface LineReadableDoc {
+  readonly lines: number;
+  line(n: number): { readonly text: string };
+}
+
+export function lastNonBlankLineNumber(doc: LineReadableDoc): number {
+  for (let n = doc.lines; n >= 1; n--) {
+    if (doc.line(n).text.trim() !== "") return n;
+  }
+  return 0;
+}
+
+/**
+ * Only the first blank line between two non-blank lines acts as a collapsed
+ * Markdown paragraph separator. Consecutive extra blank lines (2nd+) and
+ * trailing blank lines at EOF keep normal body line height so Enter works
+ * naturally like Word.
+ */
+export function isParagraphSeparatorBlankLine(
+  doc: LineReadableDoc,
+  lineNumber: number,
+  lastNonBlank = lastNonBlankLineNumber(doc),
+): boolean {
+  if (lineNumber <= 1 || lineNumber >= lastNonBlank) return false;
+  if (doc.line(lineNumber).text.trim() !== "") return false;
+  return doc.line(lineNumber - 1).text.trim() !== "";
+}
+
 export function paperMetrics(page: MdToWordRules["page"]) {
   const dimsCm =
     page.size === "Letter"
@@ -57,6 +85,22 @@ export function imageWidth(spec: string, zoom: number, textWidth?: number) {
   if (parts[2] === "%") return textWidth === undefined ? spec : textWidth * Number(parts[1]) / 100 + "px";
   const units = { px: 0.75, cm: 72 / 2.54, in: 72, pt: 1 };
   return points(Number(parts[1]) * units[parts[2] as keyof typeof units]) * zoom + "px";
+}
+
+/**
+ * CSS form of the image width used by the live editor. Sizes are authored at
+ * 100% and multiplied by `--pg-zoom` in the browser, so zooming never needs to
+ * recreate or re-measure the figure widget.
+ */
+export function imageWidthCss(spec: string, textWidth?: number) {
+  const parts = /^(\d+(?:\.\d+)?)(%|px|pt|cm|in)$/.exec(spec);
+  if (!parts) return "";
+  if (parts[2] === "%") {
+    if (textWidth === undefined) return spec;
+    return `calc(${textWidth * Number(parts[1]) / 100}px * var(--pg-zoom, 1))`;
+  }
+  const units = { px: 0.75, cm: 72 / 2.54, in: 72, pt: 1 };
+  return `calc(${points(Number(parts[1]) * units[parts[2] as keyof typeof units])}px * var(--pg-zoom, 1))`;
 }
 
 // Keep source positions in CodeMirror coordinates, including for CRLF files.

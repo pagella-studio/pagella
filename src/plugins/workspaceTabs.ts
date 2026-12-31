@@ -78,7 +78,8 @@ export interface WorkspaceMenuItem {
   label: string;
   shortcut?: string;
   disabled?: boolean;
-  onClick: () => void | Promise<void>;
+  children?: WorkspaceMenuItem[];
+  onClick?: () => void | Promise<void>;
 }
 
 export type EditorSection = "top" | "bottom";

@@ -1,3 +1,4 @@
+import { sharedTheme } from "./sharedTheme";
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Compartment, EditorState, type Extension, RangeSetBuilder, type Text, Transaction } from "@codemirror/state";
 import {
@@ -6,7 +7,6 @@ import {
   EditorView,
   ViewPlugin,
   type ViewUpdate,
-  drawSelection,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
@@ -33,6 +33,7 @@ import { editorDocumentPath } from "../../documents/editorDocumentPath";
 import {
   cancelEditorReview,
   editorReviewExtension,
+  editorTableModeEffect,
   registerEditorReviewCompartment,
   setEditorTableMode,
   unregisterEditorReviewCompartment,
@@ -384,7 +385,7 @@ function buildFontTheme(fontSize: number, bgColor?: string): Extension {
   const lineHeightPx = Math.round(fontSize * 1.75);
   const bgVal = bgColor && bgColor.trim() ? bgColor.trim() : "var(--cm-bg)";
   const gutterBgVal = bgColor && bgColor.trim() ? bgColor.trim() : "var(--cm-gutter-bg)";
-  return EditorView.theme({
+  return sharedTheme({
     "&": {
       height: "100%",
       fontSize: `${fontSize}px`,
@@ -440,6 +441,9 @@ function buildFontTheme(fontSize: number, bgColor?: string): Extension {
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
       backgroundColor: "var(--cm-selection-bg) !important",
     },
+    ".cm-content ::selection": {
+      backgroundColor: "var(--cm-selection-bg)",
+    },
     ".cm-cursor": {
       borderLeftColor: "var(--cm-caret)",
       borderLeftWidth: "2px",
@@ -482,6 +486,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   const tabSnapshotsRef = useRef<Map<string, { state: EditorState; scrollTop: number }>>(new Map());
 
   const locale = useLocale();
+  const appliedLocale = useRef(locale);
   const phrasesComp = useRef(new Compartment());
   const lineNumbersComp = useRef(new Compartment());
   const fontComp = useRef(new Compartment());
@@ -559,6 +564,8 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   const externalSyncRef = useRef(false);
   const centerCaretRef = useRef(centerCaretOnInput !== false);
   centerCaretRef.current = centerCaretOnInput !== false;
+  const fontSizeRef = useRef(fontSize);
+  fontSizeRef.current = fontSize;
   const centerRafRef = useRef<number | null>(null);
   const scrollAnimRafRef = useRef<number | null>(null);
   const caretAnchorRef = useRef(0.3);
@@ -576,8 +583,8 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     const block = view.lineBlockAt(head);
     const rect = scroller.getBoundingClientRect();
     const caret = view.coordsAtPos(head);
-    const lineCenterInViewport = (caret ? (caret.top + caret.bottom) / 2 :
-      view.documentTop + block.top + block.height / 2) - rect.top;
+    const lineCenterInViewport = ((caret ? (caret.top + caret.bottom) / 2 :
+      view.documentTop + block.top + block.height / 2) - rect.top) / view.scaleY;
     const maxScroll = Math.max(0, scroller.scrollHeight - viewportHeight);
     const target = Math.min(
       maxScroll,
@@ -651,7 +658,8 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
         fontComp.current.of(buildFontTheme(fontSize, bgColor)),
         documentPathComp.current.of(editorDocumentPath.of(docPath ?? "")),
         history(),
-        drawSelection(),
+        // Use native browser selection & caret so paper margins and first-line
+        // text-indent never produce CodeMirror drawSelection staircase artifacts.
         highlightActiveLine(),
         bracketMatching(),
         highlightSelectionMatches(),
@@ -687,15 +695,27 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
           if (update.docChanged && !externalSyncRef.current) {
             scheduleLocalChange(update.state.doc);
           }
-          const pointerSelection = update.transactions.some((transaction) =>
-            transaction.isUserEvent("select.pointer")
+          const suppressCenterCaret = update.transactions.some(
+            (transaction) =>
+              transaction.isUserEvent("select.pointer") ||
+              transaction.isUserEvent("select.navigation")
           );
+          if (suppressCenterCaret) {
+            if (centerRafRef.current !== null) {
+              cancelAnimationFrame(centerRafRef.current);
+              centerRafRef.current = null;
+            }
+            if (scrollAnimRafRef.current !== null) {
+              cancelAnimationFrame(scrollAnimRafRef.current);
+              scrollAnimRafRef.current = null;
+            }
+          }
           if (
             centerCaretRef.current &&
             update.view.hasFocus &&
             !update.view.composing &&
             !externalSyncRef.current &&
-            !pointerSelection &&
+            !suppressCenterCaret &&
             (update.docChanged || update.selectionSet)
           ) {
             const targetView = update.view;
@@ -745,6 +765,22 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     const state = createEditorState(value);
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
+    // Manual navigation always wins over an in-flight typewriter animation.
+    // Otherwise its next frame writes a position calculated before the wheel
+    // or scrollbar drag and pulls the viewport back under the user's pointer.
+    const cancelCaretScroll = () => {
+      if (centerRafRef.current !== null) {
+        cancelAnimationFrame(centerRafRef.current);
+        centerRafRef.current = null;
+      }
+      if (scrollAnimRafRef.current !== null) {
+        cancelAnimationFrame(scrollAnimRafRef.current);
+        scrollAnimRafRef.current = null;
+      }
+    };
+    view.scrollDOM.addEventListener("wheel", cancelCaretScroll, { passive: true, capture: true });
+    view.scrollDOM.addEventListener("pointerdown", cancelCaretScroll, true);
+    view.scrollDOM.addEventListener("touchstart", cancelCaretScroll, { passive: true, capture: true });
     registerEditorReviewCompartment(view, reviewComp.current, tableMode);
     activeTabKeyRef.current = tabKey;
     lastLocalEdit.current = { tabKey, doc: state.doc, value };
@@ -762,6 +798,9 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
       appliedConfigRef.current = null;
       cancelEditorReview(view);
       unregisterEditorReviewCompartment(view);
+      view.scrollDOM.removeEventListener("wheel", cancelCaretScroll, true);
+      view.scrollDOM.removeEventListener("pointerdown", cancelCaretScroll, true);
+      view.scrollDOM.removeEventListener("touchstart", cancelCaretScroll, true);
       if (centerRafRef.current !== null) {
         cancelAnimationFrame(centerRafRef.current);
         centerRafRef.current = null;
@@ -813,10 +852,11 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     if (!view) return;
     let lastHeight = -1;
     const applyPadding = () => {
+      if (view.dom.hasAttribute("data-pg-zooming")) return;
       const viewportHeight = view.scrollDOM.clientHeight;
       if (viewportHeight === lastHeight) return;
       lastHeight = viewportHeight;
-      const lineHeight = Math.round(fontSize * 1.75);
+      const lineHeight = Math.round(fontSizeRef.current * 1.75);
       if (centerCaretOnInput !== false) {
         if (viewportHeight > 0) {
           const anchor = Math.min(
@@ -841,6 +881,14 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     };
 
     applyPadding();
+    let resizeTimer: number | null = null;
+    const schedulePadding = () => {
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null;
+        applyPadding();
+      }, 120);
+    };
     let rafId: number | null = null;
     if (centerCaretOnInput !== false && view.hasFocus) {
       rafId = requestAnimationFrame(() => {
@@ -849,13 +897,16 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
         }
       });
     }
-    const observer = new ResizeObserver(applyPadding);
+    const observer = new ResizeObserver(schedulePadding);
     observer.observe(view.scrollDOM);
+    view.dom.addEventListener("pagella-zoom-settled", schedulePadding);
     return () => {
       observer.disconnect();
+      view.dom.removeEventListener("pagella-zoom-settled", schedulePadding);
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [centerCaretOnInput, caretAnchorPercent, fontSize]);
+  }, [centerCaretOnInput, caretAnchorPercent]);
 
   // Swap per-tab EditorState & scroll position smoothly when active tab changes
   useEffect(() => {
@@ -941,7 +992,8 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
 
   useEffect(() => {
     const view = viewRef.current;
-    if (!view) return;
+    if (!view || appliedLocale.current === locale) return;
+    appliedLocale.current = locale;
     view.dispatch({
       effects: phrasesComp.current.reconfigure(
         EditorState.phrases.of(locale === "zh-CN" ? ZH_CM_PHRASES : {})
@@ -993,10 +1045,11 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
     const anchor = caret && caret.top >= viewport.top && caret.bottom <= viewport.bottom
       ? EditorView.scrollIntoView(head, { y: "start", yMargin: caret.top - viewport.top })
       : view.scrollSnapshot();
-    view.dispatch({
-      effects: [pluginExtComp.current.reconfigure(extraExtensions || []), anchor],
-    });
-  }, [extraExtensions]);
+    const tableEffect = editorTableModeEffect(view, tableMode);
+    const effects = [pluginExtComp.current.reconfigure(extraExtensions || []), anchor];
+    if (tableEffect) effects.push(tableEffect);
+    view.dispatch({ effects });
+  }, [extraExtensions, tableMode]);
 
   useEffect(() => {
     if (viewRef.current) setEditorTableMode(viewRef.current, tableMode);
@@ -1070,7 +1123,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
   return (
     <div
       ref={hostRef}
-      className="flex-1 min-h-0 w-full h-full overflow-hidden"
+      className="relative flex-1 min-h-0 w-full h-full overflow-hidden"
     />
   );
 };

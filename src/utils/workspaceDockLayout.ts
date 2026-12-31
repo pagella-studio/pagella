@@ -25,9 +25,23 @@ export function readDockLayout(value: unknown): SavedDockGroup[] | undefined {
 }
 
 function keepNonEmptyGroups(groups: DockGroup[]): DockGroup[] {
-  if (groups.length === 1) return groups;
+  if (groups.length === 1) {
+    return groups[0].weight === 1 ? groups : [{ ...groups[0], weight: 1 }];
+  }
   const remaining = groups.filter((group) => group.tabs.length > 0);
-  return remaining.length ? remaining : [{ ...EMPTY_DOCK_GROUP, id: groups[0]?.id ?? EMPTY_DOCK_GROUP.id }];
+  if (!remaining.length) {
+    return [{ ...EMPTY_DOCK_GROUP, id: groups[0]?.id ?? EMPTY_DOCK_GROUP.id }];
+  }
+  if (remaining.length === 1 && remaining[0].weight !== 1) {
+    return [{ ...remaining[0], weight: 1 }];
+  }
+  // CSS leaves unused space when the sum of flex-grow factors is below one.
+  // Normalize only undersized layouts, preserving pixel weights from divider drags.
+  const total = remaining.reduce((sum, group) => sum + group.weight, 0);
+  if (total > 0 && total < 1 - 1e-12) {
+    return remaining.map(group => ({ ...group, weight: group.weight / total }));
+  }
+  return remaining;
 }
 
 export function reconcileDockGroups(groups: DockGroup[], available: readonly string[], focusedId: string): DockGroup[] {

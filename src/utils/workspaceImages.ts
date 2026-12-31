@@ -1,3 +1,4 @@
+import { imageBudget, ImagePool } from "./imagePool";
 import { invoke } from "@tauri-apps/api/core";
 import { stripHtmlCommentsPreserveLayout } from "./markdownComments";
 
@@ -9,8 +10,18 @@ export interface ResolvedImageAsset {
   fingerprint?: string | null;
 }
 
-const imageCache = new Map<string, ResolvedImageAsset | null>();
-const imageMissingCheckedAt = new Map<string, number>();
+const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
+const budget = (busy: boolean) => imageBudget(memory, navigator.hardwareConcurrency, busy);
+const sources = new ImagePool<ResolvedImageAsset>(budget(false).bytes, 300);
+const locations = new Map<string, { path: string; fingerprint?: string | null } | number>();
+const requests = new Map<string, Promise<ResolvedImageAsset | null>>();
+let generation = 0;
+
+function remember(key: string, value: { path: string; fingerprint?: string | null } | number) {
+  locations.delete(key);
+  if (locations.size >= 600) locations.delete(locations.keys().next().value!);
+  locations.set(key, value);
+}
 const MISSING_RECHECK_MS = 5000;
 const imageMimeTypes: Record<string, string> = {
   svg: "image/svg+xml",
@@ -34,8 +45,10 @@ function cacheKey(rawPath: string, docPath: string, workspaceFolders: string[]):
 }
 
 export function clearImageCache(): void {
-  imageCache.clear();
-  imageMissingCheckedAt.clear();
+  generation++;
+  sources.clear();
+  locations.clear();
+  requests.clear();
 }
 
 /** Extract all local image reference strings from Markdown (standard + Obsidian ![[...]]). */
@@ -87,59 +100,50 @@ export async function resolveAndLoadImage(
   options: LoadImageOptions = {}
 ): Promise<ResolvedImageAsset | null> {
   const key = cacheKey(rawPath, docPath, workspaceFolders);
-  const cached = options.previousAsset ?? imageCache.get(key);
-  if (cached === null) {
-    if (!options.retryMissing) return null;
-    const lastChecked = imageMissingCheckedAt.get(key) ?? 0;
-    if (Date.now() - lastChecked < MISSING_RECHECK_MS) return null;
-  } else if (cached) {
-    try {
-      const fingerprint = await invoke<string | null>("image_file_fingerprint", {
-        path: cached.resolvedPath,
-      });
-      if (fingerprint && fingerprint === cached.fingerprint) return cached;
-    } catch {
-      // Older host builds do not expose the fingerprint command; keep the cached asset.
-      return cached;
-    }
-    imageCache.delete(key);
-  }
-  try {
-    const resolved = await invoke<string | null>("resolve_workspace_image", {
-      rawPath,
-      docPath: docPath || null,
-      workspaceFolders,
-    });
-    if (!resolved) {
-      imageCache.set(key, null);
-      imageMissingCheckedAt.set(key, Date.now());
-      return null;
-    }
+  const location = locations.get(key);
+  if (!options.previousAsset && typeof location === "number" &&
+      (!options.retryMissing || Date.now() - location < MISSING_RECHECK_MS)) return null;
+  const pending = requests.get(key);
+  if (pending) return pending;
+  const epoch = generation;
+  const task = (async () => {
+    const previous = options.previousAsset;
+    let resolved = previous?.resolvedPath ?? (typeof location === "object" ? location.path : null);
+    const fingerprintOf = (path: string) => invoke<string | null>("image_file_fingerprint", { path });
     let fingerprint: string | null = null;
-    try {
-      fingerprint = await invoke<string | null>("image_file_fingerprint", { path: resolved });
-    } catch {
-      fingerprint = null;
+    if (resolved) {
+      try { fingerprint = await fingerprintOf(resolved); }
+      catch { if (previous) return previous; }
+      if (fingerprint && fingerprint === previous?.fingerprint) return previous;
+      const known = previous?.fingerprint ?? (typeof location === "object" ? location.fingerprint : null);
+      if (!fingerprint || fingerprint !== known) resolved = null;
     }
-    const bytes = await invoke<ArrayBuffer>("read_image_file", { path: resolved });
-    const extension = /\.([a-z]+)$/i.exec(resolved)?.[1].toLowerCase() ?? "";
-    const blob = new Blob([bytes], { type: imageMimeTypes[extension] ?? "application/octet-stream" });
-    const asset: ResolvedImageAsset = { resolvedPath: resolved, blob, fingerprint };
-    if (imageCache.size >= 300) {
-      const first = imageCache.keys().next().value;
-      if (first !== undefined) {
-        imageCache.delete(first);
-        imageMissingCheckedAt.delete(first);
-      }
+    if (!resolved) {
+      resolved = await invoke<string | null>("resolve_workspace_image", {
+        rawPath, docPath: docPath || null, workspaceFolders,
+      });
+      if (!resolved) return null;
+      fingerprint = await fingerprintOf(resolved).catch(() => null);
     }
-    imageCache.set(key, asset);
-    imageMissingCheckedAt.delete(key);
+    const path = resolved;
+    const read = async () => {
+      const bytes = await invoke<ArrayBuffer>("read_image_file", { path });
+      const ext = /\.([a-z]+)$/i.exec(path)?.[1].toLowerCase() ?? "";
+      const blob = new Blob([bytes], { type: imageMimeTypes[ext] ?? "application/octet-stream" });
+      return { resolvedPath: path, blob, fingerprint };
+    };
+    // Never reuse unversioned bytes or resurrect an invalidated cache.
+    return fingerprint && epoch === generation
+      ? sources.load(JSON.stringify([path, fingerprint]), read, asset => asset.blob.size)
+      : read();
+  })().catch(() => null).then(asset => {
+    if (generation === epoch) remember(key, asset ? { path: asset.resolvedPath, fingerprint: asset.fingerprint } : Date.now());
     return asset;
-  } catch {
-    imageCache.set(key, null);
-    imageMissingCheckedAt.set(key, Date.now());
-    return null;
-  }
+  }).finally(() => {
+    if (requests.get(key) === task) requests.delete(key);
+  });
+  requests.set(key, task);
+  return task;
 }
 
 /** Rasterize an SVG image to a 300 DPI PNG data URL with the browser's canvas renderer. */
@@ -205,4 +209,133 @@ export async function buildSvgPngFallbackMap(
     }
   }
   return result;
+}
+// One queue across both panes. Only mounted, nearby local figures consume
+// decode slots. Export and plugin reads remain independent of viewport state.
+interface Preview {
+  image: HTMLImageElement;
+  read: () => Promise<ResolvedImageAsset | null>;
+  visible: boolean;
+  nearby: boolean;
+  running: boolean;
+  disposed: boolean;
+  decodedBytes?: number;
+  cancelled?: boolean;
+  url?: string;
+}
+const pending = new Set<Preview>();
+const previews = new WeakMap<HTMLImageElement, Preview>();
+const roots = new WeakMap<HTMLElement, ReturnType<typeof observeRoot>>();
+let decodedBytes = 0;
+let active = 0;
+let pressure = 0;
+let sample = 0;
+
+function release(job: Preview) {
+  pending.delete(job);
+  if (!job.url) return;
+  const img = job.image;
+  if (img.naturalWidth && img.naturalHeight) {
+    img.style.aspectRatio = `auto ${img.naturalWidth} / ${img.naturalHeight}`;
+  }
+  decodedBytes -= job.decodedBytes ?? 0;
+  job.decodedBytes = 0;
+  job.cancelled = job.running;
+  img.style.visibility = "hidden";
+  img.removeAttribute("src");
+  URL.revokeObjectURL(job.url);
+  job.url = undefined;
+}
+
+function schedule(job: Preview) {
+  if (job.disposed) return;
+  if (!job.visible && !job.nearby) release(job);
+  else if (!job.url && !job.running) pending.add(job);
+}
+
+function observeRoot(root: HTMLElement) {
+  const watch = (field: "visible" | "nearby", margin: number) =>
+    new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const job = previews.get(entry.target as HTMLImageElement);
+        if (!job) continue;
+        job[field] = entry.isIntersecting;
+        schedule(job);
+      }
+      pump();
+    }, { root, rootMargin: margin + "px 0px" });
+  return { visible: watch("visible", 0), nearby: watch("nearby", budget(false).margin), count: 0 };
+}
+
+async function decode(job: Preview) {
+  const asset = await job.read();
+  if (!asset || job.disposed || !job.image.isConnected || !(job.visible || job.nearby)) return;
+  job.url = URL.createObjectURL(asset.blob);
+  job.image.style.visibility = "";
+  job.image.src = job.url;
+  // Keep the slot until decoding ends, including cancellation on unmount.
+  await job.image.decode().catch(() => {});
+  if (job.url) {
+    job.decodedBytes = job.image.naturalWidth * job.image.naturalHeight * 4;
+    decodedBytes += job.decodedBytes;
+  }
+}
+
+function pump() {
+  if (!pending.size) return;
+  const limits = budget(pressure >= 3);
+  // Only prefetch within the estimated pixel budget. Never hide an image
+  // in either viewport, even when visible content alone exceeds it.
+  if (decodedBytes >= limits.decodedBytes && !Array.from(pending).some(job => job.visible)) return;
+  if (!sample) {
+    const start = performance.now();
+    sample = requestAnimationFrame(() => {
+      sample = 0;
+      const busy = performance.now() - start > 24;
+      pressure = Math.min(6, Math.max(0, pressure + (busy ? 2 : -1)));
+      sources.trim(budget(pressure >= 3).bytes);
+      if (pending.size) pump();
+    });
+  }
+  const limit = limits.concurrent;
+  while (pending.size && active < limit) {
+    let next = pending.values().next().value!;
+    for (const job of pending) if (job.visible) { next = job; break; }
+    if (!next.visible && decodedBytes >= limits.decodedBytes) break;
+    pending.delete(next);
+    next.running = true;
+    next.cancelled = false;
+    active++;
+    void decode(next).catch(() => release(next)).finally(() => {
+      active--;
+      next.running = false;
+      if (next.cancelled) schedule(next);
+      pump();
+    });
+  }
+}
+
+export function mountImagePreview(root: HTMLElement, image: HTMLImageElement, read: Preview["read"]) {
+  const observers = roots.get(root) ?? observeRoot(root);
+  roots.set(root, observers);
+  observers.count++;
+  image.decoding = "async";
+  previews.set(image, {image, read, visible: false, nearby: false, disposed: false, running: false});
+  observers.visible.observe(image);
+  observers.nearby.observe(image);
+  return () => {
+    const job = previews.get(image);
+    if (!job) return;
+    job.disposed = true;
+    release(job);
+    previews.delete(image);
+    if (pending.size) queueMicrotask(pump);
+    observers.visible.unobserve(image);
+    observers.nearby.unobserve(image);
+    if (--observers.count === 0) {
+      observers.visible.disconnect();
+      observers.nearby.disconnect();
+      roots.delete(root);
+    }
+  };
 }

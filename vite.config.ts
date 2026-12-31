@@ -41,6 +41,8 @@ export default defineConfig({
     },
   ],
   build: { outDir: "src-tauri/target/frontend", emptyOutDir: true },
+  // Prebundle the local CodeMirror paper-viewport and zoom patch together.
+  optimizeDeps: { include: ["@codemirror/view", "@codemirror/state", "codemirror-markdown-tables"] },
   clearScreen: false,
   server: {
     port: 1420,

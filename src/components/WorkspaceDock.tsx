@@ -131,6 +131,11 @@ export function moveDockHost(host: HTMLElement, container: HTMLElement): boolean
   return true;
 }
 
+const SUPPORTS_CONTENT_VISIBILITY =
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("content-visibility", "hidden");
+
 // Keep the portal container stable and connected (using atomic moveBefore and a
 // content-visibility:hidden parking container for inactive tabs) so moving a
 // long tab between panels preserves Chromium LayoutObjects, scroll offsets,
@@ -154,17 +159,18 @@ export function DockedWorkspaceContent({ target, inactiveTarget, children }: {
       host.remove();
       return;
     }
+    const wasInactive = host.classList.contains("dock-host-inactive");
     if (!active) {
       host.classList.add("dock-host-inactive");
-      host.inert = true;
+      if (!SUPPORTS_CONTENT_VISIBILITY) host.inert = true;
       host.setAttribute("aria-hidden", "true");
     }
     const moved = moveDockHost(host, destination);
     if (active) {
       host.classList.remove("dock-host-inactive");
-      host.inert = false;
+      if (host.inert) host.inert = false;
       host.removeAttribute("aria-hidden");
-      if (moved) {
+      if (moved || wasInactive) {
         host.dispatchEvent(new CustomEvent("md-dock-reparent", { bubbles: false }));
       }
     }
@@ -405,7 +411,7 @@ function DetachedTabGroup({ id, side, tabs, active, focused, choices, highlighte
         data-detached-content={side}
         onPointerDownCapture={() => { if (active) onSelect(active); }}
         onFocusCapture={() => { if (active) onSelect(active); }}
-        className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden"
+        className="relative flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden"
       />
       {!tabs.length && (
         <div className="pointer-events-none absolute inset-0 top-10 grid place-items-center text-xs text-(--text-secondary)">

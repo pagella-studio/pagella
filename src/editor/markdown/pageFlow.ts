@@ -17,13 +17,70 @@ export interface PaperBreak {
   tableRow?: number;
 }
 
+// The DOM reports fractional pixels (especially at noninteger zoom levels).
+// Ignore negligible measurement noise when comparing successive page plans.
+export function pagePlanKey(plan: ReturnType<typeof paginate>, zoom: number) {
+  const px = (value: number) => Math.round(value * 4) / 4;
+  return JSON.stringify([zoom, plan.breaks.map(b => [b.at, px(b.remaining), b.inline, b.tableRow]), px(plan.remaining)]);
+}
+
+export function tableContentHeight(rendered: number, pageGap: number) {
+  return Math.max(0, rendered - pageGap);
+}
+
+interface Checkpoint { used: number; pageStart: number; count: number }
+interface Snapshot {
+  capacity: number;
+  blocks: PaperRow[];
+  breaks: PaperBreak[];
+  remaining: number;
+  checkpoints: Map<number, Checkpoint>;
+}
+
+// Keep one snapshot per view. Rows are immutable. Checkpoints are before
+// paragraph starts, so a widow correction can never move a cached row.
+export function createPaginator() {
+  let previous: Snapshot | undefined;
+  return (rows: Iterable<PaperRow>, capacity: number) => {
+    previous = flow(Array.from(rows), capacity, previous);
+    return { breaks: previous.breaks, remaining: previous.remaining };
+  };
+}
+
 export function paginate(rows: Iterable<PaperRow>, capacity: number) {
-  const breaks: PaperBreak[] = [];
-  const blocks = Array.from(rows);
+  const { breaks, remaining } = flow(Array.from(rows), capacity);
+  return { breaks, remaining };
+}
+
+function flow(blocks: PaperRow[], capacity: number, previous?: Snapshot): Snapshot {
+  const checkpoints = new Map<number, Checkpoint>();
+  let first = 0, suffix = blocks.length, used = 0, pageStart = 0;
+  let breaks: PaperBreak[] = [];
+  if (previous && previous.capacity === capacity) {
+    const old = previous.blocks;
+    let dirty = 0;
+    while (dirty < blocks.length && blocks[dirty] === old[dirty]) dirty++;
+    if (dirty === blocks.length && dirty === old.length) return previous;
+    if (old.length === blocks.length) {
+      while (suffix > dirty && blocks[suffix - 1] === old[suffix - 1]) suffix--;
+    }
+    // Lookahead spans up to three lines plus an arbitrary chain of
+    // headings and separators. Rewind to a safe checkpoint before both.
+    dirty = Math.max(0, dirty - 3);
+    while (dirty && (blocks[dirty - 1].keepNext || blocks[dirty - 1].height <= 0.1)) dirty--;
+    for (const [index, point] of previous.checkpoints) {
+      if (index > dirty) break;
+      checkpoints.set(index, point);
+      first = index;
+      used = point.used;
+      pageStart = point.pageStart;
+    }
+    breaks = previous.breaks.slice(0, checkpoints.get(first)?.count ?? 0);
+  }
   // Compute the space a heading needs with the next paragraph in one pass,
   // even across a long run of blank lines or consecutive headings.
   const required = new Float64Array(blocks.length);
-  for (let i = blocks.length - 1; i >= 0; i--) {
+  for (let i = blocks.length - 1; i >= first; i--) {
     const row = blocks[i];
     const next = blocks[i + 1];
     let height = row.height;
@@ -38,10 +95,22 @@ export function paginate(rows: Iterable<PaperRow>, capacity: number) {
     }
     required[i] = height;
   }
-  let used = 0;
-  let pageStart = 0;
-  for (let i = 0; i < blocks.length; i++) {
+  let lastCheckpoint = first;
+  for (let i = first; i < blocks.length; i++) {
     const row = blocks[i];
+    if (i - lastCheckpoint >= 64 && !row.continued) {
+      lastCheckpoint = i;
+      checkpoints.set(i, { used, pageStart, count: breaks.length });
+      const old = i >= suffix ? previous?.checkpoints.get(i) : undefined;
+      if (previous && old && used === old.used && pageStart === old.pageStart) {
+        const delta = breaks.length - old.count;
+        for (const [index, point] of previous.checkpoints) {
+          if (index > i) checkpoints.set(index, { ...point, count: point.count + delta });
+        }
+        return { blocks, capacity, checkpoints, remaining: previous.remaining,
+          breaks: breaks.concat(previous.breaks.slice(old.count)) };
+      }
+    }
     const needed = required[i] > capacity || row.height <= 0.1 ? row.height : required[i];
     if (used > 0.1 && (row.breakBefore || used + needed > capacity + 0.01)) {
       let cut = i;
@@ -58,5 +127,5 @@ export function paginate(rows: Iterable<PaperRow>, capacity: number) {
     }
     used += row.height;
   }
-  return { breaks, remaining: Math.max(0, capacity - used) };
+  return { blocks, capacity, checkpoints, breaks, remaining: Math.max(0, capacity - used) };
 }

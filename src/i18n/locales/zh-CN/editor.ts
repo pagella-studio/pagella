@@ -22,6 +22,7 @@ export const zhEditor = {
   "editor.openDocument": "打开文档",
   "editor.openOrDropMd": "打开或拖入 Markdown 文档",
 
+  "editor.cmd.body": "正文",
   "editor.cmd.bold": "加粗",
   "editor.cmd.comment": "快捷注释",
   "editor.cmd.heading1": "一级标题",
@@ -35,12 +36,21 @@ export const zhEditor = {
   "editor.cmd.inlineMath": "行内公式",
   "editor.cmd.blockMath": "单行公式",
 
+  "editor.ribbon.history": "历史",
+  "editor.ribbon.style": "应用格式",
+  "editor.ribbon.insert": "插入",
+  "editor.ribbon.format": "格式设定",
+  "editor.ribbon.view": "视图",
+  "editor.ribbon.document": "文档",
+  "editor.ribbon.export": "导出",
+
   "editor.menu.undo": "撤销",
   "editor.menu.redo": "重做",
   "editor.menu.cut": "剪切",
   "editor.menu.copy": "复制",
   "editor.menu.paste": "粘贴",
   "editor.menu.selectAll": "全选",
+  "editor.menu.insert": "插入",
 
   "editor.review.defaultLabel": "Columbia · 改动预览",
   "editor.review.reject": "拒绝",

@@ -294,7 +294,7 @@ def _peek_next_file_heading_hints(
     items: List[Dict[str, Any]], start_idx: int
 ) -> Tuple[Optional[int], Optional[int], Optional[int]]:
     """Look ahead to the next document chunk for its first explicit heading numbers."""
-    from md_preprocess import strip_html_comments_preserve_layout
+    from md_preprocess import _preserve_extra_blank_lines, strip_html_comments_preserve_layout
 
     for nxt in items[start_idx + 1 :]:
         if str(nxt.get("kind") or "file").lower() != "file":
@@ -396,7 +396,7 @@ def _normalize_chunks_heading_hierarchy(
       * Only prepend missing parent '# 标题1' (and '## 标题2' if starting directly at '###' or deeper)
         so Word's heading outline and STYLEREF fields never break.
     """
-    from md_preprocess import strip_html_comments_preserve_layout
+    from md_preprocess import _preserve_extra_blank_lines, strip_html_comments_preserve_layout
 
     current_h1_emitted = False
     current_h2_emitted = False
@@ -529,7 +529,6 @@ def _normalize_chunks_heading_hierarchy(
             )
             continue
 
-        raw_md = strip_html_comments_preserve_layout(raw_md)
         fm_prefix = ""
         body = raw_md
         if raw_md.startswith("---"):
@@ -537,6 +536,8 @@ def _normalize_chunks_heading_hierarchy(
             if fm_m:
                 fm_prefix = raw_md[: fm_m.end()]
                 body = raw_md[fm_m.end() :]
+        body = _preserve_extra_blank_lines(body)
+        body = strip_html_comments_preserve_layout(body, preserve_colwidths=True)
 
         section = file_section(src_p)
         if section:
@@ -686,6 +687,7 @@ def convert_md_to_docx(
         if is_merged and merge_inputs:
             chunk_parts: List[Tuple[str, str]] = []
             combined_eq_tags: List[Optional[str]] = []
+            combined_table_colwidths: List[Optional[List[float]]] = []
             merged_svg_originals: Dict[str, str] = {}
             merged_meta: Dict[str, Any] = {}
             raw_items: List[Dict[str, Any]] = []
@@ -743,6 +745,7 @@ def convert_md_to_docx(
                 if kind != "chapter" and not merged_meta.get("title") and chunk_meta.get("title"):
                     merged_meta["title"] = chunk_meta["title"]
                 combined_eq_tags.extend(chunk_meta.get("eq_tags") or [])
+                combined_table_colwidths.extend(chunk_meta.get("table_colwidths") or [])
                 merged_svg_originals.update(chunk_meta.get("svg_originals") or {})
                 chunk_text = proc_chunk.strip()
                 if chunk_text:
@@ -772,6 +775,7 @@ def convert_md_to_docx(
                 processed_md = "\n\n".join(text for _, text in chunk_parts)
             meta = merged_meta
             meta["eq_tags"] = combined_eq_tags
+            meta["table_colwidths"] = combined_table_colwidths
             meta["svg_originals"] = merged_svg_originals
             if chapter_starts:
                 meta["chapter_starts"] = chapter_starts
@@ -782,11 +786,12 @@ def convert_md_to_docx(
                     "after_md_preprocess", processed_md, rules, hook_ctx
                 )
         else:
-            raw_md = (
-                override_markdown
-                if override_markdown is not None
-                else input_path.read_text(encoding="utf-8", errors="replace")
-            )
+            if override_markdown is not None:
+                raw_md = override_markdown
+            else:
+                with input_path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+                    raw_md = fh.read()
+            raw_md = re.sub(r"\r+\n", "\n", raw_md).replace("\r", "\n")
             raw_md = _strip_legacy_code_fences(raw_md)
             if input_path.parent.is_dir():
                 resource_dirs.insert(0, str(input_path.parent))

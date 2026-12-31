@@ -1949,7 +1949,12 @@ def _set_table_borders(table, borders_xml: str) -> None:
     tblPr.append(parse_xml(borders_xml))
 
 
-def _format_table(table, rules: Dict[str, Any], content_width_twips: int) -> None:
+def _format_table(
+    table,
+    rules: Dict[str, Any],
+    content_width_twips: int,
+    col_widths_pct: Optional[List[float]] = None,
+) -> None:
     tcfg = rules.get("table", {})
     fonts = rules.get("fonts", {})
     cn_font = (tcfg.get("cn_font") or "").strip() or fonts.get("cn_font", "微软雅黑")
@@ -1969,7 +1974,17 @@ def _format_table(table, rules: Dict[str, Any], content_width_twips: int) -> Non
 
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
 
-    if tcfg.get("full_width", True):
+    col_twips: Optional[List[int]] = None
+    num_cols = len(table.columns)
+    if col_widths_pct and len(col_widths_pct) == num_cols and num_cols >= 2:
+        total_pct = sum(col_widths_pct)
+        if total_pct > 0:
+            raw_twips = [max(240, int(round(content_width_twips * (w / total_pct)))) for w in col_widths_pct]
+            diff = content_width_twips - sum(raw_twips)
+            raw_twips[-1] = max(240, raw_twips[-1] + diff)
+            col_twips = raw_twips
+
+    if tcfg.get("full_width", True) or col_twips is not None:
         tblPr = table._tbl.tblPr
         for existing in tblPr.findall(qn("w:tblW")):
             tblPr.remove(existing)
@@ -1977,6 +1992,23 @@ def _format_table(table, rules: Dict[str, Any], content_width_twips: int) -> Non
         tblW.set(qn("w:w"), str(content_width_twips))
         tblW.set(qn("w:type"), "dxa")
         tblPr.append(tblW)
+
+    if col_twips is not None:
+        tblPr = table._tbl.tblPr
+        for existing in tblPr.findall(qn("w:tblLayout")):
+            tblPr.remove(existing)
+        tblLayout = OxmlElement("w:tblLayout")
+        tblLayout.set(qn("w:type"), "fixed")
+        tblPr.append(tblLayout)
+
+        for existing in table._tbl.findall(qn("w:tblGrid")):
+            table._tbl.remove(existing)
+        tblGrid = OxmlElement("w:tblGrid")
+        for tw in col_twips:
+            gridCol = OxmlElement("w:gridCol")
+            gridCol.set(qn("w:w"), str(tw))
+            tblGrid.append(gridCol)
+        tblPr.addnext(tblGrid)
 
     if style_mode == "three_line":
         _set_table_borders(
@@ -2012,9 +2044,17 @@ def _format_table(table, rules: Dict[str, Any], content_width_twips: int) -> Non
             if trPr.find(qn("w:tblHeader")) is None:
                 trPr.append(OxmlElement("w:tblHeader"))
 
-        for cell in row.cells:
+        for col_idx, cell in enumerate(row.cells):
             cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
             _set_cell_margins(cell, top=90, bottom=90, left=130, right=130)
+            if col_twips is not None and col_idx < len(col_twips):
+                tcPr = cell._tc.get_or_add_tcPr()
+                for existing in tcPr.findall(qn("w:tcW")):
+                    tcPr.remove(existing)
+                tcW = OxmlElement("w:tcW")
+                tcW.set(qn("w:w"), str(col_twips[col_idx]))
+                tcW.set(qn("w:type"), "dxa")
+                tcPr.insert(0, tcW)
 
             if row_idx == 0:
                 if style_mode == "three_line":
@@ -2946,6 +2986,15 @@ def postprocess_docx(
     for p in doc.paragraphs:
         sname = p.style.name if p.style else "Normal"
 
+        # Explicit extra/trailing blank line placeholder emitted by md_preprocess
+        if p.text.strip() == "MDTBLANKLINE" and p._p.find(f".//{qn('w:drawing')}") is None:
+            for r_el in list(p._p.findall(qn("w:r"))):
+                p._p.remove(r_el)
+            p.style = doc.styles["Normal"]
+            _clear_paragraph_direct_formatting(p)
+            _set_first_line_indent_chars(p, 0)
+            continue
+
         # Headings 1..4 — strictly style-driven (zero redundant direct paragraph/run overrides)
         lvl = heading_lvl_by_pid.get(id(p._p))
         if lvl is not None:
@@ -3117,10 +3166,14 @@ def postprocess_docx(
         _enable_update_fields_on_open(doc)
 
     # 2. Format standard tables (skipping borderless numbered-equation layout tables)
+    table_colwidths = meta.get("table_colwidths") or []
+    data_table_idx = 0
     for table in doc.tables:
         if table._tbl in eq_table_ids:
             continue
-        _format_table(table, rules, content_width_twips)
+        col_pct = table_colwidths[data_table_idx] if data_table_idx < len(table_colwidths) else None
+        data_table_idx += 1
+        _format_table(table, rules, content_width_twips, col_widths_pct=col_pct)
 
     # 3. Scale & align images + captions, and embed native original .svg vectors alongside PNG fallbacks
     _scale_images(

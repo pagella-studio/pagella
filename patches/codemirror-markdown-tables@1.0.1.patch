@@ -1,8 +1,107 @@
 diff --git a/dist/codemirror-markdown-tables.js b/dist/codemirror-markdown-tables.js
-index 1e666254fb0661a1fb9e0c4fedf864b51d071723..7881bd7c3808747b585c2a2dde7889baa04452af 100644
 --- a/dist/codemirror-markdown-tables.js
 +++ b/dist/codemirror-markdown-tables.js
-@@ -7536,7 +7536,12 @@
+@@ -4689,7 +4689,9 @@
+     return new mi(t);
+   }
+   constructor({ span: t, doc: n, selection: o }) {
+-    this._span = t, this.table = dn.of(n.slice(this.from, this.to)), this.selection = fi.of(this.computeSelection(o)), this.#t = /* @__PURE__ */ M(gt(this.table.text)), this.#n = /* @__PURE__ */ M(gt(this.selection.value));
++    // Treat the editor's raw table text as the initial sync baseline. Compact
++    // Markdown tables otherwise compute selections against the padded model.
++    this._span = t, this.table = dn.of(n.slice(this.from, this.to)), this.selection = fi.of(this.computeSelection(o)), this.#t = /* @__PURE__ */ M(gt(n.slice(this.from, this.to))), this.#n = /* @__PURE__ */ M(gt(this.selection.value));
+   }
+ }
+ const Yh = { top: 0, right: 0, bottom: 0, left: 0 }, ql = {
+@@ -4861,6 +4863,13 @@
+   }), e.parent();
+ }
+ function ou(e, t) {
++  // Plain numeric cells have a single unformatted text node. Use the
++  // same escaping and base classes as the inline Markdown renderer.
++  const text = e.toString();
++  if (/^[0-9]+(?:[.-][0-9]+)*$/.test(text)) {
++    const style = t.style([]);
++    return ru({ textContent: text, classes: style ? style.split(" ") : void 0 });
++  }
+   return iu(nu(e, t));
+ }
+ function iu(e) {
+@@ -6979,6 +6988,37 @@
+   e.preventDefault();
+ }
+ var Od = /* @__PURE__ */ O("<!> <!> <!>", 1), Dd = /* @__PURE__ */ O('<tr class="tbl-table-row"></tr>'), Id = /* @__PURE__ */ O('<tbody class="tbl-table-body"></tbody>'), Pd = /* @__PURE__ */ O("<!> <!>", 1), Md = /* @__PURE__ */ O("<!> <!>", 1), Hd = /* @__PURE__ */ O("<!> <!> <!>", 1), Bd = /* @__PURE__ */ O("<!> <!>", 1), Nd = /* @__PURE__ */ O("<!> <!>", 1), Fd = /* @__PURE__ */ O("<!> <!>", 1), $d = /* @__PURE__ */ O("<!> <!>", 1), Ud = /* @__PURE__ */ O("<!> <!> <!> <!> <!>", 1), Vd = /* @__PURE__ */ O("<!> <!>", 1), qd = /* @__PURE__ */ O("<!> <!>", 1), Wd = /* @__PURE__ */ O("<!> <!> <!>", 1), jd = /* @__PURE__ */ O("<!> <!>", 1), Kd = /* @__PURE__ */ O("<!> <!>", 1), Yd = /* @__PURE__ */ O("<!> <!> <!>", 1), Xd = /* @__PURE__ */ O("<!> <!>", 1), Gd = /* @__PURE__ */ O("<!> <!>", 1), Jd = /* @__PURE__ */ O("<!> <!>", 1), Zd = /* @__PURE__ */ O("<!> <!> <!> <!> <!> <!> <!>", 1), Qd = /* @__PURE__ */ O('<div class="tbl-table-wrapper"><table class="tbl-table" role="grid" tabindex="-1"><thead class="tbl-table-head"><!></thead><!></table> <!> <!> <!> <!></div>');
++// Interior cells always have the same two plain border handles. Clone
++// their DOM with the cell and share one reactive update for both. The
++// table delegates pointer events by data-component, including resize.
++const gridCell = O('<td class="tbl-cell tbl-data-cell" data-component="Cell"><div class="tbl-handle" role="button" aria-hidden="true" data-component="Handle" data-type="border" data-location="col" style="opacity:var(--tbl-handle-opacity, 0)"></div><div class="tbl-handle" role="button" aria-hidden="true" data-component="Handle" data-type="border" data-location="row" style="opacity:var(--tbl-handle-opacity, 0)"></div><!></td>');
++function interiorCell(anchor, props, state) {
++  const cell = gridCell(), handles = su(props.location, props.position);
++  const borders = [cell.firstChild, cell.firstChild.nextSibling];
++  q(cell, "data-row", props.location.row);
++  q(cell, "data-col", props.location.col);
++  props.children(cell.lastChild);
++  ut(() => {
++    const movement = props.movement;
++    const delta = movement?.translate;
++    const point = delta && movement.state === "moving" ? Eu(delta, props.win) : delta;
++    cell.style.transform = point ? `translate3d(${point.x}px, ${point.y}px, 0px)` : "";
++    q(cell, "align", props.alignment === "none" ? void 0 : props.alignment);
++    q(cell, "data-selected", Ee(props.selected));
++    q(cell, "data-state", movement?.state);
++    q(cell, "data-outline", lr(props.outline));
++    q(cell, "data-border", movement ? lr(movement.border) : "right bottom");
++  });
++  ut(() => {
++    for (let j = 0; j < 2; j++) {
++      const status = state.cellHandleState(props.location, handles[j]);
++      q(borders[j], "data-active", Ee(status === "active"));
++      q(borders[j], "data-hover", Ee(status === "hover"));
++      q(borders[j], "data-toggle", Ee(b(state.resize)));
++    }
++  });
++  C(anchor, cell);
++}
+ function tf(e, t) {
+   ve(t, !0);
+   const n = pi.of({
+@@ -7009,7 +7049,8 @@
+         })), De = /* @__PURE__ */ A(() => n.selection.isCell() && Le(f(D), n.selection.cell));
+         {
+           let vo = /* @__PURE__ */ A(() => n.outlinedSection?.containsOnEdge(f(D)) ?? { top: !1, right: !1, bottom: !1, left: !1 }), _n = /* @__PURE__ */ A(() => n.move?.cellMovement(f(D)));
+-          Tu(W, {
++          const interior = !f(Ge).top && !f(Ge).left;
++          (interior ? interiorCell : Tu)(W, {
+             get location() {
+               return f(D);
+             },
+@@ -7033,7 +7074,7 @@
+             },
+             children: (po, bo) => {
+               var yn = Od(), Je = G(yn);
+-              Ln(Je, 16, () => su(f(D), f(Ge)), (Rt) => Rt, (Rt, be) => {
++              if (!interior) Ln(Je, 16, () => su(f(D), f(Ge)), (Rt) => Rt, (Rt, be) => {
+                 {
+                   let ne = /* @__PURE__ */ A(() => n.cellHandleState(f(D), be)), ge = /* @__PURE__ */ A(() => b(n.resize));
+                   dr(Rt, {
+@@ -7116,7 +7157,7 @@
+               C(po, yn);
+             },
+             $$slots: { default: !0 }
+-          });
++          }, n);
+         }
+       }), C(R, nt);
+     };
+@@ -7527,7 +7568,7 @@
+     const { widgetElement: n, destroyWidgetElement: o } = this.create(t);
+     return this.widgetElement = n, this.destroyWidgetElement = o, t.requestMeasure({
+       read: () => {
+-        this.height = n.getBoundingClientRect().height;
++        if (n.isConnected && n.offsetHeight) this.height = n.offsetHeight;
+       }
+     }), n;
+   }
+@@ -7536,7 +7577,12 @@
     * May be called again to redestroy after the widget has been recreated.
     */
    destroy(t) {
@@ -11,12 +110,47 @@ index 1e666254fb0661a1fb9e0c4fedf864b51d071723..7881bd7c3808747b585c2a2dde7889ba
 +    // Let CodeMirror finish reconciling before tearing down a reused table.
 +    queueMicrotask(() => {
 +      if (t !== this.widgetElement || t.isConnected) return;
-+      this.destroyWidgetElement?.(), this.destroyWidgetElement = void 0, this.widgetElement = void 0, this.height = Gi;
++      this.destroyWidgetElement?.(), this.destroyWidgetElement = void 0, this.widgetElement = void 0;
 +    });
    }
    create(t) {
      const n = un(t.dom).createElement("div");
-@@ -7663,7 +7668,7 @@ function is(e, t = []) {
+@@ -7546,7 +7592,8 @@
+     const o = this.tableDescription, i = Xc(() => {
+       ro(() => {
+         const m = !o.table.text.eq(o.editorTableText), p = !co(o.selection.value, o.editorSelectionValue);
+-        if (!m && !p) return;
++        // Format the table on the first real table interaction, not on open.
++        if ((!m && !p) || (!p && !o.containsSelection())) return;
+         let w;
+         if (o.selection.isCell()) {
+           const { from: _ } = o.table.cellSpan(o.selection.cell);
+@@ -7609,7 +7656,7 @@
+     }), d = () => {
+       Rl(h);
+     }, u = _h(n, ({ height: m }) => {
+-      this.height = m;
++      if (m > 0 && n.isConnected) this.height = m;
+     });
+     return {
+       widgetElement: n,
+@@ -7621,12 +7668,9 @@
+   }
+   constructor(t, n) {
+     super(), this.tableDescription = t;
+-    const o = ff(n);
+-    if (b(o)) {
+-      const { widgetElement: i, destroyWidgetElement: r } = this.create(o);
+-      this.widgetElement = i, this.destroyWidgetElement = r, this.height = Sh(o, i);
+-    } else
+-      this.widgetElement = void 0, this.destroyWidgetElement = void 0, this.height = Gi;
++    // Creating every cell in a hidden editor forces layout for offscreen
++    // tables during parsing. Mount in toDOM and refine via ResizeObserver.
++    this.height = Math.max(1, t.table.rowCount) * 32;
+   }
+ }
+ function ef(e, t) {
+@@ -7663,7 +7707,7 @@
        continue;
      }
      const l = sf(r, e);
@@ -25,7 +159,44 @@ index 1e666254fb0661a1fb9e0c4fedf864b51d071723..7881bd7c3808747b585c2a2dde7889ba
    }
    return { spans: o, formatting: i, complete: Ds(e) };
  }
-@@ -7844,7 +7849,7 @@ const Af = ({
+@@ -7683,7 +7727,9 @@
+   },
+   update(e, t) {
+     if (Mh(t)) return Pn(t.state);
+-    if (!t.docChanged && S(t.selection) && e.complete)
++    // Page decorations can dispatch many times before background parsing
++    // finishes. The same syntax tree cannot reveal additional tables.
++    if (!t.docChanged && S(t.selection) && (e.complete || !t.reconfigured && Os(t.startState) === Os(t.state) && !Ds(t.state)))
+       return e;
+     const {
+       tables: n,
+@@ -7704,6 +7750,25 @@
+       spans: s,
+       formatting: a
+     } = lf(t.state, r);
++    // A parse-only transaction can extend the known table list. Reuse
++    // each exact span in the unchanged document, including its widget
++    // and active cell editor. A changed boundary needs a new description.
++    if (!t.docChanged && !t.reconfigured && !ie(r, s, Or)) {
++      const old = new Map();
++      i.between(0, t.newDoc.length, (from, to, value) => {
++        old.set(from, { to, value });
++      });
++      const builder = new As(), tables = [];
++      for (const span of s) {
++        const hit = old.get(span.from);
++        const value = hit?.to === span.to ? hit.value : nf(mi.of({
++          span, doc: t.newDoc, selection: t.newSelection
++        }), t.state);
++        builder.add(span.from, span.to, value);
++        tables.push(value.spec.widget.tableDescription);
++      }
++      return { complete: l, tables, formatting: a, decorations: builder.finish() };
++    }
+     return ie(r, s, Or) ? {
+       complete: l,
+       tables: n,
+@@ -7844,7 +7909,7 @@
    transactions: o,
    view: i
  }) => {

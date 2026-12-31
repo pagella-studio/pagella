@@ -84,11 +84,22 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     }
   };
 
-  const setVisible = (next: boolean) => {
+  const setVisible = (next: boolean, immediate = false) => {
     if (!next) {
       hoveringTrack = false;
+      if (immediate) {
+        vTrack.style.transition = "none";
+        hTrack.style.transition = "none";
+      }
       vTrack.classList.remove("is-visible");
       hTrack.classList.remove("is-visible");
+      if (immediate) {
+        // Flush the non-transitioned opacity reset so Chromium/WebView2 drops
+        // the old fixed-position layer immediately during rapid pane toggles.
+        void vTrack.offsetWidth;
+        vTrack.style.removeProperty("transition");
+        hTrack.style.removeProperty("transition");
+      }
     }
     if (visible === next) return;
     visible = next;
@@ -105,13 +116,14 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
 
   const syncGeometry = () => {
     if (!activeTarget || !activeTarget.isConnected || activeTarget.closest(".dock-host-inactive")) {
-      setVisible(false);
+      setVisible(false, true);
       activeTarget = null;
+      resizeObserver?.disconnect();
       return;
     }
     const rect = activeTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
-      setVisible(false);
+      setVisible(false, true);
       return;
     }
 
@@ -177,6 +189,8 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       resizeObserver?.disconnect();
       activeTarget = target;
       resizeObserver?.observe(target);
+      const group = target.closest<HTMLElement>("[data-workspace-group]");
+      if (group && group !== target) resizeObserver?.observe(group);
     }
     visible = true;
     syncGeometry();
@@ -229,9 +243,23 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (target.matches(IGNORE_SELECTOR)) return;
+    if (target.closest(".dock-host-inactive")) return;
     if (!isScrollableY(target, win) && !isScrollableX(target, win)) return;
     activateTarget(target);
     scheduleHide(SCROLL_HIDE_DELAY);
+  };
+
+  const onDockReparent = () => {
+    clearHideTimer();
+    if (rafId !== null) {
+      win.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (activeTarget && (!activeTarget.isConnected || activeTarget.closest(".dock-host-inactive"))) {
+      activeTarget = null;
+      resizeObserver?.disconnect();
+    }
+    if (!dragState) setVisible(false, true);
   };
 
   const onDocumentLeave = () => {
@@ -305,7 +333,9 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   };
 
   const onTransitionEnd = (event: TransitionEvent) => {
-    if (event.propertyName === "width" && visible && activeTarget) requestSync();
+    if (visible && activeTarget && (event.propertyName === "width" || event.propertyName === "flex-grow" || event.propertyName === "transform")) {
+      requestSync();
+    }
   };
 
   const onVDown = onThumbPointerDown("y", vTrack, vThumb);
@@ -315,6 +345,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   win.addEventListener("scroll", onScroll, true);
   win.addEventListener("resize", onResize);
   win.addEventListener("transitionend", onTransitionEnd, true);
+  doc.addEventListener("md-dock-reparent", onDockReparent, true);
   doc.documentElement.addEventListener("pointerleave", onDocumentLeave);
   vTrack.addEventListener("pointerenter", onTrackEnter);
   vTrack.addEventListener("pointerleave", onTrackLeave);
@@ -332,6 +363,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     win.removeEventListener("scroll", onScroll, true);
     win.removeEventListener("resize", onResize);
     win.removeEventListener("transitionend", onTransitionEnd, true);
+    doc.removeEventListener("md-dock-reparent", onDockReparent, true);
     win.removeEventListener("pointerup", onPointerUp, true);
     win.removeEventListener("pointercancel", onPointerUp, true);
     doc.documentElement.removeEventListener("pointerleave", onDocumentLeave);

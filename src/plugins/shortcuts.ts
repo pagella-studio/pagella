@@ -363,6 +363,27 @@ export function toggleHtmlComment(view: EditorView): boolean {
   return true;
 }
 
+/** Convert all lines touched by the current selection to plain body paragraphs. */
+export function setBodyParagraph(view: EditorView): boolean {
+  const { state } = view;
+  const sel = state.selection.main;
+  const startLine = state.doc.lineAt(sel.from).number;
+  const endLine = state.doc.lineAt(sel.to).number;
+  const changes: Array<{ from: number; to: number; insert: string }> = [];
+
+  for (let ln = startLine; ln <= endLine; ln++) {
+    const line = state.doc.line(ln);
+    const match = line.text.match(/^(?:#{1,6}\s+|>\s*|[-+*]\s+|\d+[.)]\s+)/);
+    if (match) {
+      changes.push({ from: line.from, to: line.from + match[0].length, insert: "" });
+    }
+  }
+
+  if (changes.length > 0) view.dispatch({ changes });
+  view.focus();
+  return true;
+}
+
 /** Set or toggle heading level (1-6) on all lines touched by the current selection. */
 export function toggleHeadingLevel(view: EditorView, level: number): boolean {
   const { state } = view;

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 const DEFAULT_FONT_SIZE = 14;
-const clampFontSize = (size: number) => Math.max(11, Math.min(24, size));
+export const MIN_EDITOR_FONT_SIZE = 11;
+const clampFontSize = (size: number) => Math.max(MIN_EDITOR_FONT_SIZE, Math.min(24, size));
 
-function createFontSizeStore(initial: number) {
+export function createEditorFontSizeStore(initial: number) {
   let configured = initial;
   let size = initial;
+  let wheelGesture = false;
   const listeners = new Set<() => void>();
 
   function set(next: number) {
@@ -16,6 +18,7 @@ function createFontSizeStore(initial: number) {
 
   return {
     getSnapshot: () => size,
+    isWheelGesture: () => wheelGesture,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -25,24 +28,46 @@ function createFontSizeStore(initial: number) {
       configured = next;
       set(next);
     },
-    adjust(delta: number) { set(clampFontSize(size + delta)); },
+    set(next: number) { set(clampFontSize(Math.round(next * 1000) / 1000)); },
+    adjust(delta: number) { set(clampFontSize(Math.round((size + delta) * 1000) / 1000)); },
+    adjustWheel(delta: number) {
+      wheelGesture = true;
+      try { set(clampFontSize(Math.round((size + delta) * 1000) / 1000)); }
+      finally { wheelGesture = false; }
+    },
     reset() { set(configured); },
   };
 }
 
 // Docked and detached views share the same transient zoom without changing the saved default.
-const fontSizes = new WeakMap<object, ReturnType<typeof createFontSizeStore>>();
+const fontSizes = new WeakMap<object, ReturnType<typeof createEditorFontSizeStore>>();
 
-export function useEditorFontSize(workspace: object, defaultSize?: number) {
+export type EditorFontSizeStore = ReturnType<typeof createEditorFontSizeStore>;
+
+/**
+ * Non-reactive access to the shared zoom store. The editor pane uses this so a
+ * wheel zoom only updates the paper's CSS scale instead of re-rendering the
+ * whole toolbar and editor subtree on every notch.
+ */
+export function useEditorFontSizeStore(workspace: object, defaultSize?: number) {
   const configured = clampFontSize(Math.round(defaultSize ?? DEFAULT_FONT_SIZE));
   const store = useMemo(() => {
     const existing = fontSizes.get(workspace);
     if (existing) return existing;
-    const next = createFontSizeStore(configured);
+    const next = createEditorFontSizeStore(configured);
     fontSizes.set(workspace, next);
     return next;
   }, [configured, workspace]);
   useEffect(() => store.configure(configured), [configured, store]);
-  const size = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  return { configured, store };
+}
+
+export function useEditorFontSizeSnapshot(store: EditorFontSizeStore) {
+  return useSyncExternalStore(store.subscribe, store.getSnapshot);
+}
+
+export function useEditorFontSize(workspace: object, defaultSize?: number) {
+  const { configured, store } = useEditorFontSizeStore(workspace, defaultSize);
+  const size = useEditorFontSizeSnapshot(store);
   return { configured, size, adjust: store.adjust, reset: store.reset };
 }

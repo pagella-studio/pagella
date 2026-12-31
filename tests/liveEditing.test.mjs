@@ -4,6 +4,9 @@ import { EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { markdownMathExtension } from "../src/utils/markdownMath.ts";
 import { displayRanges, editing, visibleTokens } from "../src/editor/markdown/liveSyntax.ts";
+import { isParagraphSeparatorBlankLine, lastNonBlankLineNumber } from "../src/editor/word/paperMetrics.ts";
+import { buildColWidthsChange, findTableColWidthsLine, formatColWidthsComment, normalizeColWidths, parseColWidthsComment } from "../src/editor/markdown/tableColWidths.ts";
+import { captionTitleRange, captionTitleText } from "../src/editor/markdown/captionEdit.ts";
 
 function documentState(doc) {
   return EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage, extensions: [markdownMathExtension] })] });
@@ -15,6 +18,22 @@ function visibleText(state, focused = false) {
   const marks = tokens(state, focused).filter(t => t.kind === "hide");
   return marks.reverse().reduce((text, t) => text.slice(0, t.from) + text.slice(t.to), state.doc.toString());
 }
+
+test("group caption edits preserve hidden numbering, repeated prefixes, image destination and EOL", () => {
+  for (const eol of ["\r\n", "\n"]) {
+    const original = "Fig 3-1(a) Fig 3-1 test";
+    const title = "Fig 3-1 test";
+    const display = "(a) Fig 3-1 test";
+    const range = captionTitleRange(original, display, title);
+    assert.equal(display.slice(range.displayFrom, range.displayTo), title);
+    const state = documentState(`previous${eol}![${original}](image.png){width=40%}`);
+    const start = state.doc.line(2).from + 2;
+    const next = state.update({changes: {from: start + range.sourceFrom, to: start + range.sourceTo, insert: captionTitleText("new  title [a]\nsecond")}}).state;
+    assert.equal(next.doc.line(2).text, "![Fig 3-1(a) new  title [a\\] second](image.png){width=40%}");
+  }
+  assert.equal(captionTitleRange("unrelated", "(a) title", "title"), null);
+  assert.equal(captionTitleText("already \\]"), "already \\]");
+});
 
 test("live editing exposes only the touched span, preserving identical text and normalized offsets", () => {
   for (const eol of ["\r\n", "\n"]) {
@@ -61,4 +80,39 @@ test("code and table cells are owned by their respective editors", () => {
   assert.deepEqual(tokens(state).map(t => t.kind), ["image"]);
   const focused = state.update({selection:{anchor: state.doc.length}}).state;
   assert.deepEqual(tokens(focused, true), []);
+});
+
+test("blank line separator collapses only first blank between paragraphs and preserves extra/trailing blanks", () => {
+  for (const eol of ["\r\n", "\n"]) {
+    const doc = documentState(`A${eol}${eol}B${eol}${eol}${eol}C${eol}${eol}`).doc;
+    const last = lastNonBlankLineNumber(doc);
+    assert.equal(last, 6);
+    assert.equal(isParagraphSeparatorBlankLine(doc, 1, last), false); // "A"
+    assert.equal(isParagraphSeparatorBlankLine(doc, 2, last), true);  // 1st blank between A & B
+    assert.equal(isParagraphSeparatorBlankLine(doc, 3, last), false); // "B"
+    assert.equal(isParagraphSeparatorBlankLine(doc, 4, last), true);  // 1st blank between B & C
+    assert.equal(isParagraphSeparatorBlankLine(doc, 5, last), false); // 2nd consecutive blank -> keep height
+    assert.equal(isParagraphSeparatorBlankLine(doc, 6, last), false); // "C"
+    assert.equal(isParagraphSeparatorBlankLine(doc, 7, last), false); // trailing blank -> keep height
+    assert.equal(isParagraphSeparatorBlankLine(doc, 8, last), false); // 2nd trailing blank -> keep height
+  }
+});
+
+test("table colwidths comment parses, normalizes, inserts and updates cleanly", () => {
+  assert.deepEqual(parseColWidthsComment("<!-- colwidths: 20%, 50%, 30% -->"), [20, 50, 30]);
+  assert.deepEqual(parseColWidthsComment("  <!-- COLWIDTHS: 1, 2, 1 -->  "), [25, 50, 25]);
+  assert.equal(parseColWidthsComment("<!-- normal comment -->"), null);
+  assert.equal(formatColWidthsComment([1, 2, 1]), "<!-- colwidths: 25%, 50%, 25% -->");
+  assert.equal(normalizeColWidths([20, 50, 30]).reduce((a, b) => a + b, 0), 100);
+
+  const initial = documentState("正文\n\n| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |");
+  const tableStart = initial.doc.line(3).from;
+  assert.equal(findTableColWidthsLine(initial.doc, 3), null);
+  const inserted = initial.update({ changes: buildColWidthsChange(initial.doc, tableStart, [20, 50, 30]) }).state;
+  assert.equal(inserted.doc.line(3).text, "<!-- colwidths: 20%, 50%, 30% -->");
+  assert.deepEqual(findTableColWidthsLine(inserted.doc, 4), { lineNumber: 3, widths: [20, 50, 30] });
+
+  const updated = inserted.update({ changes: buildColWidthsChange(inserted.doc, inserted.doc.line(4).from, [30, 40, 30]) }).state;
+  assert.equal(updated.doc.line(3).text, "<!-- colwidths: 30%, 40%, 30% -->");
+  assert.equal(updated.doc.lines, inserted.doc.lines);
 });

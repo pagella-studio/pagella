@@ -729,7 +729,7 @@ export const MergeExportModal: React.FC<MergeExportModalProps> = ({
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !busy) onClose();
           }}
-          className="fixed inset-0 z-[9995] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9995] bg-black/45 flex items-center justify-center p-4"
         >
           <motion.div
             role="dialog"

@@ -41,6 +41,7 @@ import type {
 import { commandShortcuts, findSingleShortcutCommand, isBrowserReloadShortcut } from "../plugins/shortcuts";
 import { isTextInputHistoryShortcut } from "../utils/textInputShortcuts";
 import { createShortcutSequenceHandler } from "../plugins/shortcutSequences";
+import { finishEditorZoom } from "../editor/markdown/editorZoom";
 import { smoothScrollEditorToLine } from "../utils/editorScroll";
 import { folderKey } from "../utils/workspaceSelection";
 import { EMPTY_DOCK_GROUP, moveDockTab, reconcileDockGroups, resizeDockPair, type DockGroup, type SavedDockGroup } from "../utils/workspaceDockLayout";
@@ -59,7 +60,7 @@ interface WorkspaceViewProps {
   savedDockLayout?: SavedDockGroup[];
   onChangeDockLayout: (layout: SavedDockGroup[]) => void;
   previewPanelId: string;
-  focusWorkspaceTab?: { id?: string; filePath?: string; side?: "other"; nonce: number } | null;
+  focusWorkspaceTab?: { id?: string; filePath?: string; side?: "other"; toggle?: boolean; nonce: number } | null;
   previewPanelOrder: string[];
   onChangePreviewPanel: (id: string) => void;
   onReorderPreviewPanels: (ids: string[]) => void;
@@ -134,7 +135,6 @@ function SortablePreviewTab({ id, label, domId, panelId, selected, side, onSelec
       tabIndex={selected ? 0 : -1}
       title={label}
       onClick={() => onSelect(id)}
-      onDoubleClick={onDetach}
       onPointerDownCapture={(event) => {
         if (!(event.target instanceof Element && event.target.closest("[data-tab-close]"))) {
           onTrackPointer(event);
@@ -224,7 +224,6 @@ const SortableEditorTab: React.FC<SortableEditorTabProps> = ({
       data-tab-id={tab.id}
       data-main-dock-tab={dockKey}
       onClick={() => onSelect(tab.id)}
-      onDoubleClick={onDetach}
       onPointerDownCapture={(event) => {
         if (!(event.target instanceof Element && event.target.closest("button"))) onTrackPointer(event);
       }}
@@ -356,7 +355,7 @@ function WorkspaceGroupHost({ id, panelId, onMount, children }: {
 }) {
   const setHost = useCallback((node: HTMLDivElement | null) => onMount(id, node), [id, onMount]);
   return (
-    <div id={panelId} ref={setHost} className="flex flex-1 flex-col min-h-0 overflow-hidden">
+    <div id={panelId} ref={setHost} className="relative flex flex-1 flex-col min-h-0 overflow-hidden">
       {children}
     </div>
   );
@@ -560,6 +559,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     if ((dockGroups || attachedItems.length) && groups !== dockGroups) setDockGroups(groups);
   }, [attachedItems.length, dockGroups, groups]);
 
+  const groupGeometry = JSON.stringify(groups.map(({ id, weight }) => [id, weight]));
   const prevGroupIdsRef = useRef<string[]>([]);
   const prevGroupRectsRef = useRef<Map<string, { left: number; width: number }>>(new Map());
   const animatingGroupsRef = useRef(false);
@@ -595,7 +595,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     if (!container) return;
     const panes = [...container.querySelectorAll<HTMLElement>("[data-workspace-group]")];
     const containerRect = container.getBoundingClientRect();
-    const nextIds = groups.map((g) => g.id);
+    const nextIds = panes.map(pane => pane.dataset.workspaceGroup!);
     const prevIds = prevGroupIdsRef.current;
     const prevRects = prevGroupRectsRef.current;
     const nextRects = new Map<string, { left: number; width: number }>();
@@ -700,7 +700,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     }
 
     prevGroupRectsRef.current = nextRects;
-  }, [groups, captureGroupRects]);
+  }, [groupGeometry, captureGroupRects]);
 
   useEffect(() => {
     if (!dockGroups) return;
@@ -763,6 +763,12 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
   const openEditorToolId = openEditorTool?.tabId === activeTabId ? openEditorTool.id : undefined;
   const [topEditorView, setTopEditorView] = useState<EditorView | null>(null);
   const [bottomEditorView, setBottomEditorView] = useState<EditorView | null>(null);
+  const reportTopEditorView = useCallback((view: EditorView | null) => {
+    React.startTransition(() => setTopEditorView(view));
+  }, []);
+  const reportBottomEditorView = useCallback((view: EditorView | null) => {
+    React.startTransition(() => setBottomEditorView(view));
+  }, []);
   const attachedEditorView = editorSplitActive && bottomEditorKey === activeEditorDockKey
     ? bottomEditorView : topEditorView;
   const editorViews = useMemo(
@@ -832,6 +838,9 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     return () => cancelAnimationFrame(id);
   }, [sourceJump,editorViewRef]);
   const [activeSourceLine, setActiveSourceLine] = useState<number | null>(null);
+  const reportSourceLine = useCallback((line: number) => {
+    React.startTransition(() => setActiveSourceLine(line));
+  }, []);
   const tabSensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 5 },
@@ -1461,6 +1470,10 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     const key = activeBySide[id]?.key;
     return key ? [[key, id] as const] : [];
   }));
+  // Keep Markdown hosts in their own group across ordinary tab switches.
+  // Other views and detached windows keep the shared parking destination.
+  const editorHosts = new Map(groups.flatMap(group =>
+    group.tabs.map(key => [key, dockHosts[group.id]] as const)));
   function getDockTarget(key: string) {
     const groupId = mainActiveHosts.get(key);
     if (groupId) return dockHosts[groupId];
@@ -1470,13 +1483,41 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
 
   const navigateToEditorLine = useCallback((lineNumber: number) => {
     const view = editorViewRef.current;
-    if (view) setActiveSourceLine(smoothScrollEditorToLine(view, lineNumber) - 1);
+    if (!view) return;
+    finishEditorZoom(view);
+    setActiveSourceLine(smoothScrollEditorToLine(view, lineNumber) - 1);
   }, [editorViewRef]);
 
   const [tabCtxMenu, setTabCtxMenu] = useState<{ x: number; y: number; tab: EditorTab } | null>(null);
   const [editorCtxMenu, setEditorCtxMenu] = useState<{
     x: number; y: number; ownerDocument: Document; items: WorkspaceMenuItem[];
   } | null>(null);
+  const [openSubmenuId, setOpenSubmenuId] = useState<string | null>(null);
+  const submenuCloseTimerRef = useRef<number | null>(null);
+  const clearSubmenuCloseTimer = useCallback(() => {
+    if (submenuCloseTimerRef.current !== null) {
+      window.clearTimeout(submenuCloseTimerRef.current);
+      submenuCloseTimerRef.current = null;
+    }
+  }, []);
+  const openSubmenu = useCallback((id: string) => {
+    clearSubmenuCloseTimer();
+    setOpenSubmenuId(id);
+  }, [clearSubmenuCloseTimer]);
+  const scheduleCloseSubmenu = useCallback(() => {
+    clearSubmenuCloseTimer();
+    submenuCloseTimerRef.current = window.setTimeout(() => {
+      submenuCloseTimerRef.current = null;
+      setOpenSubmenuId(null);
+    }, 220);
+  }, [clearSubmenuCloseTimer]);
+  useEffect(() => {
+    if (!editorCtxMenu) {
+      clearSubmenuCloseTimer();
+      setOpenSubmenuId(null);
+    }
+  }, [editorCtxMenu, clearSubmenuCloseTimer]);
+  useEffect(() => () => clearSubmenuCloseTimer(), [clearSubmenuCloseTimer]);
   const editorCtxMenuRef = useRef<HTMLDivElement | null>(null);
   const [editorCtxMenuPos, setEditorCtxMenuPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -1699,13 +1740,13 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       if (splitEditorKey === key) {
         setSplitEditorKey(null);
         setBottomEditorKey(null);
-        if (viewMode === "stacked") onChangeViewMode("editor");
+        if (viewMode === "stacked") React.startTransition(() => onChangeViewMode("editor"));
         return;
       }
       if (!focused) onSelectEditorTab(documentTab.id);
       setSplitEditorKey(key);
       setBottomEditorKey(null);
-      if (viewMode !== "stacked") onChangeViewMode("stacked");
+      if (viewMode !== "stacked") React.startTransition(() => onChangeViewMode("stacked"));
     };
 
     const getToolContext = (tool: EditorToolContribution): EditorToolContext => {
@@ -1756,7 +1797,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       toggleSplit: toggleSplitForTab,
       section: bottomActive ? "bottom" : "top",
       activate,
-      viewChanged: { top: setTopEditorView, bottom: setBottomEditorView },
+      viewChanged: { top: reportTopEditorView, bottom: reportBottomEditorView },
       panelContext: {
         document: documentTab,
         active: focused,
@@ -1928,34 +1969,70 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     if (!focusWorkspaceTab.id) return;
     const rawId = focusWorkspaceTab.id.replace(/^preview:/, "");
     const onDemand = pluginWorkspaceTabs.find((tab) => tab.id === rawId && tab.openOnDemand);
+    const wantsRightSplit = focusWorkspaceTab.side === "other" || onDemand?.defaultSide === "right";
     if (onDemand && !openedOnDemandIds.has(onDemand.id)) {
       const key = previewDockKey(onDemand.id);
       const targetSide = focusedSideRef.current;
       handledFocusNonceRef.current = focusWorkspaceTab.nonce;
       setOpenedOnDemandIds((prev) => new Set([...prev, onDemand.id]));
-      const newId = focusWorkspaceTab.side === "other" ? crypto.randomUUID() : undefined;
-      setDockGroups((current) => moveDockTab(current ?? groupsRef.current, key, targetSide, { newId }));
-      setFocusedGroup(newId ?? targetSide);
+      if (wantsRightSplit) {
+        const layout = groupsRef.current;
+        if (layout.length > 1) {
+          const rightGroup = layout[layout.length - 1];
+          setDockGroups((current) => moveDockTab(current ?? groupsRef.current, key, rightGroup.id));
+          setFocusedGroup(rightGroup.id);
+        } else {
+          const baseGroupId = layout[0]?.id ?? targetSide;
+          const newId = crypto.randomUUID();
+          setDockGroups((current) => moveDockTab(current ?? groupsRef.current, key, baseGroupId, { newId }));
+          setFocusedGroup(newId);
+        }
+      } else {
+        setDockGroups((current) => moveDockTab(current ?? groupsRef.current, key, targetSide));
+        setFocusedGroup(targetSide);
+      }
       onChangePreviewPanel(onDemand.id);
       return;
     }
     const item = itemByKey.get(focusWorkspaceTab.id) ?? itemByKey.get(`preview:${focusWorkspaceTab.id}`);
     if (!item) return;
     handledFocusNonceRef.current = focusWorkspaceTab.nonce;
-    if (focusWorkspaceTab.side === "other") {
-      openBeside(item.key);
-      return;
-    }
     const side = groupsRef.current.find(({ tabs }) => tabs.includes(item.key))?.id;
     if (side) {
+      if (focusWorkspaceTab.toggle && onDemand && activeBySide[side]?.key === item.key) {
+        closeOnDemandTab(onDemand.id);
+        return;
+      }
+      // If a right-side plugin tab is already in a right-hand group, focus it in place
+      // rather than bouncing it back into the left editor group.
+      const layout = groupsRef.current;
+      const sideIndex = layout.findIndex(({ id }) => id === side);
+      if (focusWorkspaceTab.side === "other" && sideIndex === 0) {
+        if (layout.length > 1) {
+          dockTab(item.key, layout[layout.length - 1].id);
+        } else if (layout[0].tabs.length > 1) {
+          splitMainRight(item.key, layout[0].id);
+        } else {
+          selectDockItem(item, side);
+        }
+        return;
+      }
       selectDockItem(item, side);
       return;
     }
     const detached = getDetachedTabLocation(detachedWindowsRef.current, item.key);
     if (detached) {
+      if (focusWorkspaceTab.toggle && onDemand) {
+        closeOnDemandTab(onDemand.id);
+        return;
+      }
       const workspace = detachedWindowsRef.current[detached.windowId];
       focusWorkspaceWindow(workspace);
       selectDetachedItem(detached.windowId, detached.side, item.key);
+      return;
+    }
+    if (focusWorkspaceTab.side === "other") {
+      openBeside(item.key);
     }
   }, [focusWorkspaceTab?.nonce, allDockItems]);
 
@@ -1970,7 +2047,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
       panels: pluginEditorPanels,
       tools: pluginEditorTools,
       surface: getEditorSurface,
-      reportSourceLine: setActiveSourceLine,
+      reportSourceLine,
     },
     activeEditor: attachedEditorView,
     editorViewRef,
@@ -1991,7 +2068,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
     <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
       {/* Native Drag Drop Overlay */}
       {isDragging && (
-        <div className="absolute inset-3 z-50 rounded-(--pagella-radius-lg) border-2 border-dashed border-(--drag-highlight) bg-(--surface-0) backdrop-blur-xs flex items-center justify-center pointer-events-none">
+        <div className="absolute inset-3 z-50 rounded-(--pagella-radius-lg) border-2 border-dashed border-(--drag-highlight) bg-(--surface-0)/95 flex items-center justify-center pointer-events-none">
           <div className="w-14 h-14 rounded-(--pagella-radius-lg) pagella-primary flex items-center justify-center shadow-lg">
             <FileUp className="w-7 h-7" />
           </div>
@@ -2039,7 +2116,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
             <React.Fragment key={group.id}>
               <div
                 data-workspace-group={group.id}
-                style={{ flexGrow: group.weight, flexBasis: 0, minWidth: MIN_GROUP_WIDTH, contain: "layout style" }}
+                style={{ flexGrow: groups.length === 1 ? 1 : group.weight, flexBasis: 0, minWidth: MIN_GROUP_WIDTH, contain: "layout style" }}
                 className="pagella-workspace-panel relative flex flex-col min-h-0 h-full overflow-hidden"
                 onPointerDownCapture={() => setFocusedGroup(group.id)}
                 onFocusCapture={() => setFocusedGroup(group.id)}
@@ -2136,7 +2213,9 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
         if (target) mountedDockItems.current.add(item.key);
         if (!item.contribution.mountImmediately && !mountedDockItems.current.has(item.key)) return null;
         return (
-          <DockedWorkspaceContent key={item.key} target={target} inactiveTarget={inactiveDockHost}>
+          <DockedWorkspaceContent key={item.key} target={target} inactiveTarget={
+            item.contribution.id === "editor" ? editorHosts.get(item.key) ?? inactiveDockHost : inactiveDockHost
+          }>
             {item.contribution.renderView({
               document: item.editor,
               ownerDocument: target?.ownerDocument,
@@ -2160,13 +2239,69 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
               transition={{ duration: 0.11, ease: [0.22, 1, 0.36, 1] }}
               onMouseDown={(e) => {e.preventDefault(); e.stopPropagation();}}
               style={{
-                maxHeight: "calc(100vh - 16px)", overflowY: "auto",
                 left: `${editorCtxMenuPos?.left ?? Math.max(8, Math.min(editorCtxMenu.x, (editorCtxMenu.ownerDocument.defaultView ?? window).innerWidth - 220))}px`,
                 top: `${editorCtxMenuPos?.top ?? Math.max(8, Math.min(editorCtxMenu.y, (editorCtxMenu.ownerDocument.defaultView ?? window).innerHeight - 400))}px`,
               }}
               className="fixed z-[9995] min-w-[200px] space-y-(--pagella-list-gap) p-1 [&>button]:rounded-(--pagella-radius-sm) rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
             >
-              {editorCtxMenu.items.map((item) => (
+              {editorCtxMenu.items.map((item) => item.children?.length ? (
+                <div
+                  key={item.id}
+                  className="relative"
+                  onMouseEnter={() => openSubmenu(item.id)}
+                  onMouseLeave={scheduleCloseSubmenu}
+                >
+                  <button
+                    type="button"
+                    disabled={item.disabled}
+                    aria-haspopup="menu"
+                    aria-expanded={openSubmenuId === item.id}
+                    onFocus={() => openSubmenu(item.id)}
+                    style={{ opacity: item.disabled ? .45 : 1 }}
+                    className={`w-full px-3 py-1.5 text-left rounded-(--pagella-radius-sm) flex items-center justify-between gap-4 cursor-pointer ${
+                      openSubmenuId === item.id ? "bg-(--pagella-accent-fill)" : "hover:bg-(--pagella-accent-fill)"
+                    }`}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    <ChevronRight aria-hidden="true" className="w-3.5 h-3.5 text-(--text-secondary) shrink-0" />
+                  </button>
+                  {openSubmenuId === item.id && (
+                    <div
+                      className="absolute left-full top-0 -mt-2 pl-1.5 pt-1 pb-1 z-[9996]"
+                      onMouseEnter={() => openSubmenu(item.id)}
+                      onMouseLeave={scheduleCloseSubmenu}
+                    >
+                      <div
+                        role="menu"
+                        className="min-w-[210px] space-y-(--pagella-list-gap) p-1 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
+                      >
+                        {item.children.map((child) => (
+                          <button
+                            key={child.id}
+                            type="button"
+                            role="menuitem"
+                            disabled={child.disabled}
+                            style={{ opacity: child.disabled ? .45 : 1 }}
+                            onClick={async () => {
+                              setEditorCtxMenu(null);
+                              try { await child.onClick?.(); }
+                              catch (error) { window.alert(t("dock.actionFailed", { error: String(error) })); }
+                            }}
+                            className="w-full px-3 py-1.5 text-left rounded-(--pagella-radius-sm) hover:bg-(--pagella-accent-fill) flex items-center justify-between gap-4 cursor-pointer"
+                          >
+                            <span className="truncate">{child.label}</span>
+                            {child.shortcut && (
+                              <span className="text-[10.5px] font-mono text-(--text-secondary) shrink-0">
+                                {child.shortcut}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
                 <button
                   key={item.id}
                   type="button"
@@ -2174,7 +2309,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                   style={{opacity: item.disabled ? .45 : 1}}
                   onClick={async () => {
                     setEditorCtxMenu(null);
-                    try { await item.onClick(); }
+                    try { await item.onClick?.(); }
                     catch (error) { window.alert(t("dock.actionFailed", { error: String(error) })); }
                   }}
                   className="w-full px-3 py-1.5 text-left hover:bg-(--pagella-accent-fill) flex items-center justify-between gap-4 cursor-pointer"

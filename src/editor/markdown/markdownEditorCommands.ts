@@ -8,6 +8,7 @@ import {
   insertCaption,
   insertImage,
   insertMarkdownTable,
+  setBodyParagraph,
   toggleBlockMath,
   toggleHeadingLevel,
   toggleHtmlComment,
@@ -84,6 +85,7 @@ export function registerMarkdownEditorCommands(api: EditorCommands) {
     });
   };
 
+  register("body", "editor.cmd.body", "", setBodyParagraph, true);
   register("bold", "editor.cmd.bold", "Ctrl+B", (view) => toggleInlineWrap(view, "**", "**"), true);
   register("comment", "editor.cmd.comment", "Ctrl+/", (view) => toggleHtmlComment(view), true);
 

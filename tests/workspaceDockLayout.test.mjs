@@ -38,3 +38,16 @@ test("a divider changes only its adjacent widths and respects the minimum", () =
   assert.deepEqual(resizeDockPair([160, 220, 240, 160], 1, 50, 120), [160, 270, 190, 160]);
   assert.deepEqual(resizeDockPair([160, 220, 240, 160], 1, -180, 120), [160, 120, 340, 160]);
 });
+
+test("repeated single-tab splits and restored fractional weights fill the dock", () => {
+  let groups = [{ ...group("a", "A"), weight: .5 }, { ...group("b", "B"), weight: .5 }];
+  for (let i = 0; i < 50; ++i) {
+    groups = moveDockTab(groups, groups[0].active, groups[1].id, {newId: String(i)});
+    assert.deepEqual(groups.map(g => g.weight), [.5, .5]);
+  }
+  const restored = reconcileDockGroups(
+    [{...group("a","A"), weight:.1}, {...group("b","B"), weight:.3}], ["A","B"], "a");
+  assert.equal(restored[0].weight, .25);
+  assert.ok(Math.abs(restored.reduce((sum,g) => sum + g.weight, 0) - 1) < 1e-12);
+  assert.strictEqual(reconcileDockGroups(restored, ["A","B"], "a"), restored);
+});

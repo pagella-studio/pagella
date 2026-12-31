@@ -1,33 +1,116 @@
-import { Fragment, useDeferredValue, useId, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Fragment, startTransition, useDeferredValue, useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { redo, undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Bold, Heading1, Heading2, Sigma, Table2, ImagePlus, Check, CodeXml, ExternalLink, FolderOpen, Download, SlidersHorizontal, FileUp, Loader2, Redo2, RotateCcw, Rows2, Save, Undo2 } from "lucide-react";
+import { Bold, Captions, FileText, Heading, Heading1, Heading2, Heading3, Heading4, Image, Maximize2, Pilcrow, Pin, Radical, Sigma, Subtitles, Table, Table2, TableProperties, ImagePlus, Check, CodeXml, ExternalLink, FolderOpen, Download, FileUp, Loader2, Redo2, Rows2, Save, Type, Undo2 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import type { EditorTab } from "../../types";
 import { extractMarkdownHeadings, getCurrentHeading } from "../../utils/markdownHeadings";
 import type { EditorSection, WorkspaceTabContext, WorkspaceTabViews } from "../../plugins/workspaceTabs";
 import { buildMarkdownExtensions, markdownContextMenu } from "./editorBindings";
-import { useEditorFontSize } from "./editorFontSize";
+import { MIN_EDITOR_FONT_SIZE, createEditorFontSizeStore, useEditorFontSizeSnapshot, useEditorFontSizeStore, type EditorFontSizeStore } from "./editorFontSize";
 import { MarkdownDocumentEditor } from "./MarkdownDocumentEditor";
 import { WorkspaceSplit } from "../../components/WorkspaceSplit";
 import { useI18n } from "../../i18n";
 import { usePreviewServices } from "../../plugins/previewContext";
-import { MordFormatBar } from "../word/MordFormatBar";
-import { PaperThemeSwitch, usePaperTheme } from "../../components/PaperThemeSwitch";
-import { PluginDomHost } from "../../components/PluginDomHost";
+import { MORD_FORMAT_TABS, MordFormatBar, type MordFormatTabId } from "../word/MordFormatBar";
+import { useAutoHideBar } from "../../utils/useAutoHideBar";
 import { paperMetrics } from "../word/paperMetrics";
 import { documentBlocks } from "../word/documentBlocks";
 import { countPreviewBlocks, publishPreviewStats } from "../../utils/previewStats";
-import { liveEditing } from "./liveEditing";
+import { liveEditing, sourcePaperTheme } from "./liveEditing";
 import { EDITOR_COMMAND_NAMESPACE } from "./markdownEditorCommands";
+import { applyEditorZoom, finishEditorZoom, bindWheelZoom } from "./editorZoom";
 
-const formattingCommands = [
-  ["heading-1", Heading1], ["heading-2", Heading2], ["bold", Bold],
-  ["table", Table2], ["image", ImagePlus], ["inline-math", Sigma],
+const paragraphCommands = [
+  ["body", Pilcrow],
+  ["heading-1", Heading1], ["heading-2", Heading2], ["heading-3", Heading3], ["heading-4", Heading4],
+  ["bold", Bold],
 ] as const;
+
+const insertCommands = [
+  ["table", Table2],
+  ["image", ImagePlus],
+  ["inline-math", Sigma],
+  ["figure-caption", Subtitles],
+  ["table-caption", TableProperties],
+] as const;
+
+const formatTabIcons: Record<MordFormatTabId, typeof Type> = {
+  body: Type,
+  heading: Heading,
+  table: Table,
+  image: Image,
+  caption: Captions,
+  math: Radical,
+  page: FileText,
+};
+
+function EditorZoomControls({ store, fit, configured, split, onToggleSplit }: {
+  store: EditorFontSizeStore;
+  fit: number;
+  configured: number;
+  split: boolean;
+  onToggleSplit: () => void;
+}) {
+  const { t } = useI18n();
+  const size = useEditorFontSizeSnapshot(store);
+  const zoom = fit * size / configured;
+  return (
+    <div className="pagella-tool-group-row text-[11px]">
+      <button
+        type="button"
+        onClick={() => store.adjust(-1)}
+        title={t("mord.ctx.zoomOut")}
+        className="pagella-toolbar-button px-1.5 h-6.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) font-semibold cursor-pointer"
+      >
+        A-
+      </button>
+      <button
+        type="button"
+        onClick={store.reset}
+        title={t("editor.fitPage")}
+        className="pagella-toolbar-button px-1 h-6.5 rounded-(--pagella-radius-sm) font-mono text-[11px] tabular-nums text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) w-11 text-center cursor-pointer"
+      >
+        {Math.round(100 * zoom) + "%"}
+      </button>
+      <button
+        type="button"
+        onClick={() => store.adjust(1)}
+        title={t("mord.ctx.zoomIn")}
+        className="pagella-toolbar-button px-1.5 h-6.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) font-semibold cursor-pointer"
+      >
+        A+
+      </button>
+      <button
+        type="button"
+        onClick={store.reset}
+        aria-pressed={size === configured}
+        title={t("editor.fitPage")}
+        className={`pagella-toolbar-button w-6.5 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer transition-colors ${
+          size === configured
+            ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+            : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
+        }`}
+      >
+        <Maximize2 className="w-3 h-3" />
+      </button>
+      <button
+        type="button"
+        data-editor-split-toggle
+        title={t(split ? "editor.closeSplit" : "editor.openSplit")}
+        aria-label={t("editor.openSplit")}
+        aria-pressed={split}
+        onClick={onToggleSplit}
+        className="pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer transition-colors text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent)"
+      >
+        <Rows2 aria-hidden="true" className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
 
 export function MarkdownEditorPane({ context, views }: {
   context: WorkspaceTabContext;
@@ -43,15 +126,32 @@ export function MarkdownEditorPane({ context, views }: {
   const sourceDirty = activeDoc?.dirty ?? false;
   const loadingSource = Boolean(activeDoc?.loading);
   const hasSplit = surface?.split === true;
+  const [splitMounted, setSplitMounted] = useState(hasSplit);
+  useLayoutEffect(() => {
+    if (hasSplit) setSplitMounted(true);
+  }, [hasSplit]);
   const panelContext = surface?.panelContext;
-  const {
-    configured: configuredEditorDefault, size: editorFontSize,
-    adjust: adjustEditorFontSize, reset: resetEditorFontSize,
-  } = useEditorFontSize(editorViewRef, settings.defaultEditorFontSize);
-  const { rules, isDarkUi, workspaceFolders, toolbarItems, exporters, referenceProvider, hooks, runWordExport, actions,
+  const { configured: configuredEditorDefault, store: topFontSizeStore } =
+    useEditorFontSizeStore(editorViewRef, settings.defaultEditorFontSize);
+  const bottomFontSizeStore = useMemo(
+    () => createEditorFontSizeStore(configuredEditorDefault),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [configuredEditorDefault],
+  );
+  const prevHasSplitRef = useRef(false);
+  useLayoutEffect(() => {
+    if (hasSplit && !prevHasSplitRef.current) {
+      // Match the unsplit pane's current zoom when opening a split view.
+      bottomFontSizeStore.set(topFontSizeStore.getSnapshot());
+    }
+    prevHasSplitRef.current = hasSplit;
+  }, [hasSplit, topFontSizeStore, bottomFontSizeStore]);
+  const activeSection: EditorSection = hasSplit && surface?.section === "bottom" ? "bottom" : "top";
+  const editorFontSizeStore = activeSection === "bottom" ? bottomFontSizeStore : topFontSizeStore;
+  const { rules, isDarkUi, workspaceFolders, exporters, referenceProvider, hooks, runWordExport, actions,
     conversion, ribbonLocked, onRibbonLockedChange, availableFonts, availableMathFonts,
     ribbonGroupWidths, onUpdateRules, onResizeRibbonGroup } = usePreviewServices();
-  const [paper, setPaper] = usePaperTheme(isDarkUi);
+  const paper = isDarkUi ? "dark" : "light";
   const [source, setSource] = useState(false);
   // Give the actual contenteditable keyboard focus, not just the active
   // workspace tab. Opening a new draft leaves the "+" button focused.
@@ -65,50 +165,156 @@ export function MarkdownEditorPane({ context, views }: {
     view.focus();
   }, [activeDoc?.id, loadingSource, focused, context.visible, editorViewRef, source]);
   const [formatOpen, setFormatOpen] = useState(false);
+  const [activeFormatTab, setActiveFormatTab] = useState<MordFormatTabId>("body");
   const formatId = useId();
   const formatExpanded = formatOpen || ribbonLocked;
+  const toolbarAutoHide = useAutoHideBar(formatExpanded);
   const paperHost = useRef<HTMLDivElement>(null);
-  const [availableWidth, setAvailableWidth] = useState(Infinity);
-  useEffect(() => {
+  const pageWidth = paperMetrics(rules.page).pageWidthPx;
+  const [fit, setFit] = useState(1);
+  const effectiveRules = useMemo(
+    () => ({ ...rules, recognition: settings.recognition }),
+    [rules, settings.recognition],
+  );
+  const baseExtensions = useMemo(
+    () => buildMarkdownExtensions(editor.commands, editor.extensions),
+    [editor.commands, editor.extensions],
+  );
+  const sourceExtensions = useMemo(() => [
+    ...baseExtensions,
+    sourcePaperTheme(
+      effectiveRules,
+      paper === "dark",
+      settings.highlightPreviewActiveLine !== false,
+      settings.showLineNumbers !== false,
+    ),
+  ], [baseExtensions, effectiveRules, paper, settings.highlightPreviewActiveLine, settings.showLineNumbers]);
+  const liveExtensions = useMemo(() => [
+    ...baseExtensions,
+    liveEditing(effectiveRules, paper === "dark",
+      activeDoc?.path ?? "", workspaceFolders, activeDoc?.stem ?? "", referenceProvider),
+  ], [baseExtensions, effectiveRules, paper, activeDoc?.path, workspaceFolders, activeDoc?.stem, referenceProvider]);
+  const cmPluginExtensions = source ? sourceExtensions : liveExtensions;
+  const fitRef = useRef(1);
+  // Keep the host fixed and magnify a paper laid out in logical coordinates.
+  // Wheel events are already combined into one update per animation frame.
+  useLayoutEffect(() => {
     const host = paperHost.current;
     if (!host) return;
+    const fitAt = (width: number) => Math.min(1, Math.max(0.5, (width - 48) / pageWidth));
+    let currentFit = host.clientWidth ? fitAt(host.clientWidth) : 1;
+    fitRef.current = currentFit;
+    let publishTimer: ReturnType<typeof setTimeout> | undefined;
+    const applyForSection = (section: EditorSection, store: EditorFontSizeStore, transient = store.isWheelGesture()) => {
+      if (host.closest(".dock-host-inactive")) return;
+      const zoom = currentFit * store.getSnapshot() / configuredEditorDefault;
+      const minZoom = (transient ? Math.min(currentFit, gestureFit) : currentFit) * MIN_EDITOR_FONT_SIZE / configuredEditorDefault;
+      for (const root of host.querySelectorAll<HTMLElement>(`[data-editor-section="${section}"] .cm-editor:is(.pg-live,.pg-source)`)) {
+        const view = EditorView.findFromDOM(root);
+        if (view) applyEditorZoom(view, zoom, transient, minZoom);
+      }
+    };
+    const applyAll = (transient?: boolean) => {
+      applyForSection("top", topFontSizeStore, transient ?? topFontSizeStore.isWheelGesture());
+      applyForSection("bottom", bottomFontSizeStore, transient ?? bottomFontSizeStore.isWheelGesture());
+    };
+    let gestureFit = currentFit;
+    applyAll(false);
+    setFit(currentFit);
+    // ResizeObserver runs during the rail animation. Keep intermediate sizes
+    // local to the paper and publish just the final percentage to React.
     const observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width) setAvailableWidth(entry.contentRect.width);
+      const width = entry.contentRect.width;
+      if (!width) return;
+      const next = fitAt(width);
+      if (next === currentFit) return;
+      currentFit = next;
+      fitRef.current = next;
+      gestureFit = 0.5;
+      applyAll(true);
+      clearTimeout(publishTimer);
+      publishTimer = setTimeout(() => {
+        gestureFit = currentFit;
+        setFit(currentFit);
+      }, 120);
     });
     observer.observe(host);
-    return () => observer.disconnect();
-  }, [activeDoc?.id, loadingSource]);
-  const fit = Math.min(1, Math.max(0.5, (availableWidth - 48) / paperMetrics(rules.page).pageWidthPx));
-  const zoom = fit * editorFontSize / configuredEditorDefault;
-  const cmPluginExtensions = useMemo(() => {
-    const extensions = [...buildMarkdownExtensions(editor.commands, editor.extensions)];
-    if (!source) extensions.push(liveEditing({ ...rules, recognition: settings.recognition }, paper === "dark", zoom,
-      activeDoc?.path ?? "", workspaceFolders, activeDoc?.stem ?? "", settings.highlightPreviewActiveLine !== false, referenceProvider));
-    return extensions;
-  }, [editor.commands, editor.extensions, source, rules, paper, settings.highlightPreviewActiveLine, activeDoc?.stem, zoom,
-    settings.recognition, referenceProvider, activeDoc?.path, workspaceFolders]);
+    const finish = () => {
+      for (const root of host?.querySelectorAll<HTMLElement>(".cm-editor[data-pg-zooming]") ?? []) {
+        const view = EditorView.findFromDOM(root);
+        if (view) finishEditorZoom(view);
+      }
+    };
+    const endOnScroll = (event: WheelEvent) => { if (!event.ctrlKey) finish(); };
+    const endOnKey = (event: KeyboardEvent) => { if (event.key !== "Control") finish(); };
+    host?.addEventListener("pointerdown", finish, true);
+    host?.addEventListener("wheel", endOnScroll, { capture: true, passive: true });
+    host?.addEventListener("keydown", endOnKey, true);
+    const dock = host.closest("[data-dock-host]");
+    const resume = () => applyAll(false);
+    dock?.addEventListener("md-dock-reparent", resume);
+    const unsubTop = topFontSizeStore.subscribe(() => applyForSection("top", topFontSizeStore));
+    const unsubBottom = bottomFontSizeStore.subscribe(() => applyForSection("bottom", bottomFontSizeStore));
+    return () => {
+      observer.disconnect();
+      clearTimeout(publishTimer);
+      unsubTop();
+      unsubBottom();
+      dock?.removeEventListener("md-dock-reparent", resume);
+      host?.removeEventListener("pointerdown", finish, true);
+      host?.removeEventListener("wheel", endOnScroll, true);
+      host?.removeEventListener("keydown", endOnKey, true);
+      finish();
+    };
+  }, [topFontSizeStore, bottomFontSizeStore, pageWidth, configuredEditorDefault, source, activeDoc?.id, loadingSource]);
+
+  // Apply zoom only to the newly mounted bottom pane when opening a split,
+  // avoiding ResizeObserver/listener teardown on the existing top pane.
+  useLayoutEffect(() => {
+    if (!splitMounted) return;
+    const host = paperHost.current;
+    if (!host || host.closest(".dock-host-inactive")) return;
+    const currentFit = fitRef.current;
+    const zoom = currentFit * bottomFontSizeStore.getSnapshot() / configuredEditorDefault;
+    const minZoom = currentFit * MIN_EDITOR_FONT_SIZE / configuredEditorDefault;
+    for (const root of host.querySelectorAll<HTMLElement>('[data-editor-section="bottom"] .cm-editor:is(.pg-live,.pg-source)')) {
+      const view = EditorView.findFromDOM(root);
+      if (view) applyEditorZoom(view, zoom, false, minZoom);
+    }
+  }, [splitMounted, bottomFontSizeStore, configuredEditorDefault]);
   const deferredHeadingContent = useDeferredValue(activeDoc?.content ?? "");
   const headings = useMemo(
-    () => focused ? extractMarkdownHeadings(deferredHeadingContent) : [],
-    [deferredHeadingContent, focused],
+    () => extractMarkdownHeadings(deferredHeadingContent),
+    [deferredHeadingContent],
   );
-  const currentHeading = getCurrentHeading(headings, activeSourceLine);
+  const currentHeading = focused ? getCurrentHeading(headings, activeSourceLine) : undefined;
   const viewportRef = useRef<HTMLDivElement>(null);
+  // Cache only the counts for this revision. Re-activating an unchanged
+  // document should not run the full Markdown block parser again.
+  const counts = useMemo<{ value?: ReturnType<typeof countPreviewBlocks> }>(() => ({}),
+    [activeDoc?.id, deferredHeadingContent, hooks, effectiveRules, referenceProvider]);
+  const lastPagesRef = useRef(0);
+  useEffect(() => {
+    lastPagesRef.current = 0;
+  }, [activeDoc?.id]);
   useEffect(() => {
     const pane = viewportRef.current;
     if (!focused || !pane) return;
-    let stats: ReturnType<typeof countPreviewBlocks> | undefined;
+    let stats = counts.value;
     const publish = () => {
       if (!stats) return;
-      const pages = Number(editorViewRef.current?.dom.dataset.pages ?? 0);
+      const domPages = Number(editorViewRef.current?.dom.dataset.pages ?? 0);
+      if (domPages > 0) lastPagesRef.current = domPages;
+      const pages = domPages > 0 ? domPages : lastPagesRef.current;
       publishPreviewStats({ ...stats, pages, hasDocument: !!activeDoc });
     };
-    const timer = setTimeout(() => {
+    if (stats) publish();
+    const timer = stats ? undefined : setTimeout(() => {
       let markdown = deferredHeadingContent;
       for (const hook of hooks) {
         if (hook.transformMarkdown) markdown = hook.transformMarkdown(markdown);
       }
-      stats = countPreviewBlocks(documentBlocks(markdown, { ...rules, recognition: settings.recognition }, referenceProvider));
+      counts.value = stats = countPreviewBlocks(documentBlocks(markdown, effectiveRules, referenceProvider));
       publish();
     }, 120);
     pane.addEventListener("pagella-pages", publish);
@@ -116,7 +322,7 @@ export function MarkdownEditorPane({ context, views }: {
       clearTimeout(timer);
       pane.removeEventListener("pagella-pages", publish);
     };
-  }, [focused, surface?.section, editorViewRef, activeDoc?.id, deferredHeadingContent, hooks, rules, referenceProvider, settings.recognition, source]);
+  }, [focused, counts, surface?.section, editorViewRef, activeDoc?.id, deferredHeadingContent, hooks, effectiveRules, referenceProvider]);
 
   const [savedNotice, setSavedNotice] = useState(0);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
@@ -131,16 +337,15 @@ export function MarkdownEditorPane({ context, views }: {
   }, [savedNotice]);
 
   useEffect(() => {
-    const element = viewportRef.current;
-    if (!element || !focused) return;
-    const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey) return;
-      event.preventDefault();
-      adjustEditorFontSize(event.deltaY < 0 ? 1 : -1);
-    };
-    element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
-  }, [adjustEditorFontSize, focused]);
+    const host = paperHost.current;
+    if (!host || !focused) return;
+    const topEl = host.querySelector<HTMLElement>('[data-editor-section="top"]');
+    const bottomEl = host.querySelector<HTMLElement>('[data-editor-section="bottom"]');
+    const cleanups: Array<() => void> = [];
+    if (topEl) cleanups.push(bindWheelZoom(topEl, topFontSizeStore.adjustWheel));
+    if (bottomEl) cleanups.push(bindWheelZoom(bottomEl, bottomFontSizeStore.adjustWheel));
+    return () => cleanups.forEach((cleanup) => cleanup());
+  }, [topFontSizeStore, bottomFontSizeStore, focused, splitMounted, activeDoc?.id, loadingSource]);
 
   async function handlePickFile() {
     const picked = await openDialog({
@@ -193,11 +398,12 @@ export function MarkdownEditorPane({ context, views }: {
     return (
       <div
         role={hasSplit ? "group" : undefined}
+        data-editor-section={section}
         aria-label={hasSplit ? (section === "bottom" ? t("editor.splitBottomAria") : t("editor.splitTopAria")) : undefined}
         className="flex flex-1 min-h-0 min-w-0"
         onFocusCapture={activateView}
         onPointerDownCapture={activateView}
-        onWheelCapture={activateView}
+        onWheelCapture={current ? undefined : activateView}
       >
         <MarkdownDocumentEditor
           tab={activeDoc}
@@ -206,9 +412,9 @@ export function MarkdownEditorPane({ context, views }: {
           onEditorViewChange={focused ? surface.viewChanged[section] : undefined}
           documentRoot={documentRoot}
           extraExtensions={cmPluginExtensions}
-          fontSize={editorFontSize}
+          fontSize={configuredEditorDefault}
           sourceMode={source}
-          showLineNumbers={source && settings.showLineNumbers !== false}
+          showLineNumbers={false}
           centerCaretOnInput={settings.centerCaretOnInput !== false}
           caretAnchorPercent={settings.caretAnchorPercent}
           onCursorLineChange={current ? editor.reportSourceLine : undefined}
@@ -222,13 +428,19 @@ export function MarkdownEditorPane({ context, views }: {
 
   return (
     <div className="relative flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden" onPointerDownCapture={activate} onFocusCapture={activate}>
-      <div className="pagella-editor-toolbar shrink-0 h-9 flex items-center justify-between gap-2 overflow-hidden">
-        <div className="flex items-center gap-2 flex-1 min-w-[66px]">
+      <div
+        className={`pagella-autohide-chrome${ribbonLocked ? " is-pinned" : ""}${toolbarAutoHide.visible ? " is-visible" : ""}`}
+        {...toolbarAutoHide.handlers}
+      >
+        <div className="pagella-autohide-hotspot" aria-hidden="true" />
+        <div className="pagella-autohide-bar">
+      <div className="pagella-editor-toolbar shrink-0 min-h-[48px] py-1 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 overflow-hidden">
+        <div className="flex items-center gap-2 shrink-0 justify-self-start">
           {activeDoc && (
             <button className={toolClass + " shrink-0"} type="button" data-source-toggle
               aria-pressed={source} title={t(source ? "editor.liveMode" : "editor.sourceMode")}
               aria-label={t(source ? "editor.liveMode" : "editor.sourceMode")}
-              onMouseDown={event => event.preventDefault()} onClick={() => setSource(value => !value)}>
+              onMouseDown={event => event.preventDefault()} onClick={() => startTransition(() => setSource(value => !value))}>
               <CodeXml size={15} aria-hidden="true" />
             </button>
           )}
@@ -245,157 +457,224 @@ export function MarkdownEditorPane({ context, views }: {
               type="button"
               title={currentHeading.text}
               onClick={() => navigateToEditorLine(currentHeading.lineNumber)}
-              className="pagella-current-heading pagella-toolbar-button flex min-w-0 items-center gap-0.5 rounded-(--pagella-radius-sm) px-1.5 h-6 text-[11.5px] text-(--text-secondary) cursor-pointer hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
+              className="pagella-current-heading pagella-toolbar-button flex min-w-0 max-w-[140px] items-center gap-0.5 rounded-(--pagella-radius-sm) px-1.5 h-6 text-[11.5px] text-(--text-secondary) cursor-pointer hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
             >
               <span className="truncate">{currentHeading.text}</span>
             </button>
           )}
         </div>
 
-        {activeDoc && surface && focused && (
-          <div className="pagella-editor-actions mord-scroll-fade flex items-center gap-1.5 min-w-0 max-w-full overflow-x-auto no-scrollbar">
-            <div className="pagella-tool-group pagella-history-controls inline-flex items-center p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={!historyState.canUndo}
-                title={t("editor.undoShortcut")}
-                aria-label={t("editor.undoShortcut")}
-                className="pagella-toolbar-button w-5.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
-              >
-                <Undo2 aria-hidden="true" className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={handleRedo}
-                disabled={!historyState.canRedo}
-                title={t("editor.redoShortcut")}
-                aria-label={t("editor.redoShortcut")}
-                className="pagella-toolbar-button w-5.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
-              >
-                <Redo2 aria-hidden="true" className="w-3.5 h-3.5" />
-              </button>
+        {activeDoc && surface && focused ? (
+          <div
+            onWheel={(event) => {
+              if (event.deltaY && !event.ctrlKey) {
+                event.currentTarget.scrollLeft += event.deltaY;
+              }
+            }}
+            className="pagella-editor-actions mord-scroll-fade flex items-center gap-2 min-w-0 w-full overflow-x-auto no-scrollbar"
+          >
+            {/* 1. History */}
+            <div className="pagella-tool-group pagella-history-controls">
+              <div className="pagella-tool-group-row">
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={!historyState.canUndo}
+                  title={t("editor.undoShortcut")}
+                  aria-label={t("editor.undoShortcut")}
+                  className="pagella-toolbar-button w-6.5 h-6.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+                >
+                  <Undo2 aria-hidden="true" className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRedo}
+                  disabled={!historyState.canRedo}
+                  title={t("editor.redoShortcut")}
+                  aria-label={t("editor.redoShortcut")}
+                  className="pagella-toolbar-button w-6.5 h-6.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
+                >
+                  <Redo2 aria-hidden="true" className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <span className="pagella-tool-group-label">{t("editor.ribbon.history")}</span>
             </div>
 
-            <div className="pagella-tool-group pagella-format-controls inline-flex items-center p-0.5">
-              {formattingCommands.map(([id, Icon]) => {
-                const command = editor.commands.find(item => item.id === EDITOR_COMMAND_NAMESPACE + ":" + id);
-                if (!command) return null;
-                return (
-                  <button key={id} type="button" className={toolClass} aria-label={command.label}
-                    title={[command.label, command.shortcut].filter(Boolean).join(" · ")}
-                    onMouseDown={event => event.preventDefault()}
-                    onClick={() => {
-                      const view = editorViewRef.current;
-                      if (view?.state.facet(EditorView.editable)) command.run(view);
-                    }}>
-                    <Icon size={15} aria-hidden="true" />
+            {/* 2. Paragraph & inline styles */}
+            <div className="pagella-tool-group pagella-format-controls">
+              <div className="pagella-tool-group-row">
+                {paragraphCommands.map(([id, Icon]) => {
+                  const command = editor.commands.find(item => item.id === EDITOR_COMMAND_NAMESPACE + ":" + id);
+                  if (!command) return null;
+                  return (
+                    <button key={id} type="button" className={toolClass} aria-label={command.label}
+                      title={[command.label, command.shortcut].filter(Boolean).join(" · ")}
+                      onMouseDown={event => event.preventDefault()}
+                      onClick={() => {
+                        const view = editorViewRef.current;
+                        if (view?.state.facet(EditorView.editable)) command.run(view);
+                      }}>
+                      <Icon size={14} aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="pagella-tool-group-label">{t("editor.ribbon.style")}</span>
+            </div>
+
+            {/* 3. Insert content & captions */}
+            <div className="pagella-tool-group pagella-format-controls">
+              <div className="pagella-tool-group-row">
+                {insertCommands.map(([id, Icon]) => {
+                  const command = editor.commands.find(item => item.id === EDITOR_COMMAND_NAMESPACE + ":" + id);
+                  if (!command) return null;
+                  return (
+                    <button key={id} type="button" className={toolClass} aria-label={command.label}
+                      title={[command.label, command.shortcut].filter(Boolean).join(" · ")}
+                      onMouseDown={event => event.preventDefault()}
+                      onClick={() => {
+                        const view = editorViewRef.current;
+                        if (view?.state.facet(EditorView.editable)) command.run(view);
+                      }}>
+                      <Icon size={14} aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="pagella-tool-group-label">{t("editor.ribbon.insert")}</span>
+            </div>
+
+            {/* 4. Formatting rules (expand panel below toolbar) */}
+            <div className="pagella-tool-group">
+              <div className="pagella-tool-group-row">
+                {MORD_FORMAT_TABS.map((tab) => {
+                  const Icon = formatTabIcons[tab.id];
+                  const isActive = formatExpanded && activeFormatTab === tab.id;
+                  const label = t(tab.labelKey);
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-format-tab={tab.id}
+                      aria-controls={formatId}
+                      aria-expanded={isActive}
+                      aria-pressed={isActive}
+                      title={label}
+                      aria-label={label}
+                      onMouseDown={event => event.preventDefault()}
+                      onClick={() => {
+                        if (formatExpanded && activeFormatTab === tab.id) {
+                          if (ribbonLocked) onRibbonLockedChange(false);
+                          setFormatOpen(false);
+                        } else {
+                          setActiveFormatTab(tab.id);
+                          setFormatOpen(true);
+                        }
+                      }}
+                      className={`pagella-toolbar-button inline-flex items-center justify-center h-6.5 w-7 rounded-(--pagella-radius-sm) cursor-pointer ${
+                        isActive
+                          ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                          : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
+                      }`}
+                    >
+                      <Icon size={14} aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="pagella-tool-group-label">{t("editor.ribbon.format")}</span>
+            </div>
+
+            {/* 5. Zoom & split view */}
+            <div className="pagella-tool-group pagella-zoom-controls">
+              <EditorZoomControls
+                store={editorFontSizeStore}
+                fit={fit}
+                configured={configuredEditorDefault}
+                split={surface.split}
+                onToggleSplit={surface.toggleSplit}
+              />
+              <span className="pagella-tool-group-label">{t("editor.ribbon.view")}</span>
+            </div>
+
+            {/* 6. Editor tools & save */}
+            <div className="pagella-tool-group">
+              <div className="pagella-tool-group-row">
+                {tools.map((tool) => (
+                  <Fragment key={tool.id}>{tool.renderButton(surface.toolContext(tool))}</Fragment>
+                ))}
+                <button
+                  onClick={() => void handleSaveSource(activeDoc)}
+                  disabled={!sourceDirty && !activeDoc.isVirtual}
+                  title={showsSavedNotice ? t("editor.saved") : t("editor.saveShortcut")}
+                  className="pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) text-(--text-primary) hover:bg-(--pagella-accent-fill) disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                >
+                  {showsSavedNotice ? (
+                    <Check className="w-3.5 h-3.5 text-(--pagella-ok)" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+              <span className="pagella-tool-group-label">{t("editor.ribbon.document")}</span>
+            </div>
+
+            {/* 7. Export */}
+            <div className="pagella-tool-group pagella-tool-group-end">
+              <div className="pagella-tool-group-row">
+                {actions.map(({ id, label, title, Icon, run }) => (
+                  <button type="button" className={toolClass} key={id} title={title} aria-label={label}
+                    disabled={isConverting} onClick={run}>
+                    {Icon ? <Icon className="w-4 h-4" /> : label}
                   </button>
-                );
-              })}
+                ))}
+                {exporters.map(exp => (
+                  <button key={exp.id} type="button" className={toolClass} disabled={isConverting || loadingSource}
+                    title={t("mord.toolbar.exportExt", { ext: exp.extension })}
+                    onClick={() => void exp.run({ markdown: activeDoc.content, docPath: activeDoc.path, docName: activeDoc.name, rules })}>
+                    {exp.label}
+                  </button>
+                ))}
+                <button type="button" aria-label={t("mord.toolbar.exportWord")} data-word-export className="pagella-primary h-6.5 min-w-7 px-1.5 inline-flex items-center justify-center gap-1 text-[11px] cursor-pointer disabled:opacity-40"
+                  title={isConverting ? `${t("mord.toolbar.exportWord")} (${convertProgress}%)` : t("mord.toolbar.exportWord")} disabled={isConverting || loadingSource} onClick={() => void runWordExport()}>
+                  {isConverting ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}
+                  {isConverting && <span className="tabular-nums">{convertProgress}%</span>}
+                </button>
+              </div>
+              <span className="pagella-tool-group-label">{t("editor.ribbon.export")}</span>
             </div>
-
-            <div className="pagella-tool-group pagella-zoom-controls inline-flex items-center p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => adjustEditorFontSize(-1)}
-                title={t(source ? "editor.decreaseFont" : "mord.ctx.zoomOut")}
-                className="pagella-toolbar-button px-1.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) font-semibold cursor-pointer"
-              >
-                A-
-              </button>
-              <button
-                type="button"
-                onClick={resetEditorFontSize}
-                title={source ? t("editor.resetFont", { size: configuredEditorDefault }) : t("editor.fitPage")}
-                className="pagella-toolbar-button px-1 h-5.5 rounded-(--pagella-radius-sm) font-mono text-[11px] text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) min-w-[26px] text-center cursor-pointer"
-              >
-                {source ? editorFontSize : Math.round(100 * zoom) + "%"}
-              </button>
-              <button
-                type="button"
-                onClick={() => adjustEditorFontSize(1)}
-                title={t(source ? "editor.increaseFont" : "mord.ctx.zoomIn")}
-                className="pagella-toolbar-button px-1.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) font-semibold cursor-pointer"
-              >
-                A+
-              </button>
-              <button
-                type="button"
-                onClick={resetEditorFontSize}
-                disabled={editorFontSize === configuredEditorDefault}
-                title={source ? t("editor.resetFont", { size: configuredEditorDefault }) : t("editor.fitPage")}
-                className="pagella-toolbar-button w-5.5 h-5.5 rounded-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) disabled:opacity-30 flex items-center justify-center cursor-pointer disabled:cursor-default"
-              >
-                <RotateCcw className="w-3 h-3" />
-              </button>
-            </div>
-
-            {tools.map((tool) => (
-              <Fragment key={tool.id}>{tool.renderButton(surface.toolContext(tool))}</Fragment>
-            ))}
-
+          </div>
+        ) : <div aria-hidden="true" />}
+        <div className="flex items-center justify-end gap-1 shrink-0 justify-self-end">
+          {focused && activeDoc && (
             <button
               type="button"
-              data-editor-split-toggle
-              title={surface.split ? t("editor.closeSplit") : t("editor.openSplit")}
-              aria-label={t("editor.openSplit")}
-              aria-pressed={surface.split}
-              onClick={surface.toggleSplit}
-              className="pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer transition-colors text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent)"
+              aria-label={t("mord.format.lockAria")}
+              aria-pressed={ribbonLocked}
+              title={ribbonLocked ? t("mord.format.unlock") : t("mord.format.lock")}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => onRibbonLockedChange(!ribbonLocked)}
+              className={`pagella-toolbar-button w-6.5 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
+                ribbonLocked
+                  ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                  : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
+              }`}
             >
-              <Rows2 aria-hidden="true" className="w-3.5 h-3.5" />
+              <Pin aria-hidden="true" className={`w-3.5 h-3.5 ${ribbonLocked ? "fill-current" : "rotate-45"}`} />
             </button>
-
-            <button
-              onClick={() => void handleSaveSource(activeDoc)}
-              disabled={!sourceDirty && !activeDoc.isVirtual}
-              title={showsSavedNotice ? t("editor.saved") : t("editor.saveShortcut")}
-              className="pagella-toolbar-button w-7 h-6.5 rounded-(--pagella-radius-sm) text-(--text-primary) hover:bg-(--pagella-accent-fill) disabled:opacity-40 flex items-center justify-center cursor-pointer"
-            >
-              {showsSavedNotice ? (
-                <Check className="w-3.5 h-3.5 text-(--pagella-ok)" />
-              ) : (
-                <Save className="w-3.5 h-3.5" />
-              )}
-            </button>
-            <button type="button" className={toolClass} aria-controls={formatId} aria-expanded={formatExpanded}
-              title={t("mord.toolbar.format")} aria-label={t("mord.toolbar.format")} data-format-toggle
-              onClick={() => {
-                if (ribbonLocked) onRibbonLockedChange(false);
-                setFormatOpen(!formatExpanded);
-              }}>
-              <SlidersHorizontal size={14} aria-hidden="true" />
-              <span>{t("mord.toolbar.format")}</span>
-            </button>
-            {actions.map(({ id, label, title, Icon, run }) => (
-              <button type="button" className={toolClass} key={id} title={title} aria-label={label}
-                disabled={isConverting} onClick={run}>
-                {Icon ? <Icon className="w-4 h-4" /> : label}
-              </button>
-            ))}
-            {exporters.map(exp => (
-              <button key={exp.id} type="button" className={toolClass} disabled={isConverting || loadingSource}
-                title={t("mord.toolbar.exportExt", { ext: exp.extension })}
-                onClick={() => void exp.run({ markdown: activeDoc.content, docPath: activeDoc.path, docName: activeDoc.name, rules })}>
-                {exp.label}
-              </button>
-            ))}
-            <button type="button" aria-label={t("mord.toolbar.exportWord")} data-word-export className="pagella-primary h-6.5 px-2 inline-flex items-center gap-1 text-[12px] cursor-pointer disabled:opacity-40"
-              title={t("mord.toolbar.exportWord")} disabled={isConverting || loadingSource} onClick={() => void runWordExport()}>
-              <Download size={14} aria-hidden="true" />
-              <span>{isConverting ? convertProgress + "%" : t("mord.toolbar.exportWord")}</span>
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       {focused && activeDoc && (
         <MordFormatBar panelId={formatId} open={formatOpen} locked={ribbonLocked}
+          activeTabId={activeFormatTab} onActiveTabChange={setActiveFormatTab} hideTabBar hideLockButton
           onRequestClose={() => setFormatOpen(false)}
           onLockedChange={(locked) => { onRibbonLockedChange(locked); setFormatOpen(true); }}
           activeMdPreset={rules} availableFonts={availableFonts} availableMathFonts={availableMathFonts}
           groupWidths={ribbonGroupWidths} onUpdateMdPreset={onUpdateRules} onResizeRibbonGroup={onResizeRibbonGroup} />
       )}
+        </div>
+      </div>
       {focused && !isConverting && convertStatus !== "idle" && (
         <div role="status" className="flex items-center px-3 py-1 text-[12px] text-(--text-secondary)">
           <span className="truncate">{convertStatus === "error" ? t("mord.toolbar.exportFailed", { error: convertError }) :
@@ -439,8 +718,17 @@ export function MarkdownEditorPane({ context, views }: {
             {panelContext && panels.map((panel) => (
               <Fragment key={panel.id}>{panel.renderPanel(panelContext)}</Fragment>
             ))}
-            <div ref={paperHost} className="relative flex-1 min-w-0 h-full overflow-hidden flex flex-col">
-              <WorkspaceSplit first={renderEditorView("top")} second={hasSplit && renderEditorView("bottom")} />
+            <div ref={paperHost} className="relative flex-1 min-w-0 h-full overflow-hidden flex flex-col [contain:layout_style]">
+              <WorkspaceSplit
+                first={renderEditorView("top")}
+                second={splitMounted ? renderEditorView("bottom") : null}
+                secondOpen={hasSplit}
+                onSecondClosed={() => setSplitMounted(false)}
+                onCloseSecond={() => {
+                  setSplitMounted(false);
+                  if (surface?.split) surface.toggleSplit();
+                }}
+              />
               <AnimatePresence>
                 {surface && focused && tools.map((tool) => (tool.keepMounted || tool.id === surface.openToolId) && (
                   <Fragment key={tool.id}>{tool.renderOverlay(surface.toolContext(tool))}</Fragment>
@@ -450,16 +738,6 @@ export function MarkdownEditorPane({ context, views }: {
           </div>
         )}
       </div>
-      {focused && activeDoc && !source && (
-        <div className="shrink-0 flex items-center justify-between px-2 gap-2 py-1 border-t border-(--border-subtle)">
-          <div className="pagella-preview-stats min-w-0 flex items-center gap-2 overflow-x-auto no-scrollbar">
-            {toolbarItems.map(item => (
-              <PluginDomHost key={item.id} render={item.render} className="min-w-0 max-w-full flex" />
-            ))}
-          </div>
-          <PaperThemeSwitch theme={paper} onChange={setPaper} />
-        </div>
-      )}
     </div>
   );
 }

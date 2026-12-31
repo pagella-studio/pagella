@@ -130,6 +130,14 @@ export interface PluginRangeEditResult {
   reason?: string;
 }
 
+export interface PluginReferenceToken {
+  key: string | null;
+  raw: string;
+  bibliography: boolean;
+  from: number;
+  to: number;
+}
+
 export interface PluginReferenceSyntax {
   caption(text: string): {
     kind: string;
@@ -143,6 +151,7 @@ export interface PluginReferenceSyntax {
   } | null;
   figureGroup?(lines: readonly string[], start: number): FigureGroup | null;
   normalize(text: string): string;
+  referenceTokens?(text: string, originalLine?: string): PluginReferenceToken[];
 }
 
 /**

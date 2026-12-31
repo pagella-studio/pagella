@@ -95,59 +95,151 @@ export function useDocumentStore(onChanged: DocumentChanged) {
     if (!loader.canOpen()) return;
     const key = documentPathKey(filePath);
     const existing = tabsRef.current.find(({ id }) => id === key);
-    const file = existing ?? await loader.scan(filePath);
-    if (!file || !loader.canOpen()) return;
-    const id = documentPathKey(file.path);
-    const current = tabsRef.current.find((tab) => tab.id === id);
-    const pending = pendingReads.current.get(id);
-    const dockId = current?.dockId ?? crypto.randomUUID();
-    if (!current && !pending) {
-      const placeholder: EditorTab = {
-        id,
-        dockId,
-        path: file.path,
-        name: file.name,
-        stem: file.stem,
-        ext: file.ext,
-        direction: "md_to_docx",
-        outputPath: defaultDocumentOutputPath(file.path, file.stem),
-        content: "",
-        savedContent: "",
-        dirty: false,
-        loading: true,
-        isVirtual: false,
-      };
-      setTabs((previous) => previous.some((tab) => tab.id === id) ? previous : [...previous, placeholder]);
+    if (existing) {
+      if (activate) {
+        setActiveId(existing.id);
+        loader.onActivate(false);
+      }
+      return pendingReads.current.get(existing.id);
     }
-    if (activate) {
-      setActiveId(id);
-      loader.onActivate(!current && !pending);
+    const existingPending = pendingReads.current.get(key);
+    if (existingPending) {
+      if (activate) {
+        setActiveId(key);
+        loader.onActivate(false);
+      }
+      return existingPending;
     }
-    if (pending) return pending;
-    if (current) return;
 
+    const dockId = crypto.randomUUID();
     const read = (async () => {
+      let placeholderInserted = false;
+      let placeholderId = "";
+      let placeholderTimer: ReturnType<typeof setTimeout> | null = null;
+      const clearPlaceholderTimer = () => {
+        if (placeholderTimer !== null) {
+          clearTimeout(placeholderTimer);
+          placeholderTimer = null;
+        }
+      };
       try {
-        const content = await loader.read(file.path);
-        setTabs((previous) => previous.map((tab) => tab.dockId === dockId && tab.loading
-          ? {
-              ...tab,
-              content: tab.dirty ? tab.content : content,
-              savedContent: content,
-              dirty: tab.dirty && tab.content !== content,
-              loading: false,
+        // Overlap path metadata scan and file content read to eliminate a
+        // sequential IPC roundtrip when opening documents from the explorer.
+        const scanPromise = loader.scan(filePath);
+        const readPromise = loader.read(filePath).then(
+          (content) => ({ ok: true as const, content }),
+          (error) => ({ ok: false as const, error }),
+        );
+        // Only show a loading placeholder if disk I/O takes noticeable time;
+        // fast local opens commit directly to the loaded editor in one render.
+        placeholderTimer = setTimeout(() => {
+          placeholderTimer = null;
+          void scanPromise.then((scanned) => {
+            if (!scanned || !loader.canOpen() || !pendingReads.current.has(key)) return;
+            const id = documentPathKey(scanned.path);
+            if (tabsRef.current.some((tab) => tab.id === id)) return;
+            placeholderInserted = true;
+            placeholderId = id;
+            const placeholder: EditorTab = {
+              id,
+              dockId,
+              path: scanned.path,
+              name: scanned.name,
+              stem: scanned.stem,
+              ext: scanned.ext,
+              direction: "md_to_docx",
+              outputPath: defaultDocumentOutputPath(scanned.path, scanned.stem),
+              content: "",
+              savedContent: "",
+              dirty: false,
+              loading: true,
+              isVirtual: false,
+            };
+            setTabs((previous) => previous.some((tab) => tab.id === id) ? previous : [...previous, placeholder]);
+            if (activate) {
+              setActiveId(id);
+              loader.onActivate(true);
             }
-          : tab));
+          });
+        }, 40);
+
+        const [file, initialRead] = await Promise.all([scanPromise, readPromise]);
+        clearPlaceholderTimer();
+        if (!file || !loader.canOpen()) {
+          if (placeholderInserted) {
+            setTabs((previous) => previous.filter((tab) => tab.dockId !== dockId || !tab.loading));
+          }
+          return;
+        }
+        const id = documentPathKey(file.path);
+        const current = tabsRef.current.find((tab) => tab.id === id && tab.dockId !== dockId);
+        if (current) {
+          if (placeholderInserted) {
+            setTabs((previous) => previous.filter((tab) => tab.dockId !== dockId || !tab.loading));
+          }
+          if (activate) {
+            setActiveId(current.id);
+            loader.onActivate(false);
+          }
+          return;
+        }
+        const content = initialRead.ok
+          ? initialRead.content
+          : file.path !== filePath
+            ? await loader.read(file.path)
+            : (() => { throw initialRead.error; })();
+
+        if (placeholderInserted && placeholderId === id) {
+          setTabs((previous) => previous.map((tab) => tab.dockId === dockId && tab.loading
+            ? {
+                ...tab,
+                content: tab.dirty ? tab.content : content,
+                savedContent: content,
+                dirty: tab.dirty && tab.content !== content,
+                loading: false,
+              }
+            : tab));
+        } else {
+          const loadedTab: EditorTab = {
+            id,
+            dockId,
+            path: file.path,
+            name: file.name,
+            stem: file.stem,
+            ext: file.ext,
+            direction: "md_to_docx",
+            outputPath: defaultDocumentOutputPath(file.path, file.stem),
+            content,
+            savedContent: content,
+            dirty: false,
+            loading: false,
+            isVirtual: false,
+          };
+          setTabs((previous) => {
+            const cleaned = placeholderInserted
+              ? previous.filter((tab) => tab.dockId !== dockId || !tab.loading)
+              : previous;
+            return cleaned.some((tab) => tab.id === id) ? cleaned : [...cleaned, loadedTab];
+          });
+          if (activate) {
+            setActiveId(id);
+            loader.onActivate(true);
+          }
+        }
         const opened = tabsRef.current.find((tab) => tab.dockId === dockId);
         loader.onOpened({ path: opened?.path ?? file.path, name: opened?.name ?? file.name });
       } catch (error) {
-        setTabs((previous) => previous.filter((tab) => tab.dockId !== dockId || !tab.loading));
+        clearPlaceholderTimer();
+        if (placeholderInserted) {
+          setTabs((previous) => previous.filter((tab) => tab.dockId !== dockId || !tab.loading));
+        }
         throw error;
       } finally {
-        pendingReads.current.delete(id);
+        clearPlaceholderTimer();
+        pendingReads.current.delete(key);
       }
     })();
-    pendingReads.current.set(id, read);
+    pendingReads.current.set(key, read);
     return read;
   }, []);
 

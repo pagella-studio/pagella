@@ -1,4 +1,3 @@
-import { redo, redoDepth, selectAll, undo, undoDepth } from "@codemirror/commands";
 import { Prec, type Extension } from "@codemirror/state";
 import { ViewPlugin, type EditorView } from "@codemirror/view";
 import { t } from "../../i18n";
@@ -59,6 +58,30 @@ export function buildMarkdownExtensions(pluginEditorCommands: PluginEditorComman
   return exts;
 }
 
+const INSERT_MENU_COMMAND_IDS = new Set([
+  "core.markdown-editor:table",
+  "core.markdown-editor:image",
+  "core.markdown-editor:figure-caption",
+  "core.markdown-editor:table-caption",
+  "core.markdown-editor:inline-math",
+  "core.markdown-editor:block-math",
+]);
+
+function isInsertMenuItem(item: { id: string; label: string }) {
+  return (
+    INSERT_MENU_COMMAND_IDS.has(item.id) ||
+    item.id.toLowerCase().includes("insert") ||
+    item.label.startsWith("插入") ||
+    /^Insert\b/i.test(item.label)
+  );
+}
+
+const HIDDEN_MENU_COMMAND_IDS = new Set([
+  "core.markdown-editor:body",
+  "core.markdown-editor:bold",
+  "core.markdown-editor:comment",
+]);
+
 export function markdownContextMenu(
   view: EditorView,
   tab: EditorTab,
@@ -78,18 +101,24 @@ export function markdownContextMenu(
     view.focus();
   }
 
+  const commandItems: WorkspaceMenuItem[] = commands
+    .filter((command) => command.showInEditorMenu && !HIDDEN_MENU_COMMAND_IDS.has(command.id))
+    .map(({ id, label, shortcut, run }) => ({
+      id, label, shortcut, onClick: () => run(view),
+    }));
+  const pluginItems: WorkspaceMenuItem[] = plugins.map(({ id, label, shortcut, onClick }) => ({
+    id, label, shortcut, onClick: () => onClick({ path: tab.path || "", name: tab.name }),
+  }));
+  const insertChildren = [...commandItems, ...pluginItems].filter(isInsertMenuItem);
+  const regularCommands = commandItems.filter((item) => !isInsertMenuItem(item));
+  const regularPlugins = pluginItems.filter((item) => !isInsertMenuItem(item));
+
   return [
-    { id: "undo", label: t("editor.menu.undo"), shortcut: "Ctrl+Z", disabled: !undoDepth(state), onClick: () => { undo(view); } },
-    { id: "redo", label: t("editor.menu.redo"), shortcut: "Ctrl+Y", disabled: !redoDepth(state), onClick: () => { redo(view); } },
     { id: "cut", label: t("editor.menu.cut"), shortcut: "Ctrl+X", disabled: !selected, onClick: () => editFromClipboard(true) },
     { id: "copy", label: t("editor.menu.copy"), shortcut: "Ctrl+C", disabled: !selected, onClick: () => clipboard?.writeText(selected) },
     { id: "paste", label: t("editor.menu.paste"), shortcut: "Ctrl+V", onClick: () => editFromClipboard(false) },
-    { id: "select-all", label: t("editor.menu.selectAll"), shortcut: "Ctrl+A", onClick: () => { selectAll(view); } },
-    ...commands.filter((command) => command.showInEditorMenu).map(({ id, label, shortcut, run }) => ({
-      id, label, shortcut, onClick: () => run(view),
-    })),
-    ...plugins.map(({ id, label, shortcut, onClick }) => ({
-      id, label, shortcut, onClick: () => onClick({ path: tab.path || "", name: tab.name }),
-    })),
+    ...regularCommands,
+    ...(insertChildren.length > 0 ? [{ id: "insert-submenu", label: t("editor.menu.insert"), children: insertChildren }] : []),
+    ...regularPlugins,
   ];
 }

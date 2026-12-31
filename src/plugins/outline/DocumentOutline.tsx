@@ -1,4 +1,4 @@
-import { useDeferredValue, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent } from "react";
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent } from "react";
 import { AnimatePresence, motion, useMotionValue } from "motion/react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useI18n } from "../../i18n";
@@ -56,15 +56,52 @@ function OutlineToggle({ active }: EditorPanelContext) {
   );
 }
 
+const OUTLINE_EASE = [0.22, 1, 0.36, 1] as const;
+const OUTLINE_OPEN_TRANSITION = { duration: 0.24, ease: OUTLINE_EASE } as const;
+const OUTLINE_INSTANT_TRANSITION = { duration: 0 } as const;
+
+const outlinePanelVariants = {
+  closed: { "--outline-open": 0, opacity: 0 },
+  open: (animate: boolean) => ({
+    "--outline-open": 1,
+    opacity: 1,
+    transition: animate ? OUTLINE_OPEN_TRANSITION : OUTLINE_INSTANT_TRANSITION,
+  }),
+  exit: (animate: boolean) => ({
+    "--outline-open": animate ? 0 : 1,
+    opacity: 0,
+    transition: animate ? OUTLINE_OPEN_TRANSITION : OUTLINE_INSTANT_TRANSITION,
+  }),
+};
+
+const outlineResizerVariants = {
+  closed: { width: 0, opacity: 0 },
+  open: (animate: boolean) => ({
+    width: 1,
+    opacity: 1,
+    transition: animate ? OUTLINE_OPEN_TRANSITION : OUTLINE_INSTANT_TRANSITION,
+  }),
+  exit: (animate: boolean) => ({
+    width: animate ? 0 : 1,
+    opacity: 0,
+    transition: animate ? OUTLINE_OPEN_TRANSITION : OUTLINE_INSTANT_TRANSITION,
+  }),
+};
+
 function DocumentOutline({ document, active, activeSourceLine, width, onResize, onNavigate }: EditorPanelContext) {
   const { t } = useI18n();
   const showOutline = useSyncExternalStore(subscribe, getExpanded);
+  const prevShowOutlineRef = useRef(showOutline);
+  const animateToggle = prevShowOutlineRef.current !== showOutline;
+  useEffect(() => {
+    prevShowOutlineRef.current = showOutline;
+  }, [showOutline]);
   const deferredContent = useDeferredValue(document.content);
   const outlineHeadings = useMemo(
-    () => active && showOutline ? extractMarkdownHeadings(deferredContent) : [],
-    [active, showOutline, deferredContent],
+    () => showOutline ? extractMarkdownHeadings(deferredContent) : [],
+    [showOutline, deferredContent],
   );
-  const activeOutlineId = getCurrentHeading(outlineHeadings, activeSourceLine)?.id;
+  const activeOutlineId = active ? getCurrentHeading(outlineHeadings, activeSourceLine)?.id : undefined;
   const outlinePanelWidth = useMotionValue(clampOutlineWidth(width));
   const outlinePanelStyle = {
     "--outline-width": outlinePanelWidth,
@@ -100,17 +137,20 @@ function DocumentOutline({ document, active, activeSourceLine, width, onResize, 
     onResize(outlinePanelWidth.get());
   };
 
+  const animateExit = !showOutline;
+
   return (
     <>
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} custom={animateExit}>
         {active && showOutline && (
           <motion.aside
             key="outline-panel"
             aria-label={t("editor.outline.aria")}
-            initial={{ "--outline-open": 0, opacity: 0 }}
-            animate={{ "--outline-open": 1, opacity: 1 }}
-            exit={{ "--outline-open": 0, opacity: 0 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            custom={animateToggle}
+            variants={outlinePanelVariants}
+            initial={animateToggle ? "closed" : false}
+            animate="open"
+            exit="exit"
             style={outlinePanelStyle}
             className="shrink-0 h-full bg-(--surface-1) border-r border-(--border-subtle) overflow-hidden select-none"
           >
@@ -169,14 +209,15 @@ function DocumentOutline({ document, active, activeSourceLine, width, onResize, 
           </motion.aside>
         )}
       </AnimatePresence>
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} custom={animateExit}>
         {active && showOutline && (
           <motion.div
             key="outline-resizer"
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 1, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            custom={animateToggle}
+            variants={outlineResizerVariants}
+            initial={animateToggle ? "closed" : false}
+            animate="open"
+            exit="exit"
             onPointerDown={handleOutlineResizePointerDown}
             onPointerMove={handleOutlineResizePointerMove}
             onPointerUp={handleOutlineResizeEnd}

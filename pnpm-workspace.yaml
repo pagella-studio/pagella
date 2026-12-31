@@ -1,4 +1,5 @@
 allowBuilds:
   esbuild: true
 patchedDependencies:
+  '@codemirror/view@6.44.3': patches/@codemirror__view@6.44.3.patch
   codemirror-markdown-tables@1.0.1: patches/codemirror-markdown-tables@1.0.1.patch

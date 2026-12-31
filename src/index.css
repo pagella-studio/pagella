@@ -24,6 +24,7 @@
     --text-muted: #8c8c96;
     --pagella-accent: #18181b;
     --pagella-accent-fill: #ebebee;
+    --pg-active-line: #e4e4ea;
     --pagella-canvas: #f4f4f5;
     --pagella-paper-light: #ffffff;
     --pagella-paper-dark: #202022;
@@ -58,7 +59,7 @@
     --cm-active-line-bg: color-mix(in srgb, var(--pagella-accent) 7%, transparent);
     --cm-active-line-border: color-mix(in srgb, var(--pagella-accent) 44%, transparent);
     --cm-active-gutter-bg: color-mix(in srgb, var(--pagella-accent) 15%, var(--cm-gutter-bg));
-    --cm-selection-bg: rgba(9, 105, 218, 0.16);
+    --cm-selection-bg: rgba(9, 105, 218, 0.18);
     --cm-heading: #0550ae;
     --cm-strong: #cf222e;
     --cm-emphasis: #8250df;
@@ -70,7 +71,7 @@
     --cm-comment: #9ca3af;
     --cm-meta: #6e7781;
     --cm-list: #0969da;
-    --cm-math-delim: #6e7781;
+    --cm-math-delim: #7c3aed;
     --cm-math-cmd: #0e7490;
     --cm-math-sym: #cf222e;
     --cm-math-arg: #9a6700;
@@ -103,6 +104,7 @@
     --text-muted: #71717a;
     --pagella-accent: #e4e4e7;
     --pagella-accent-fill: #262629;
+    --pg-active-line: #2f2f35;
     --pagella-canvas: #141416;
     --pagella-primary: #d4d4d8;
     --pagella-on-primary: #141416;
@@ -133,19 +135,19 @@
     --cm-active-line-bg: color-mix(in srgb, var(--pagella-accent) 9%, transparent);
     --cm-active-line-border: color-mix(in srgb, var(--pagella-accent) 48%, transparent);
     --cm-active-gutter-bg: color-mix(in srgb, var(--pagella-accent) 18%, var(--cm-gutter-bg));
-    --cm-selection-bg: rgba(38, 79, 120, 0.68);
+    --cm-selection-bg: rgba(56, 139, 253, 0.34);
     --cm-heading: #e8c870;
     --cm-strong: #f46084;
     --cm-emphasis: #c586c0;
     --cm-muted: #7f848e;
     --cm-quote: #90b868;
-    --cm-link: #90b868;
-    --cm-url: #80a0a0;
+    --cm-link: #58a6ff;
+    --cm-url: #79c0ff;
     --cm-code: #d88c5a;
     --cm-comment: #9ca3af;
     --cm-meta: #7f848e;
     --cm-list: #e8c870;
-    --cm-math-delim: #6e7681;
+    --cm-math-delim: #c084fc;
     --cm-math-cmd: #56b6c2;
     --cm-math-sym: #e06c75;
     --cm-math-arg: #e5c07b;
@@ -177,6 +179,7 @@
     --text-muted: #818981;
     --pagella-accent: #496b57;
     --pagella-accent-fill: #dcebdc;
+    --pg-active-line: var(--pagella-accent-fill);
     --pagella-canvas: var(--surface-1);
     --pagella-paper-light: #fafdf8;
     --pagella-paper-dark: #232824;
@@ -196,6 +199,7 @@
     --cm-bg: #fbfffb;
     --cm-active-line-bg: #ffffff;
     --cm-active-line-border: color-mix(in srgb, var(--pagella-accent) 60%, transparent);
+    --cm-selection-bg: color-mix(in srgb, var(--pagella-accent) 26%, transparent);
   }
 
   :root[data-color-scheme="sage"].dark {
@@ -208,6 +212,7 @@
     --text-muted: #879388;
     --pagella-accent: #a9c6ae;
     --pagella-accent-fill: #2e3d34;
+    --pg-active-line: var(--pagella-accent-fill);
     --pagella-canvas: #171b18;
     --pagella-primary: #d8e7d7;
     --pagella-on-primary: #1f2e24;
@@ -217,6 +222,7 @@
     --pagella-choice-bg-active: color-mix(in oklab, var(--pagella-accent-fill) 80%, var(--surface-0));
     --drag-highlight: var(--pagella-accent);
     --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 12%, transparent);
+    --cm-selection-bg: color-mix(in srgb, var(--pagella-accent) 36%, transparent);
   }
 
   /* Optional Color Scheme: folio (warm brown) */
@@ -230,6 +236,7 @@
     --text-muted: #6E5F4B;
     --pagella-accent: #79562F;
     --pagella-accent-fill: #E9DAC0;
+    --pg-active-line: var(--pagella-accent-fill);
     --pagella-canvas: #E9E2D5;
     --pagella-paper-light: #FFFDF6;
     --pagella-paper-dark: #2D271E;
@@ -262,6 +269,7 @@
     --text-muted: #A99A83;
     --pagella-accent: #D5B88A;
     --pagella-accent-fill: #433626;
+    --pg-active-line: var(--pagella-accent-fill);
     --pagella-canvas: #1B1814;
     --pagella-primary: #DCC7A1;
     --pagella-on-primary: #302517;
@@ -279,10 +287,12 @@
     --cm-table-border-active: var(--pagella-accent);
     --drag-highlight: var(--pagella-accent);
     --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 12%, transparent);
+    --cm-selection-bg: color-mix(in srgb, var(--pagella-accent) 36%, transparent);
   }
 
   :root[data-color-scheme="folio"]:not(.dark) {
     --cm-active-line-bg: #ffffff;
+    --cm-selection-bg: color-mix(in srgb, var(--pagella-accent) 26%, transparent);
   }
 
   /* Optional Color Scheme: indigo (ink blue and mist-white paper) */
@@ -296,6 +306,7 @@
     --text-muted: #526672;
     --pagella-accent: #42647B;
     --pagella-accent-fill: #D5E2E9;
+    --pg-active-line: var(--pagella-accent-fill);
     --pagella-canvas: #E1E8EB;
     --pagella-paper-light: #FDFCF9;
     --pagella-paper-dark: #2D3741;
@@ -320,6 +331,7 @@
 
   :root[data-color-scheme="indigo"]:not(.dark) {
     --cm-active-line-bg: #ffffff;
+    --cm-selection-bg: color-mix(in srgb, var(--pagella-accent) 26%, transparent);
   }
 
   :root[data-color-scheme="indigo"].dark {
@@ -332,6 +344,7 @@
     --text-muted: #99ADBD;
     --pagella-accent: #ABC4D6;
     --pagella-accent-fill: #344A5D;
+    --pg-active-line: var(--pagella-accent-fill);
     --pagella-canvas: #171E26;
     --pagella-primary: #C2D6E1;
     --pagella-on-primary: #223440;
@@ -349,6 +362,7 @@
     --cm-table-border-active: var(--pagella-accent);
     --drag-highlight: var(--pagella-accent);
     --drag-highlight-fill: color-mix(in oklab, var(--pagella-accent) 12%, transparent);
+    --cm-selection-bg: color-mix(in srgb, var(--pagella-accent) 36%, transparent);
   }
 
   ::selection {
@@ -452,13 +466,16 @@
 }
 
 @supports (content-visibility: hidden) {
+  [data-dock-host] {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
   .dock-host-inactive {
     display: flex;
     content-visibility: hidden;
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    visibility: hidden;
+    z-index: -1;
   }
 }
 
@@ -491,7 +508,6 @@ body:has([data-workspace-context-menu]) > .md-osb-layer {
   pointer-events: none;
   opacity: 0;
   transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity;
 }
 .md-osb-track.is-visible {
   opacity: 1;
@@ -508,7 +524,6 @@ body:has([data-workspace-context-menu]) > .md-osb-layer {
   border-radius: 9999px;
   background-color: color-mix(in srgb, var(--pagella-accent) 28%, color-mix(in srgb, var(--text-muted) 42%, transparent));
   cursor: default;
-  will-change: transform, width, height, background-color;
 }
 .md-osb-track:hover .md-osb-thumb {
   background-color: color-mix(in srgb, var(--pagella-accent) 58%, transparent);
@@ -547,7 +562,6 @@ body:has([data-workspace-context-menu]) > .md-osb-layer {
   border: 1px solid var(--border-subtle);
   background: var(--surface-0);
   color: var(--text-primary);
-  backdrop-filter: blur(8px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.06);
   font-size: 11.5px;
   font-weight: 500;
@@ -608,13 +622,16 @@ body:has([data-workspace-context-menu]) > .md-osb-layer {
   border-left-color: var(--cm-caret);
 }
 
-.cm-ctrl-hover-link {
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 2px;
-  text-decoration-color: var(--pagella-accent);
-  color: inherit;
-  cursor: pointer;
+.cm-ctrl-hover-link,
+.cm-editor .cm-ctrl-hover-link {
+  text-decoration: underline !important;
+  text-decoration-thickness: 1px !important;
+  text-underline-offset: 2px !important;
+  text-decoration-skip-ink: none !important;
+  text-decoration-color: currentColor !important;
+  background: color-mix(in srgb, var(--cm-link) 14%, transparent);
+  border-radius: 3px;
+  cursor: pointer !important;
 }
 
 
@@ -627,7 +644,6 @@ body:has([data-workspace-context-menu]) > .md-osb-layer {
   border: 1px solid var(--border-subtle);
   background: var(--surface-0);
   color: var(--text-primary);
-  backdrop-filter: blur(8px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
   pointer-events: none;
   font-size: 11.5px;
@@ -774,11 +790,22 @@ body:has([data-workspace-context-menu]) > .md-osb-layer {
 }
 
 /* CodeMirror 6 token-level math highlight (foreground-only, high specificity so Markdown links/italics inside math never override) */
+.cm-editor .cm-content .cm-math-delim {
+  background: color-mix(in srgb, var(--cm-math-delim) 14%, transparent);
+  border-radius: 3px;
+  padding: 0 2px;
+}
 .cm-editor .cm-content .cm-math-delim,
 .cm-editor .cm-content .cm-math-delim * {
   color: var(--cm-math-delim) !important;
+  font-weight: 700 !important;
   font-style: normal !important;
   text-decoration: none !important;
+}
+.cm-editor .cm-content .cm-math-delim * {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
 }
 .cm-editor .cm-content .cm-math-cmd,
 .cm-editor .cm-content .cm-math-cmd * {
@@ -1695,6 +1722,7 @@ html[data-motion="off"] *::after {
   right: 0;
   z-index: 25;
   pointer-events: none;
+  overflow: hidden;
 }
 .pagella-autohide-hotspot {
   position: absolute;
@@ -1708,8 +1736,7 @@ html[data-motion="off"] *::after {
   pointer-events: none;
   opacity: 0;
   transform: translate3d(0, -100%, 0);
-  background: color-mix(in oklab, var(--surface-0) 90%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--surface-0);
   box-shadow: 0 6px 18px color-mix(in srgb, #000 10%, transparent);
   transition: transform 180ms cubic-bezier(0.4, 0, 1, 1), opacity 140ms ease;
 }
@@ -1719,6 +1746,25 @@ html[data-motion="off"] *::after {
   opacity: 1;
   transform: translate3d(0, 0, 0);
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+.pagella-autohide-chrome.is-pinned {
+  position: relative;
+  flex-shrink: 0;
+  pointer-events: auto;
+  z-index: 20;
+}
+.pagella-autohide-chrome.is-pinned .pagella-autohide-hotspot {
+  display: none;
+}
+.pagella-autohide-chrome.is-pinned .pagella-autohide-bar {
+  pointer-events: auto;
+  opacity: 1;
+  transform: none;
+  box-shadow: none;
+  transition: none;
+}
+.pagella-autohide-chrome.is-pinned .mord-format-drawer {
+  transition: none;
 }
 .pagella-autohide-chrome .mord-format-drawer {
   pointer-events: none;
@@ -1739,17 +1785,20 @@ html[data-motion="off"] *::after {
   padding-inline: 3px;
   border-bottom: 1px solid var(--border-subtle);
 }
+.pagella-editor-actions {
+  justify-content: safe center;
+}
+@container (max-width: 1080px) {
+  .pagella-editor-toolbar .pagella-current-heading { display: none; }
+}
 @container (max-width: 900px) {
   .pagella-editor-actions .pagella-zoom-controls { display: none; }
 }
 @container (max-width: 760px) {
   .pagella-editor-actions .pagella-format-controls { display: none; }
 }
-@container (max-width: 695px) {
-  .pagella-editor-toolbar .pagella-current-heading,
-  .pagella-editor-actions [data-format-toggle] span,
-  .pagella-editor-actions [data-word-export] span { display: none; }
-  .pagella-editor-actions { gap: 2px; }
+@container (max-width: 640px) {
+  .pagella-editor-actions { gap: 4px; }
 }
 @container (max-width: 415px) {
   .pagella-editor-actions .pagella-history-controls { display: none; }
@@ -1779,9 +1828,31 @@ html[data-motion="off"] *::after {
   color: var(--pagella-on-primary);
 }
 .pagella-tool-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   border: 0;
   border-inline-end: 1px solid var(--border-subtle);
-  padding-inline-end: 6px;
+  padding-inline-end: 8px;
+}
+.pagella-tool-group-end {
+  border-inline-end: 0;
+  padding-inline-end: 0;
+}
+.pagella-tool-group-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pagella-tool-group-label {
+  font-size: 10px;
+  line-height: 1.1;
+  color: var(--text-muted);
+  user-select: none;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
 }
 .pagella-preview {
   container-name: pagella-preview;
