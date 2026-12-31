@@ -131,15 +131,30 @@ class Figure extends WidgetType {
       this.folders === other.folders && this.showCaption === other.showCaption;
   }
   key() {
-    return [this.path, this.width, this.textWidth, this.showCaption ? 1 : 0, this.docPath,
+    // Keep showCaption out of the structural key so entering/exiting caption
+    // editing reuses the existing <img> DOM without reloading or flickering.
+    return [this.path, this.width, this.textWidth, this.docPath,
       this.folders.map(folder => folder.toLowerCase()).join("\u0000"), objectId(this.config)].join("\u0001");
   }
   updateDOM(dom: HTMLElement) {
     if (dom.dataset.pgKey !== this.key()) return false;
+    dom.classList.toggle("pg-figure-image", !this.showCaption);
     const image = dom.querySelector("img");
     if (image) image.alt = this.alt || this.path;
     const caption = dom.querySelector<HTMLElement>(":scope > .pg-figure-caption-text");
-    if (caption && !caption.querySelector(".pg-caption-edit")) caption.textContent = this.alt;
+    const wantCaption = !!(this.alt && this.config.show_caption && this.showCaption);
+    if (wantCaption) {
+      if (caption) {
+        if (!caption.querySelector(".pg-caption-edit")) caption.textContent = this.alt;
+      } else {
+        const next = dom.ownerDocument.createElement("span");
+        next.className = "pg-figure-caption-text";
+        next.textContent = this.alt;
+        dom.append(next);
+      }
+    } else if (caption && !caption.querySelector(".pg-caption-edit")) {
+      caption.remove();
+    }
     return true;
   }
   toDOM(view: EditorView) {
@@ -186,8 +201,11 @@ class Figure extends WidgetType {
       wrap.append(caption);
     }
     if (/^(https?:\/\/|data:image\/)/i.test(this.path)) image.src = this.path;
-    else releasePreview.set(wrap, mountImagePreview(view.scrollDOM, image, () =>
-      resolveAndLoadImage(this.path, this.docPath, this.folders, { retryMissing: true })));
+    else {
+      const urlKey = `${this.path.trim()}|${this.docPath.toLowerCase()}|${this.folders.map(f => f.toLowerCase()).join(";")}`;
+      releasePreview.set(wrap, mountImagePreview(view.scrollDOM, image, () =>
+        resolveAndLoadImage(this.path, this.docPath, this.folders, { retryMissing: true }), urlKey));
+    }
     return wrap;
   }
   destroy(dom: HTMLElement) {

@@ -194,7 +194,7 @@ export function WorkspaceDockStrip({ side, externalTarget, tabs, children }: {
   return (
     <div
       data-workspace-dock={side}
-      className="workspace-tab-strip relative flex shrink-0 h-10 items-center gap-1 min-w-0 bg-(--surface-2) pr-1.5 select-none"
+      className="workspace-tab-strip relative flex shrink-0 h-10 items-center gap-1 min-w-0 bg-(--surface-1) pr-1.5 select-none"
     >
       <div ref={setNodeRef} data-dock-tab-area className="relative isolate flex flex-1 min-w-0 h-full items-center">
         {tabs}

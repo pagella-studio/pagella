@@ -397,7 +397,7 @@
 
 /* Tabs sit inside the rounded workspace rather than merging into a hard divider. */
 .workspace-tab-strip {
-  background: var(--surface-0);
+  background: var(--surface-1);
 }
 .workspace-tab-strip [role="tablist"] {
   align-items: center;
@@ -1736,7 +1736,7 @@ html[data-motion="off"] *::after {
   pointer-events: none;
   opacity: 0;
   transform: translate3d(0, -100%, 0);
-  background: var(--surface-0);
+  background: var(--surface-1);
   box-shadow: 0 6px 18px color-mix(in srgb, #000 10%, transparent);
   transition: transform 180ms cubic-bezier(0.4, 0, 1, 1), opacity 140ms ease;
 }

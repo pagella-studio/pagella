@@ -11,7 +11,17 @@ export type LiveToken = {
 };
 
 export function editing(state: EditorState, focused: boolean, from: number, to: number) {
-  return state.selection.ranges.some(range => (focused || !range.empty) && range.from <= to && range.to >= from);
+  if (!focused) return false;
+  return state.selection.ranges.some(range =>
+    range.empty
+      ? range.from <= to && range.to >= from
+      : range.from > from && range.to < to
+  );
+}
+
+function editingCaret(state: EditorState, focused: boolean, from: number, to: number) {
+  if (!focused) return false;
+  return state.selection.ranges.some(range => range.empty && range.from <= to && range.to >= from);
 }
 
 // Only inspect the viewport. Never infer offset ranges from rendered text.
@@ -30,9 +40,10 @@ export function visibleTokens(state: EditorState, from: number, to: number, focu
       };
       if (name === "Table" || name === "FencedCode" || name === "CodeBlock" || name === "DisplayMath") return false;
       if (name.startsWith("ATXHeading")) {
-        const number = active ? undefined : numbers?.get(start);
+        const headingActive = editingCaret(state, focused, start, end);
+        const number = headingActive ? undefined : numbers?.get(start);
         tokens.push({ kind: "heading", from: doc.lineAt(start).from, to: end, level: Number(name.at(-1)), number });
-        if (!active) {
+        if (!headingActive) {
           const prefix = doc.sliceString(start, end).match(/^#+[ \t]+/)?.[0];
           if (prefix) {
             const titleStart = start + prefix.length;
@@ -64,11 +75,11 @@ export function visibleTokens(state: EditorState, from: number, to: number, focu
       } else if (name === "QuoteMark") {
         const line = doc.lineAt(start);
         tokens.push({ kind: "quote", from: line.from, to: end });
-        if (!editing(state, focused, line.from, line.to)) hide(start, end);
+        if (!editingCaret(state, focused, line.from, line.to)) hide(start, end);
       } else if (name === "ListMark") {
         const line = doc.lineAt(start);
         tokens.push({ kind: "list", from: line.from, to: end });
-        if (/^[-+*]$/.test(doc.sliceString(start, end)) && !editing(state, focused, line.from, line.to)) tokens.push({ kind: "bullet", from: start, to: end });
+        if (/^[-+*]$/.test(doc.sliceString(start, end)) && !editingCaret(state, focused, line.from, line.to)) tokens.push({ kind: "bullet", from: start, to: end });
       } else if (name === "InlineMath" && !active) {
         const display = doc.sliceString(start, start + 2) === "$$";
         tokens.push({ kind: display ? "display" : "math", from: start, to: end });

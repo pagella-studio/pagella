@@ -62,16 +62,21 @@ test("numbered headings use the full outline even when scrolled, without duplica
   assert.equal(tokens(selected, true).find(t => t.from === state.doc.line(3).from).number, undefined);
 });
 
-test("inline and display math respect code, incomplete delimiters and a partial selection", () => {
+test("inline and display math respect code, incomplete delimiters and range selection", () => {
   const state = documentState("公式 $x_i$ 和 \x60$a$\x60\n\n$$\nx=2\n$$\n\n~~~\n$$\nx\n$$\n~~~\n\n$$\n未完成");
   assert.equal(tokens(state).filter(t => t.kind === "math").length, 1);
   const blocks = displayRanges(state);
   assert.equal(blocks.length, 1);
   const [{ from, to }] = blocks;
   assert.equal(state.doc.sliceString(from, to), "$$\nx=2\n$$");
-  const selected = state.update({ selection: {anchor: from + 4, head: to + 1} }).state;
-  assert.ok(editing(selected, true, from, to));
-  const inside = state.update({ selection: {anchor: 4} }).state;
+  // Selecting strictly inside an already-open display math block keeps it in edit mode
+  const innerSelection = state.update({ selection: { anchor: from + 3, head: to - 3 } }).state;
+  assert.ok(editing(innerSelection, true, from, to));
+  // Drag-selecting across prose/math boundaries keeps rendered widgets instead of exploding into raw Markdown
+  const crossSelection = state.update({ selection: { anchor: 0, head: to + 1 } }).state;
+  assert.equal(editing(crossSelection, true, from, to), false);
+  assert.equal(tokens(crossSelection, true).filter(t => t.kind === "math").length, 1);
+  const inside = state.update({ selection: { anchor: 4 } }).state;
   assert.equal(tokens(inside, true).filter(t => t.kind === "math").length, 0);
 });
 

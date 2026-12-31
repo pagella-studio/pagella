@@ -49,6 +49,11 @@ export function clearImageCache(): void {
   sources.clear();
   locations.clear();
   requests.clear();
+  for (const entry of liveUrls.values()) {
+    if (entry.revokeTimer !== undefined) clearTimeout(entry.revokeTimer);
+    if (entry.refs <= 0) URL.revokeObjectURL(entry.url);
+  }
+  liveUrls.clear();
 }
 
 /** Extract all local image reference strings from Markdown (standard + Obsidian ![[...]]). */
@@ -212,9 +217,57 @@ export async function buildSvgPngFallbackMap(
 }
 // One queue across both panes. Only mounted, nearby local figures consume
 // decode slots. Export and plugin reads remain independent of viewport state.
+interface LivePreviewUrl {
+  url: string;
+  refs: number;
+  revokeTimer?: ReturnType<typeof setTimeout>;
+}
+
+const liveUrls = new Map<string, LivePreviewUrl>();
+const URL_RETAIN_MS = 1500;
+
+function acquirePreviewUrl(key: string, create: () => string): string {
+  const existing = liveUrls.get(key);
+  if (existing) {
+    if (existing.revokeTimer !== undefined) {
+      clearTimeout(existing.revokeTimer);
+      existing.revokeTimer = undefined;
+    }
+    existing.refs++;
+    return existing.url;
+  }
+  const url = create();
+  liveUrls.set(key, { url, refs: 1 });
+  return url;
+}
+
+function releasePreviewUrl(key: string | undefined, url: string) {
+  if (!key) {
+    URL.revokeObjectURL(url);
+    return;
+  }
+  const entry = liveUrls.get(key);
+  if (!entry || entry.url !== url) {
+    URL.revokeObjectURL(url);
+    return;
+  }
+  entry.refs--;
+  if (entry.refs <= 0) {
+    entry.refs = 0;
+    if (entry.revokeTimer !== undefined) clearTimeout(entry.revokeTimer);
+    entry.revokeTimer = setTimeout(() => {
+      if (liveUrls.get(key) === entry && entry.refs === 0) {
+        liveUrls.delete(key);
+        URL.revokeObjectURL(entry.url);
+      }
+    }, URL_RETAIN_MS);
+  }
+}
+
 interface Preview {
   image: HTMLImageElement;
   read: () => Promise<ResolvedImageAsset | null>;
+  urlKey?: string;
   visible: boolean;
   nearby: boolean;
   running: boolean;
@@ -243,7 +296,7 @@ function release(job: Preview) {
   job.cancelled = job.running;
   img.style.visibility = "hidden";
   img.removeAttribute("src");
-  URL.revokeObjectURL(job.url);
+  releasePreviewUrl(job.urlKey, job.url);
   job.url = undefined;
 }
 
@@ -270,7 +323,9 @@ function observeRoot(root: HTMLElement) {
 async function decode(job: Preview) {
   const asset = await job.read();
   if (!asset || job.disposed || !job.image.isConnected || !(job.visible || job.nearby)) return;
-  job.url = URL.createObjectURL(asset.blob);
+  job.url = job.urlKey
+    ? acquirePreviewUrl(job.urlKey, () => URL.createObjectURL(asset.blob))
+    : URL.createObjectURL(asset.blob);
   job.image.style.visibility = "";
   job.image.src = job.url;
   // Keep the slot until decoding ends, including cancellation on unmount.
@@ -315,19 +370,48 @@ function pump() {
   }
 }
 
-export function mountImagePreview(root: HTMLElement, image: HTMLImageElement, read: Preview["read"]) {
+export function mountImagePreview(
+  root: HTMLElement,
+  image: HTMLImageElement,
+  read: Preview["read"],
+  urlKey?: string
+) {
   const observers = roots.get(root) ?? observeRoot(root);
   roots.set(root, observers);
   observers.count++;
-  image.decoding = "async";
-  previews.set(image, {image, read, visible: false, nearby: false, disposed: false, running: false});
+  const cached = urlKey ? liveUrls.get(urlKey) : undefined;
+  let reusedUrl: string | undefined;
+  if (cached) {
+    if (cached.revokeTimer !== undefined) {
+      clearTimeout(cached.revokeTimer);
+      cached.revokeTimer = undefined;
+    }
+    cached.refs++;
+    reusedUrl = cached.url;
+    image.decoding = "sync";
+    image.style.visibility = "";
+    image.src = reusedUrl;
+  } else {
+    image.decoding = "async";
+  }
+  const job: Preview = {
+    image,
+    read,
+    urlKey,
+    url: reusedUrl,
+    visible: !!reusedUrl,
+    nearby: !!reusedUrl,
+    disposed: false,
+    running: false,
+  };
+  previews.set(image, job);
   observers.visible.observe(image);
   observers.nearby.observe(image);
   return () => {
-    const job = previews.get(image);
-    if (!job) return;
-    job.disposed = true;
-    release(job);
+    const activeJob = previews.get(image);
+    if (!activeJob) return;
+    activeJob.disposed = true;
+    release(activeJob);
     previews.delete(image);
     if (pending.size) queueMicrotask(pump);
     observers.visible.unobserve(image);
