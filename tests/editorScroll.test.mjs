@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { timedScroll } from "../scripts/editor_replay.mjs";
-import { computeEditorLineScrollTop, smoothScrollEditorToLine } from "../src/utils/editorScroll.ts";
+import { computeEditorLineScrollTop, isEditorScrollingToLine, smoothScrollEditorToLine } from "../src/utils/editorScroll.ts";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -89,99 +89,79 @@ test("computeEditorLineScrollTop converts scaled CodeMirror geometry to logical 
   assert.equal(computeEditorLineScrollTop(view, 0, 24), 976);
 });
 
-test("smoothScrollEditorToLine recovers from bottom of scaled document and cancels on new jump or wheel", t => {
-  const prevRaf = globalThis.requestAnimationFrame;
-  const prevCancel = globalThis.cancelAnimationFrame;
-  const prevPerf = globalThis.performance;
-  t.after(() => {
-    globalThis.requestAnimationFrame = prevRaf;
-    globalThis.cancelAnimationFrame = prevCancel;
-    globalThis.performance = prevPerf;
-  });
-
-  let now = 0;
-  let nextId = 1;
-  const callbacks = new Map();
-  globalThis.performance = { now: () => now };
-  globalThis.requestAnimationFrame = cb => {
-    const id = nextId++;
-    callbacks.set(id, cb);
-    return id;
-  };
-  globalThis.cancelAnimationFrame = id => callbacks.delete(id);
-
+test("outline navigation scrolls natively, settles the caret and cancels on a newer jump or wheel", () => {
   const scaleY = 1.25;
   const doc = EditorState.create({ doc: "# H1\n\nBody\n\n## Last" }).doc;
-  const logicalTops = new Map([
-    [doc.line(1).from, 100],
-    [doc.line(5).from, 2800],
-  ]);
-  const listeners = new Map();
-  let scrollTop = 3200; // already at maxScroll (4000 - 800)
-  const dispatched = [];
+  const tops = new Map([[doc.line(1).from, 100], [doc.line(5).from, 2800]]);
+  const dispatches = [];
+  const scrolls = [];
+  const frames = new Map();
+  const timers = new Map();
+  const flushFrames = () => {
+    while (frames.size) {
+      const [id, callback] = frames.entries().next().value;
+      frames.delete(id);
+      callback();
+    }
+  };
+  let token = 0;
   let focused = 0;
+  const fakeWindow = {
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame: cb => { frames.set(++token, cb); return token; },
+    cancelAnimationFrame: id => frames.delete(id),
+    setTimeout: cb => { timers.set(++token, cb); return token; },
+    clearTimeout: id => timers.delete(id),
+  };
+  const owner = Object.assign(new EventTarget(), { defaultView: fakeWindow, documentElement: { dataset: {} } });
+  const scroller = Object.assign(new EventTarget(), {
+    isConnected: true, ownerDocument: owner,
+    scrollTop: 3200, scrollHeight: 4000, clientHeight: 800,
+    getBoundingClientRect: () => ({ top: 60, height: 800 * scaleY }),
+    scrollTo(options) { scrolls.push(options); if (options.behavior === "instant") this.scrollTop = options.top; },
+  });
   const view = {
     state: { doc },
+    viewport: { from: 0, to: doc.length },
     scaleY,
-    dom: {
-      addEventListener() {},
-      removeEventListener() {},
-    },
-    get documentTop() {
-      return 60 + (14 - scrollTop) * scaleY;
-    },
-    lineBlockAt(pos) {
-      const top = (logicalTops.get(pos) ?? 0) * scaleY;
-      return { top, bottom: top + 30, height: 30 };
-    },
-    dispatch(tr) { dispatched.push(tr); },
+    dom: Object.assign(new EventTarget(), { offsetWidth: 800, setAttribute() {}, removeAttribute() {} }),
+    get documentTop() { return 60 + (14 - scroller.scrollTop) * scaleY; },
+    lineBlockAt(pos) { return { top: (tops.get(pos) ?? 0) * scaleY }; },
+    dispatch(tr) { dispatches.push(tr); },
+    requestMeasure() {},
     focus() { focused++; },
-    scrollDOM: {
-      isConnected: true,
-      get scrollTop() { return scrollTop; },
-      set scrollTop(v) { scrollTop = v; },
-      scrollHeight: 4000,
-      clientHeight: 800,
-      getBoundingClientRect() { return { top: 60, height: 800 * scaleY }; },
-      addEventListener(type, fn) { listeners.set(type, fn); },
-      removeEventListener(type, fn) { if (listeners.get(type) === fn) listeners.delete(type); },
-    },
+    scrollDOM: scroller,
   };
 
-  // Jump from scrolled bottom back to heading on line 1
-  assert.equal(smoothScrollEditorToLine(view, 1, 24), 1);
+  assert.equal(smoothScrollEditorToLine(view, 1), 1);
+  assert.equal(scroller.scrollTop, 690);
+  assert.equal(dispatches.length, 0);
+  assert.equal(frames.size, 1);
+  flushFrames();
+  assert.deepEqual(scrolls.at(-1), { top: 90, behavior: "smooth" });
+  assert.equal(isEditorScrollingToLine(view), true);
+  scroller.dispatchEvent(new Event("scrollend")); // The preceding instant jump can also dispatch scrollend.
+  assert.equal(dispatches.length, 0);
+  scroller.scrollTop = 90;
+  scroller.dispatchEvent(new Event("scrollend"));
+  assert.equal(dispatches[0].userEvent, "select.navigation");
   assert.equal(focused, 1);
-  assert.equal(dispatched[0].userEvent, "select.navigation");
-  assert.equal(callbacks.size, 1);
+  assert.equal(timers.size, 1);
+  assert.equal(isEditorScrollingToLine(view), false);
 
-  // Even if something snaps scrollTop back to bottom before frame 1, the animation drives to target (14 + 100 - 24 = 90)
-  scrollTop = 3200;
-  now = 16;
-  const [firstId, firstCb] = [...callbacks.entries()][0];
-  callbacks.delete(firstId);
-  firstCb(now);
-  assert.ok(scrollTop < 3200, `expected frame 1 to leave bottom, got ${scrollTop}`);
+  assert.equal(smoothScrollEditorToLine(view, 5), 5);
+  scroller.dispatchEvent(new Event("wheel"));
+  assert.equal(frames.size, 0);
+  assert.equal(scrolls.at(-1).behavior, "instant");
+  assert.equal(dispatches.length, 1);
 
-  // Finish animation
-  now = 400;
-  const [endId, endCb] = [...callbacks.entries()][0];
-  callbacks.delete(endId);
-  endCb(now);
-  assert.equal(scrollTop, 90);
-  assert.equal(callbacks.size, 0);
-
-  // Jump to last heading (14 + 2800 - 24 = 2790, NOT clamped to 3200!) and cancel mid-flight via wheel
-  now = 500;
-  assert.equal(smoothScrollEditorToLine(view, 5, 24), 5);
-  assert.equal(callbacks.size, 1);
-  listeners.get("wheel")?.();
-  assert.equal(callbacks.size, 0);
-
-  // Re-jump to last heading and let it settle cleanly at 2790
-  assert.equal(smoothScrollEditorToLine(view, 5, 24), 5);
-  now = 900;
-  const [lastId, lastCb] = [...callbacks.entries()][0];
-  callbacks.delete(lastId);
-  lastCb(now);
-  assert.equal(scrollTop, 2790);
+  smoothScrollEditorToLine(view, 1);
+  smoothScrollEditorToLine(view, 5);
+  flushFrames();
+  assert.equal(scrolls.at(-1).behavior, "smooth");
+  for (const cb of [...timers.values()]) cb();
+  assert.equal(scrolls.at(-1).top, 2790);
+  assert.equal(dispatches[1].selection.anchor, doc.line(5).from);
+  assert.ok(dispatches[1].effects);
+  assert.equal(isEditorScrollingToLine(view), false);
 });

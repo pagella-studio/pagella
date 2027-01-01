@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { WordExport } from "../../conversion/wordExport";
 import { t } from "../../i18n";
 import { buildSvgPngFallbackMap } from "../../utils/workspaceImages";
 import { emitAppEvent } from "../../plugins/pluginManager";
+import { pickWordOutputPath, rememberWordOutputDirectory } from "./wordExportDialog";
 
 export const runSingleWordExport: WordExport = async ({
   document, engine, job, reviewReferences, saveOutputPath, recordHistory,
@@ -13,11 +13,7 @@ export const runSingleWordExport: WordExport = async ({
 
   let outputPath: string | null;
   try {
-    outputPath = await saveDialog({
-      title: t("mord.export.singleDialogTitle"),
-      defaultPath: document.outputPath || `${document.stem}.docx`,
-      filters: [{ name: t("mord.export.wordFilter"), extensions: ["docx"] }],
-    });
+    outputPath = await pickWordOutputPath(t("mord.export.singleDialogTitle"), document.outputPath || `${document.stem}.docx`);
   } catch (error) {
     job.fail(error);
     return;
@@ -52,6 +48,7 @@ export const runSingleWordExport: WordExport = async ({
     });
     const durationMs = Math.round(performance.now() - started);
     const actualPath = result.output_path || outputPath;
+    rememberWordOutputDirectory(actualPath);
     job.succeed(actualPath, durationMs);
     emitAppEvent("export:after", { mode: "single", outputPath: actualPath, durationMs });
     recordHistory({ ...history, engineUsed: result.engine || "pandoc + python-docx", durationMs, status: "done" });

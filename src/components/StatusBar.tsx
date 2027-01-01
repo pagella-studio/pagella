@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
-import { ChevronRight, Monitor, Moon, Settings, Sun } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { ChevronRight, ExternalLink, FolderOpen, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { version as appVersion } from "../../package.json";
 import { useI18n } from "../i18n";
 import type { EditorTab, EngineHealth, PluginPreviewToolbarItem, PluginStatusBarItem, ThemeMode, WorkspaceNode } from "../types";
@@ -13,6 +14,7 @@ interface StatusBarProps {
   statusWorkspaceTabs?: Array<{ id: string; label: string; icon?: string }>;
   onOpenWorkspaceTab?: (tabId: string) => void;
   activeDoc?: EditorTab | null;
+  wordOutputPath?: string;
   workspaceTrees?: WorkspaceNode[];
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
@@ -38,6 +40,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   statusWorkspaceTabs = [],
   onOpenWorkspaceTab,
   activeDoc,
+  wordOutputPath,
   workspaceTrees = [],
   theme,
   onThemeChange,
@@ -70,11 +73,25 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
   const leftItems = pluginItems.filter((item) => item.align !== "right");
   const rightItems = pluginItems.filter((item) => item.align === "right");
+  const exported = wordOutputPath ? t("mord.toolbar.exportedTo", { path: wordOutputPath }) : "";
 
   return (
     <footer className="pagella-statusbar shrink-0 h-8 px-4 pt-0.5 pb-1.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 text-[11.5px] select-none">
       <div className="flex items-center gap-3 min-w-0 h-full justify-self-start">
-        {activeDoc && (
+        {wordOutputPath ? (
+          <div className="flex min-w-0 items-center gap-1 text-(--text-secondary)">
+            <span role="status" title={exported} className="truncate">{exported}</span>
+            {[false, true].map(revealInFolder => (
+              <button type="button" key={String(revealInFolder)}
+                className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
+                title={t(revealInFolder ? "mord.toolbar.locateFile" : "mord.toolbar.openFile")}
+                aria-label={t(revealInFolder ? "mord.toolbar.revealOutputAria" : "mord.toolbar.openOutputAria")}
+                onClick={() => void invoke("open_path_in_system", { path: wordOutputPath, revealInFolder }).catch(console.error)}>
+                {revealInFolder ? <FolderOpen size={13} /> : <ExternalLink size={13} />}
+              </button>
+            ))}
+          </div>
+        ) : activeDoc && (
           <div
             aria-label={t("editor.filePathAria")}
             title={activeDoc.isVirtual ? undefined : activeDoc.path || activeDoc.name}

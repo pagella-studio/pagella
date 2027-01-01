@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { MergeExportContext } from "../../conversion/wordExport";
 import { formatBackendError, t } from "../../i18n";
 import { buildSvgPngFallbackMap } from "../../utils/workspaceImages";
 import { folderKey, workspaceName } from "../../utils/workspaceSelection";
 import { emitAppEvent, type PluginApi } from "../../plugins/pluginManager";
+import { pickWordOutputPath, rememberWordOutputDirectory } from "./wordExportDialog";
 
 type MergeInput =
   | { kind: "file"; path: string; override_markdown: string }
@@ -23,11 +23,10 @@ export async function runMergeWordExport(
     workspaceName(firstPath).replace(/\.[^.]+$/, "") || t("mord.export.defaultMergedName");
   const divider = Math.max(firstPath.lastIndexOf("\\"), firstPath.lastIndexOf("/"));
   const defaultDir = engine.workspace_folders[0] || firstPath.slice(0, Math.max(0, divider));
-  const outputPath = await saveDialog({
-    title: t("mord.export.mergeDialogTitle"),
-    defaultPath: `${defaultDir ? defaultDir + "\\" : ""}${baseName}${t("mord.export.mergeFileSuffix")}`,
-    filters: [{ name: t("mord.export.wordFilter"), extensions: ["docx"] }],
-  }).catch((error) => {
+  const outputPath = await pickWordOutputPath(
+    t("mord.export.mergeDialogTitle"),
+    `${defaultDir ? defaultDir + "\\" : ""}${baseName}${t("mord.export.mergeFileSuffix")}`,
+  ).catch((error) => {
     notify(t("mord.export.cannotPickPath", { error: formatBackendError(error) }));
     return null;
   });
@@ -82,8 +81,8 @@ export async function runMergeWordExport(
     });
     const durationMs = Math.round(performance.now() - started);
     const actualPath = result.output_path || outputPath;
+    rememberWordOutputDirectory(actualPath);
     job.succeed(actualPath, durationMs);
-    notify(t("mord.export.mergedSuccess", { count: filePaths.length }));
     emitAppEvent("export:after", { mode: "merge", outputPath: actualPath, durationMs });
     return true;
   } catch (error) {

@@ -786,6 +786,8 @@ def preprocess_markdown(
     temp_dir: Optional[Path] = None,
     workspace_folders: Optional[List[str]] = None,
     svg_png_map: Optional[Dict[str, str]] = None,
+    *,
+    blank_lines_prepared: bool = False,
 ) -> Tuple[str, Dict[str, Any]]:
     """
     Preprocess standard Markdown before passing to Pandoc for Word export:
@@ -803,7 +805,10 @@ def preprocess_markdown(
     # legacy snippets are processed as ordinary prose.
     body = LEGACY_FENCE_LINE_RE.sub("", body)
     table_colwidths = _extract_table_colwidths(body)
-    body = _preserve_extra_blank_lines(body)
+    # Heading normalization already marked authored blank lines before removing
+    # comments. Its remaining empty lines only separate Markdown blocks.
+    if not blank_lines_prepared:
+        body = _preserve_extra_blank_lines(body)
     body = strip_html_comments_preserve_layout(body)
 
     if "title" not in meta or not meta["title"]:

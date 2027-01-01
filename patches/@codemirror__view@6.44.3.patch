@@ -59,22 +59,23 @@ diff --git a/dist/index.cjs b/dist/index.cjs
      }
      mapLineGaps(gaps, changes) {
          if (!gaps.length || changes.empty)
-@@ -8393,6 +8408,14 @@
+@@ -8393,6 +8408,15 @@
              return;
          if (this.measureScheduled > -1)
              this.win.cancelAnimationFrame(this.measureScheduled);
 +        // Pagella actively magnifies already-laid-out paper during a wheel
 +        // gesture. Do not rebuild the scaled height map on every animation
-+        // frame or ResizeObserver notification. Explicit synchronous reads
-+        // still work, and the gesture end requests a fresh measurement.
-+        if (flush && this.dom.hasAttribute("data-pg-zooming")) {
++        // frame or ResizeObserver notification. Native outline scrolling can
++        // reuse its mounted viewport too. Both request measurement on arrival.
++        if (flush && (this.dom.hasAttribute("data-pg-zooming") ||
++            this.dom.hasAttribute("data-pg-outline-scrolling"))) {
 +            this.measureScheduled = -1;
 +            return;
 +        }
          if (this.observer.delayedAndroidKey) {
              this.measureScheduled = -1;
              this.requestMeasure();
-@@ -8412,7 +8435,7 @@
+@@ -8412,7 +8436,7 @@
                  if (scrollAnchorHeight < 0) {
                      if (isScrolledToBottom(scroll || this.win)) {
                          scrollAnchorPos = -1;
@@ -144,22 +145,23 @@ diff --git a/dist/index.js b/dist/index.js
      }
      mapLineGaps(gaps, changes) {
          if (!gaps.length || changes.empty)
-@@ -8388,6 +8403,14 @@
+@@ -8388,6 +8403,15 @@
              return;
          if (this.measureScheduled > -1)
              this.win.cancelAnimationFrame(this.measureScheduled);
 +        // Pagella actively magnifies already-laid-out paper during a wheel
 +        // gesture. Do not rebuild the scaled height map on every animation
-+        // frame or ResizeObserver notification. Explicit synchronous reads
-+        // still work, and the gesture end requests a fresh measurement.
-+        if (flush && this.dom.hasAttribute("data-pg-zooming")) {
++        // frame or ResizeObserver notification. Native outline scrolling can
++        // reuse its mounted viewport too. Both request measurement on arrival.
++        if (flush && (this.dom.hasAttribute("data-pg-zooming") ||
++            this.dom.hasAttribute("data-pg-outline-scrolling"))) {
 +            this.measureScheduled = -1;
 +            return;
 +        }
          if (this.observer.delayedAndroidKey) {
              this.measureScheduled = -1;
              this.requestMeasure();
-@@ -8407,7 +8430,7 @@
+@@ -8407,7 +8431,7 @@
                  if (scrollAnchorHeight < 0) {
                      if (isScrolledToBottom(scroll || this.win)) {
                          scrollAnchorPos = -1;

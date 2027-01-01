@@ -1,9 +1,8 @@
 import { Fragment, startTransition, useDeferredValue, useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { redo, undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
-import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Bold, Captions, FileText, Heading, Heading1, Heading2, Heading3, Heading4, Image, Maximize2, Pilcrow, Pin, Radical, Sigma, Subtitles, Table, Table2, TableProperties, ImagePlus, Check, CodeXml, ExternalLink, FolderOpen, Download, FileUp, Loader2, Redo2, Rows2, Save, Type, Undo2 } from "lucide-react";
+import { Bold, Captions, FileText, Heading, Heading1, Heading2, Heading3, Heading4, Image, Maximize2, Pilcrow, Pin, Radical, Sigma, Subtitles, Table, Table2, TableProperties, ImagePlus, Check, CodeXml, Download, FileUp, Loader2, Redo2, Rows2, Save, Type, Undo2 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import type { EditorTab } from "../../types";
@@ -329,7 +328,7 @@ export function MarkdownEditorPane({ context, views }: {
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const showsSavedNotice = !sourceDirty && savedNotice > 0;
   const toolClass = "pagella-toolbar-button inline-flex items-center justify-center gap-1 h-6.5 min-w-7 px-1.5 rounded-(--pagella-radius-sm) text-[12px] text-(--text-secondary) cursor-pointer disabled:opacity-40";
-  const { isConverting, convertStatus, convertError, lastOutputPath, convertProgress } = conversion;
+  const { isConverting, convertStatus, convertError, convertProgress } = conversion;
 
   useEffect(() => {
     if (!savedNotice) return;
@@ -677,18 +676,9 @@ export function MarkdownEditorPane({ context, views }: {
       )}
         </div>
       </div>
-      {focused && !isConverting && convertStatus !== "idle" && (
+      {focused && !isConverting && convertStatus === "error" && (
         <div role="status" className="flex items-center px-3 py-1 text-[12px] text-(--text-secondary)">
-          <span className="truncate">{convertStatus === "error" ? t("mord.toolbar.exportFailed", { error: convertError }) :
-            t("mord.toolbar.exportedTo", { path: lastOutputPath })}</span>
-          {convertStatus === "done" && lastOutputPath && [false, true].map(revealInFolder => (
-            <button type="button" key={String(revealInFolder)} className={toolClass}
-              title={t(revealInFolder ? "mord.toolbar.locateFile" : "mord.toolbar.openFile")}
-              aria-label={t(revealInFolder ? "mord.toolbar.revealOutputAria" : "mord.toolbar.openOutputAria")}
-              onClick={() => void invoke("open_path_in_system", { path: lastOutputPath, revealInFolder }).catch(console.error)}>
-              {revealInFolder ? <FolderOpen size={14} /> : <ExternalLink size={14} />}
-            </button>
-          ))}
+          <span className="truncate">{t("mord.toolbar.exportFailed", { error: convertError })}</span>
         </div>
       )}
 

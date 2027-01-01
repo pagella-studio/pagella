@@ -5,6 +5,7 @@ import type { MdToWordRules } from "../../types";
 import { fitEquation, fontPixels, frontmatterLines, isParagraphSeparatorBlankLine, lastNonBlankLineNumber, paperFields, paperMetrics, proseMetrics, resolveSpacingPx, substituteFields, textHeight } from "../word/paperMetrics";
 import { createPaginator, paginate, pagePlanKey, tableContentHeight, type PaperRow } from "./pageFlow";
 import { displayZoom, logicalRect } from "./editorZoom";
+import { EDITOR_SCROLL_SETTLED, editorLineLanding, isEditorScrollingToLine } from "../../utils/editorScroll";
 
 const gutter = 18;
 const setPages = StateEffect.define<DecorationSet>();
@@ -301,17 +302,15 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
       existingGap += rowGap(row);
       return start;
     });
-    const labels = Array.from(rows[0]?.querySelectorAll("th") ?? [], th => {
-      const cellView = th.querySelector<HTMLElement>(".tbl-cell-view");
-      return {
-        text: cellView?.dataset.pgRawText ?? th.innerText,
-        width: logicalRect(view, th.getBoundingClientRect()).width,
-      };
-    });
+    const labels = Array.from(rows[0]?.querySelectorAll("th") ?? [], th => ({
+      content: th.querySelector<HTMLElement>(".tbl-cell-view"),
+      width: logicalRect(view, th.getBoundingClientRect()).width,
+      align: th.getAttribute("align") || "",
+    }));
     const headerHeight = rows[0] ? logicalRect(view, rows[0].getBoundingClientRect()).height : 0;
     const key = JSON.stringify([starts.map(n => Math.round(n * 4)),
       Array.from(breaks, ([index, widget]) => [index, widget.page, Math.round(widget.estimatedHeight * 4), widget.header, widget.footer, zoom]),
-      labels.map(label => [label.text, Math.round(label.width * 4)]), Math.round(headerHeight * 4)]);
+      labels.map(label => [label.content?.innerHTML, label.align, Math.round(label.width * 4)]), Math.round(headerHeight * 4)]);
     if (key === tableLayouts.get(el) && el.querySelectorAll(":scope > .pg-margin").length === breaks.size &&
         Array.from(breaks.keys()).every(index => rows[index] && rowGap(rows[index]) > 0)) return false;
     return () => {
@@ -327,8 +326,8 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
           const margin = widget.toDOM(view);
           margin.style.top = starts[index] + offset + "px";
           margin.setAttribute("contenteditable", "false");
-          // Mirror only text into the page furniture. Cloning the interactive
-          // grid would duplicate editable cells, handles and document positions.
+          // Mirror the rendered cell contents only. The grid, editing surfaces
+          // and resize handles belong to the original table.
           const repeated = el.ownerDocument.createElement("span");
           repeated.className = "pg-repeated-header";
           repeated.style.height = headerHeight + "px";
@@ -336,7 +335,8 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
             const cell = el.ownerDocument.createElement("span");
             cell.className = "pg-repeated-cell";
             cell.style.width = label.width + "px";
-            cell.textContent = label.text;
+            cell.style.textAlign = label.align;
+            for (const child of label.content?.childNodes ?? []) cell.append(child.cloneNode(true));
             repeated.append(cell);
           }
           margin.append(repeated);
@@ -385,7 +385,9 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
       this.schedule();
       view.contentDOM.addEventListener("compositionend", this.schedule);
       view.contentDOM.addEventListener("load", this.invalidate, true);
+      view.contentDOM.addEventListener("pagella-table-math-rendered", this.invalidate);
       view.dom.addEventListener("pagella-zoom-settled", this.schedule);
+      view.dom.addEventListener(EDITOR_SCROLL_SETTLED, this.schedule);
       view.scrollDOM.addEventListener("wheel", this.releaseCaret, { passive: true, capture: true });
       view.scrollDOM.addEventListener("pointerdown", this.releaseCaret, true);
       view.scrollDOM.addEventListener("touchstart", this.releaseCaret, { passive: true, capture: true });
@@ -397,7 +399,9 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
       if (this.deferredTimer) win.clearTimeout(this.deferredTimer);
       this.view.contentDOM.removeEventListener("compositionend", this.schedule);
       this.view.contentDOM.removeEventListener("load", this.invalidate, true);
+      this.view.contentDOM.removeEventListener("pagella-table-math-rendered", this.invalidate);
       this.view.dom.removeEventListener("pagella-zoom-settled", this.schedule);
+      this.view.dom.removeEventListener(EDITOR_SCROLL_SETTLED, this.schedule);
       this.view.scrollDOM.removeEventListener("wheel", this.releaseCaret, true);
       this.view.scrollDOM.removeEventListener("pointerdown", this.releaseCaret, true);
       this.view.scrollDOM.removeEventListener("touchstart", this.releaseCaret, true);
@@ -438,7 +442,6 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
           this.dirtyRanges.push({ from: next.from, to: next.to });
         }
       }
-      if (u.viewportChanged) this.equationsDirty = true;
       if (u.docChanged) {
         this.estimates.clear();
         const next = new Map<number, Measurement>();
@@ -485,6 +488,7 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
       this.frame = win.requestAnimationFrame(() => {
         this.frame = 0;
         const { view } = this;
+        if (isEditorScrollingToLine(view)) return;
         // Reading clientWidth inside content-visibility:hidden forces layout
         // of the parked tab. Resume pending work only after it is visible.
         const parked = view.dom.closest<HTMLElement>(".dock-host-inactive");
@@ -566,7 +570,10 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
         if (key === this.last) return;
         this.last = key;
         const effects: StateEffect<unknown>[] = [setPages.of(decorations(plan, view, zoom))];
-        if (keepCaret) {
+        const landing = editorLineLanding(view);
+        if (landing) {
+          effects.push(landing);
+        } else if (keepCaret) {
           const head = view.state.selection.main.head;
           const anchor = view.coordsAtPos(head);
           const bounds = view.scrollDOM.getBoundingClientRect();

@@ -1007,6 +1007,40 @@ class EngineTemplateTests(unittest.TestCase):
             self.assertNotIn("HIDDEN_BLOCK_COMMENT", all_text)
             self.assertNotIn("HIDDEN_MULTILINE_COMMENT", all_text)
 
+    def test_export_preserves_authored_blanks_and_native_degree_math(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "units.md"
+            source.write_text(
+                "# Units\n\n"
+                r"Temperature $\mathrm{^\circ C}$; coefficient $\mathrm{^\circ C^{-1}}$; angle $x^\circ$."
+                "\n\n<!-- note -->\n\n## Results\n\n"
+                "First paragraph.\n\n\nSecond paragraph.\n",
+                encoding="utf-8",
+            )
+            out = root / "units.docx"
+            rules = default_md_to_word_rules()
+            rules["heading_auto_number"] = True
+            for merged in (False, True):
+                with self.subTest(merged=merged):
+                    merge_inputs = [{"path": str(source)}] if merged else None
+                    convert_md_to_docx(source, out, rules, find_pandoc(), merge_inputs=merge_inputs)
+
+                    doc = Document(out)
+                    self.assertEqual(
+                        [p.text for p in doc.paragraphs[2:]],
+                        ["Results", "First paragraph.", "", "Second paragraph."],
+                    )
+                    math_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+                    equations = list(doc.element.iter(math_ns + "oMath"))
+                    self.assertEqual(
+                        ["".join(el.text or "" for el in eq.iter(math_ns + "t")) for eq in equations],
+                        ["°C", "°C−1", "x∘"],
+                    )
+                    self.assertIsNone(equations[0].find(math_ns + "sSup"))
+                    self.assertIsNotNone(equations[1].find(math_ns + "sSup"))
+                    self.assertIsNotNone(equations[2].find(math_ns + "sSup"))
+
     def test_extra_and_trailing_blank_lines_are_preserved_in_word(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

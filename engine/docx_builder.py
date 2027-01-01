@@ -2855,6 +2855,22 @@ def _apply_omml_math_styles(
 
         sz_val = str(int(round(target_pt * 2)))
 
+        # Pandoc represents a leading ^\circ as a superscript on a zero-width
+        # base. Word shows an input box for that base, so use a degree glyph.
+        for script in list(omath.iter(_mqn("sSup"))):
+            base = script.find(_mqn("e"))
+            exponent = script.find(_mqn("sup"))
+            if base is None or exponent is None or len(base) != 1 or len(exponent) != 1:
+                continue
+            base_run, degree_run = base[0], exponent[0]
+            if base_run.tag != _mqn("r") or degree_run.tag != _mqn("r"):
+                continue
+            base_text, degree_text = base_run.find(_mqn("t")), degree_run.find(_mqn("t"))
+            if (base_text is not None and base_text.text == "\u200b"
+                    and degree_text is not None and degree_text.text == "\u2218"):
+                degree_text.text = "\u00b0"
+                script.getparent().replace(script, degree_run)
+
         # Sanitize exotic Unicode thin/math spaces (U+2009 from LaTeX `\,`, U+2004/U+2005/U+2001)
         # that render as hollow vertical tofu boxes when SimSun/Chinese font fallback is active.
         for mt in omath.findall(f".//{_mqn('t')}"):

@@ -641,10 +641,14 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
       display: "flex", alignItems: "center", justifyContent: "center", fontFamily: family(table),
       fontSize: pt(table.font_size_pt), color: adaptColorForPaper(table.header_text, dark),
       textAlign: table.align ?? "center", background: "var(--tbl-theme-header-row-background)",
-      fontWeight: "700", boxSizing: "border-box", overflow: "hidden", whiteSpace: "normal",
+      fontWeight: "normal", boxSizing: "border-box", overflow: "hidden", whiteSpace: "normal",
       ...(table.style === "three_line"
         ? { borderBottom: "1px solid var(--pg-table-rule-color)" }
         : { border: "1px solid var(--tbl-theme-border-color)" }),
+    },
+    "&.pg-live .pg-repeated-cell": {
+      flexShrink: "0", padding: pt(4.5) + " " + pt(6.5), boxSizing: "border-box",
+      lineHeight: "1.46", overflowWrap: "break-word", whiteSpaceCollapse: "break-spaces",
     },
     "&.pg-live .pg-repeated-header .pg-repeated-cell:not(:last-child)": {
       ...(table.style === "grid" ? { borderInlineEnd: "1px solid var(--tbl-theme-border-color)" } : {}),
@@ -671,12 +675,13 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
       padding: pt(4.5) + " " + pt(6.5), margin: "0", minHeight: "0", boxSizing: "border-box",
       fontFamily: family(table), fontSize: pt(table.font_size_pt), lineHeight: "1.46",
     },
-    "&.pg-live .tbl-cell-view .pg-table-math": {
+    "&.pg-live .tbl-cell-view .pg-table-math, &.pg-live .pg-repeated-cell .pg-table-math": {
       display: "inline-block", verticalAlign: "middle", whiteSpace: "nowrap", lineHeight: "1.2",
       pointerEvents: "none",
     },
     "&.pg-live .tbl-cell-view .pg-table-math-content": { pointerEvents: "none" },
     "&.pg-live .tbl-table .tbl-cell.tbl-header-cell": {
+      fontWeight: "normal",
       "--tbl-theme-text-color": adaptColorForPaper(table.header_text, dark),
       position: "relative",
       ...(table.style === "three_line" ? { borderBottom: "1px solid var(--pg-table-rule-color)" } : {}),

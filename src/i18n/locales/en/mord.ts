@@ -201,7 +201,6 @@ export const enMord: Record<keyof typeof zhMord, string> = {
   "mord.export.wordFilter": "Word Document",
   "mord.export.cannotPickPath": "Could not choose export path: {error}",
   "mord.export.preparingMerge": "Preparing documents and images…",
-  "mord.export.mergedSuccess": "Merged and exported {count} document(s)",
   "mord.export.mergeFailed": "Merge export failed: {error}",
   "mord.export.singleDialogTitle": "Export Word Document",
   "mord.export.preparingImages": "Preparing images…",

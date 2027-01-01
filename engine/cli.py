@@ -294,7 +294,7 @@ def _peek_next_file_heading_hints(
     items: List[Dict[str, Any]], start_idx: int
 ) -> Tuple[Optional[int], Optional[int], Optional[int]]:
     """Look ahead to the next document chunk for its first explicit heading numbers."""
-    from md_preprocess import _preserve_extra_blank_lines, strip_html_comments_preserve_layout
+    from md_preprocess import strip_html_comments_preserve_layout
 
     for nxt in items[start_idx + 1 :]:
         if str(nxt.get("kind") or "file").lower() != "file":
@@ -741,6 +741,7 @@ def convert_md_to_docx(
                     temp_dir=tmp_dir,
                     workspace_folders=workspace_folders,
                     svg_png_map=svg_png_map,
+                    blank_lines_prepared=auto_number and kind == "file",
                 )
                 if kind != "chapter" and not merged_meta.get("title") and chunk_meta.get("title"):
                     merged_meta["title"] = chunk_meta["title"]
@@ -816,6 +817,7 @@ def convert_md_to_docx(
                 temp_dir=tmp_dir,
                 workspace_folders=workspace_folders,
                 svg_png_map=svg_png_map,
+                blank_lines_prepared=auto_number,
             )
             # A standalone note without headings needs no synthetic chapter
             # unless a chapter-qualified STYLEREF field depends on one.

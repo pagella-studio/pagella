@@ -1,5 +1,7 @@
 import type { Extension } from "@codemirror/state";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { markdownMathExtension } from "../../utils/markdownMath";
 import { renderKatexCached } from "../word/wordLayout";
 
 type MathPart = string | { math: string };
@@ -79,15 +81,51 @@ function mathSpan(ownerDocument: Document, expr: string): HTMLElement {
   return span;
 }
 
+const headerParser = markdown({ base: markdownLanguage, extensions: [markdownMathExtension] }).language.parser;
+const headerTags: Record<string, string> = {
+  StrongEmphasis: "strong", Emphasis: "em", InlineCode: "code", Strikethrough: "s",
+};
+
+function renderHeaderCell(target: HTMLElement, raw: string, mathEnabled: boolean) {
+  // Start within a paragraph so a leading #, -, or > remains inline text.
+  const text = "x " + raw;
+  const paragraph = headerParser.parse(text).topNode.firstChild;
+  if (!paragraph) {
+    target.textContent = raw;
+    return;
+  }
+  const render = (parent: HTMLElement, node: typeof paragraph, from: number, to: number) => {
+    let cursor = from;
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      if (child.from < from || child.to > to) continue;
+      const tag = headerTags[child.name];
+      const first = child.firstChild, last = child.lastChild;
+      if (child.name === "InlineMath" && mathEnabled) {
+        parent.append(text.slice(cursor, child.from), mathSpan(parent.ownerDocument, text.slice(child.from + 1, child.to - 1)));
+      } else if (tag && first && last && first !== last) {
+        const element = parent.ownerDocument.createElement(tag);
+        render(element, child, first.to, last.from);
+        parent.append(text.slice(cursor, child.from), element);
+      } else if (child.name === "Escape") {
+        parent.append(text.slice(cursor, child.from), text.slice(child.from + 1, child.to));
+      } else {
+        continue;
+      }
+      cursor = child.to;
+    }
+    parent.append(text.slice(cursor, to));
+  };
+  render(target, paragraph, 2, text.length);
+}
+
 /**
- * Render inline math inside the read-only table cell views produced by the
+ * Render header Markdown and inline math in the read-only views produced by the
  * table extension. The rendered content is rebuilt from the current Markdown
  * table source so table edits and cell-view re-renders cannot leave stale
  * formulas. Editing still uses the table extension's nested CodeMirror editor
  * with the original Markdown text.
  */
 export function tableCellMath(enabled = true): Extension {
-  if (!enabled) return [];
   return ViewPlugin.fromClass(class {
     private readonly view: EditorView;
     private readonly observer: MutationObserver;
@@ -166,9 +204,9 @@ export function tableCellMath(enabled = true): Extension {
         this.clean.add(widget);
         // A table without math needs no per-cell traversal. Check existing
         // rendered math as well, since it no longer contains dollar signs.
-        if (widget.textContent?.includes("$") || widget.querySelector("[data-pg-math-content]")) {
-          for (const cell of widget.querySelectorAll<HTMLElement>(".tbl-cell-view")) cells.push(cell);
-        }
+        const hasMath = enabled && (widget.textContent?.includes("$") || widget.querySelector(".tbl-data-cell [data-pg-math-content]"));
+        const selector = hasMath ? ".tbl-cell-view" : "th.tbl-header-cell .tbl-cell-view";
+        for (const cell of widget.querySelectorAll<HTMLElement>(selector)) cells.push(cell);
       }
       if (!cells.length) return;
       const tables = new Map<HTMLElement, { lineNumber: number; rows: Map<number, string[]> }>();
@@ -201,32 +239,33 @@ export function tableCellMath(enabled = true): Extension {
         }
         return rowCells[col] ?? null;
       };
-      let changed = false;
+      const changed = new Set<HTMLElement>();
       for (const cellView of cells) {
+        const isHeader = !!cellView.closest("th.tbl-header-cell");
         const container = Array.from(cellView.childNodes).find(
           (node): node is HTMLElement => node.nodeType === 1 && (node as HTMLElement).dataset.pgMathContent === "1",
         );
-        if (!container && !(cellView.textContent ?? "").includes("$")) continue;
+        if (!isHeader && !container && !(cellView.textContent ?? "").includes("$")) continue;
         const raw = rawCellText(cellView);
         if (raw === null) continue;
         const significant = Array.from(cellView.childNodes).filter(node => node.nodeType !== 8);
         const clean = !!container && significant.length === 1 && significant[0] === container;
-        const pieces = splitInlineMath(raw);
-        if (!pieces) {
+        if (container && clean && container.dataset.pgRaw === raw) continue;
+        const pieces = isHeader ? null : splitInlineMath(raw);
+        if (!isHeader && !pieces) {
           if (container) {
             cellView.textContent = raw;
-            delete cellView.dataset.pgRawText;
-            changed = true;
+            changed.add(cellView);
           }
           continue;
         }
-        if (container && clean && container.dataset.pgRaw === raw) continue;
         cellView.textContent = "";
         const next = cellView.ownerDocument.createElement("span");
         next.className = "pg-table-math-content";
         next.dataset.pgMathContent = "1";
         next.dataset.pgRaw = raw;
-        for (const part of pieces) {
+        if (isHeader) renderHeaderCell(next, raw, enabled);
+        for (const part of pieces ?? []) {
           if (typeof part === "string") {
             if (part) next.appendChild(cellView.ownerDocument.createTextNode(part));
           } else {
@@ -234,10 +273,12 @@ export function tableCellMath(enabled = true): Extension {
           }
         }
         cellView.appendChild(next);
-        cellView.dataset.pgRawText = raw;
-        changed = true;
+        changed.add(cellView);
       }
-      if (changed) this.view.requestMeasure();
+      for (const cell of changed) {
+        cell.dispatchEvent(new CustomEvent("pagella-table-math-rendered", { bubbles: true }));
+      }
+      if (changed.size) this.view.requestMeasure();
     }
   });
 }

@@ -199,7 +199,6 @@ export const zhMord = {
   "mord.export.wordFilter": "Word 文档",
   "mord.export.cannotPickPath": "无法选择导出位置：{error}",
   "mord.export.preparingMerge": "正在准备文档和图片…",
-  "mord.export.mergedSuccess": "已合并导出 {count} 个文档",
   "mord.export.mergeFailed": "合并导出失败：{error}",
   "mord.export.singleDialogTitle": "导出 Word 文档",
   "mord.export.preparingImages": "正在准备图片…",
