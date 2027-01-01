@@ -16,6 +16,19 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.7.2",
+    date: "2027-01-01",
+    summary: "独立窗口提示、设置页与 Word 导出修复，优化大纲跳转",
+    items: [
+      { tag: "fix", text: "修复拆分到独立窗口后，全局悬浮提示因跨文档事件目标判断失效而退回系统原生样式的问题；独立窗口中的按钮与菜单提示现与主窗口一致。" },
+      { tag: "fix", text: "修复设置页切换动画结束后文字仍可能模糊的问题。" },
+      { tag: "fix", text: "Word 实时预览的表头默认使用常规字重，跨页时保留表头的公式和格式。" },
+      { tag: "fix", text: "Word 导出成功后在底部状态栏显示结果，并记住上次成功导出的目录。" },
+      { tag: "fix", text: "Word 导出不再为度数单位生成空白公式输入框，也不再将注释行导出为空白段落。" },
+      { tag: "perf", text: "减少长文档的大纲跳转卡顿，滚动完成后校准标题位置。" },
+    ],
+  },
+  {
     version: "1.7.1",
     date: "2026-12-31",
     summary: "HTML 注释批注、插入注释与工作区边框修复",
@@ -207,6 +220,19 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.7.2",
+    date: "2027-01-01",
+    summary: "Detached-window tooltip, settings and Word export fixes; faster outline navigation",
+    items: [
+      { tag: "fix", text: "Fixed custom tooltips falling back to native browser tooltips in detached windows because event target checks failed across document realms; buttons and menus in detached windows now match the main window." },
+      { tag: "fix", text: "Fixed text remaining blurry after the settings page transition animation ends." },
+      { tag: "fix", text: "Table headers in Word live preview now use regular font weight by default and keep formulas and formatting across pages." },
+      { tag: "fix", text: "Word export now shows its result in the bottom status bar and remembers the last successful export folder." },
+      { tag: "fix", text: "Word export no longer creates empty formula input boxes for degree units or exports comment lines as blank paragraphs." },
+      { tag: "perf", text: "Reduced outline jump lag in long documents and recalibrated heading positions after scrolling completes." },
+    ],
+  },
   {
     version: "1.7.1",
     date: "2026-12-31",

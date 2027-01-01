@@ -4,13 +4,22 @@ const WARM_WINDOW = 400;
 const VIEWPORT_PAD = 8;
 const OFFSET = 8;
 
+function asDomNode(value: unknown): Node | null {
+  if (!value || typeof value !== "object") return null;
+  const node = value as Node;
+  return typeof node.nodeType === "number" ? node : null;
+}
+
+export function resolveTooltipElement(start: EventTarget | null): HTMLElement | null {
+  const node = asDomNode(start);
+  if (!node) return null;
+  if (node.nodeType === 1) return node as HTMLElement;
+  const parent = node.parentElement;
+  return parent && parent.nodeType === 1 ? parent : null;
+}
+
 function findTooltipTarget(start: EventTarget | null, doc: Document): HTMLElement | null {
-  let node: HTMLElement | null =
-    start instanceof HTMLElement
-      ? start
-      : start instanceof Node
-        ? start.parentElement
-        : null;
+  let node: HTMLElement | null = resolveTooltipElement(start);
   while (node && node !== doc.body && node !== doc.documentElement) {
     if (node.dataset.mdTooltipIgnore !== undefined) return null;
     const text = node.getAttribute("title") ?? node.dataset.mdTooltip;
@@ -47,12 +56,7 @@ export function installTooltips(doc: Document = document): () => void {
   };
 
   const suppressAncestorTitles = (start: EventTarget | null) => {
-    let node: HTMLElement | null =
-      start instanceof HTMLElement
-        ? start
-        : start instanceof Node
-          ? start.parentElement
-          : null;
+    let node: HTMLElement | null = resolveTooltipElement(start);
     while (node && node !== doc.body && node !== doc.documentElement) {
       const title = node.getAttribute("title");
       if (title !== null) {
@@ -164,8 +168,12 @@ export function installTooltips(doc: Document = document): () => void {
 
   const onPointerOut = (event: PointerEvent) => {
     if (!currentTarget) return;
-    const related = event.relatedTarget;
-    if (related instanceof Node && currentTarget.contains(related)) return;
+    const related = asDomNode(event.relatedTarget);
+    if (related) {
+      try {
+        if (currentTarget.contains(related)) return;
+      } catch {}
+    }
     hide();
   };
 
