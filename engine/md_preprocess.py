@@ -48,6 +48,9 @@ _EN_WORD_END_RE = re.compile(r"(?:[A-Za-z]|[A-Za-z][.,;:])$")
 _EN_WORD_START_RE = re.compile(r"^[A-Za-z]")
 BLANK_LINE_MARKER = "MDTBLANKLINE"
 _COLWIDTHS_COMMENT_RE = re.compile(r"^\s*<!--\s*colwidths\s*:\s*([0-9.,%\s]+?)\s*-->\s*$", re.IGNORECASE)
+TABLE_SPANS_COMMENT_RE = re.compile(r"^\s*<!-- table-spans: ((?:[0-9]{1,4},){3}[0-9]{1,4}(?:;(?:[0-9]{1,4},){3}[0-9]{1,4})*) -->\s*$")
+TABLE_SPANS_MARKER_RE = re.compile(r"PGTSPANSTART((?:[0-9]{1,4}X){3}[0-9]{1,4}(?:Z(?:[0-9]{1,4}X){3}[0-9]{1,4})*)PGTSPANEND ?")
+TABLE_CELL_BREAK = "PGTCELLBREAKEND"
 
 
 def _parse_colwidths_comment(line: str) -> Optional[List[float]]:
@@ -104,7 +107,9 @@ def _extract_table_colwidths(body: str) -> List[Optional[List[float]]]:
             widths: Optional[List[float]] = None
             if hdr_idx > 0:
                 widths = _parse_colwidths_comment(lines[hdr_idx - 1])
-                if widths is None and lines[hdr_idx - 1].strip() == "" and hdr_idx > 1:
+                if widths is None and hdr_idx > 1 and (
+                    not lines[hdr_idx - 1].strip() or TABLE_SPANS_COMMENT_RE.fullmatch(lines[hdr_idx - 1])
+                ):
                     widths = _parse_colwidths_comment(lines[hdr_idx - 2])
             result.append(widths)
             # Advance past table body rows
@@ -283,6 +288,28 @@ def _detect_table_line_indices(lines: List[str]) -> set:
         elif line.lstrip().startswith("|") and line.rstrip().endswith("|") and line.count("|") >= 2:
             table_rows.add(i)
     return table_rows
+
+
+def _prepare_table_markup(body: str) -> str:
+    """Carry table structure and hard cell breaks through Pandoc's pipe parser."""
+    lines = body.splitlines(keepends=True)
+    rows = _detect_table_line_indices([line.rstrip("\r\n") for line in lines])
+    for i in rows:
+        line = lines[i]
+        if i and i + 1 < len(lines) and _TABLE_SEP_LINE_RE.fullmatch(lines[i + 1].rstrip("\r\n")):
+            info = TABLE_SPANS_COMMENT_RE.fullmatch(lines[i - 1])
+            if not info and i > 1 and _COLWIDTHS_COMMENT_RE.fullmatch(lines[i - 1]):
+                info = TABLE_SPANS_COMMENT_RE.fullmatch(lines[i - 2])
+            if info:
+                data = info[1].replace(",", "X").replace(";", "Z")
+                line = re.sub(r"^([ \t]*\|?[ \t]*)", rf"\g<1>PGTSPANSTART{data}PGTSPANEND ", line, count=1)
+        if "<br" in line:
+            parts = INLINE_CODE_SPLIT_RE.split(line)
+            parts[::2] = [re.sub(r"(?<!\\)<br\s*/?>", TABLE_CELL_BREAK, part, flags=re.I)
+                          for part in parts[::2]]
+            line = "".join(parts)
+        lines[i] = line
+    return "".join(lines)
 
 
 def _strip_cjk_spaces_in_prose_segment(
@@ -540,7 +567,8 @@ def strip_html_comments_preserve_layout(text: str, preserve_colwidths: bool = Fa
             close = text.find("-->", i + 4)
             end = n if close < 0 else close + 3
             segment = text[i:end]
-            if preserve_colwidths and _COLWIDTHS_COMMENT_RE.fullmatch(segment.strip("\r")):
+            if preserve_colwidths and (_COLWIDTHS_COMMENT_RE.fullmatch(segment.strip("\r"))
+                                       or TABLE_SPANS_COMMENT_RE.fullmatch(segment)):
                 out.append(segment)
                 i = end
                 line_start = i > 0 and text[i - 1] == "\n"
@@ -809,7 +837,7 @@ def preprocess_markdown(
     # comments. Its remaining empty lines only separate Markdown blocks.
     if not blank_lines_prepared:
         body = _preserve_extra_blank_lines(body)
-    body = strip_html_comments_preserve_layout(body)
+    body = strip_html_comments_preserve_layout(_prepare_table_markup(body))
 
     if "title" not in meta or not meta["title"]:
         h1_match = re.search(r"^#\s+(.+)$", body, re.MULTILINE)

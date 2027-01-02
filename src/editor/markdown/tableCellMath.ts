@@ -2,6 +2,7 @@ import type { Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { markdownMathExtension } from "../../utils/markdownMath";
+import { TABLE_SPANS_COMMENT } from "../../utils/markdownComments";
 import { renderKatexCached } from "../word/wordLayout";
 
 type MathPart = string | { math: string };
@@ -118,6 +119,63 @@ function renderHeaderCell(target: HTMLElement, raw: string, mathEnabled: boolean
   render(target, paragraph, 2, text.length);
 }
 
+const cellBreak = /(?<!\\)<br\s*\/?>/i;
+
+function applyTableSpans(view: EditorView, widget: Element): boolean {
+  const table = widget.querySelector<HTMLTableElement>("table.tbl-table");
+  if (!table) return false;
+  const {doc} = view.state;
+  const line = doc.lineAt(view.posAtDOM(widget, 0)).number;
+  const prior = line > 1 ? doc.line(line - 1).text : "";
+  const marker = TABLE_SPANS_COMMENT.exec(prior) ??
+    (line > 2 && /^\s*<!--\s*colwidths\s*:/i.test(prior) ? TABLE_SPANS_COMMENT.exec(doc.line(line - 2).text) : null);
+  if (!marker && !table.hasAttribute("data-pg-spans")) return false;
+  const rows = Array.from(table.rows, row => Array.from(row.cells));
+  const covered = new Set<HTMLTableCellElement>();
+  const anchors = new Map<HTMLTableCellElement, [number, number]>();
+  let crossHeader = false;
+  const occupied = new Set<HTMLTableCellElement>();
+  const valid = marker?.[1].split(";").every(spec => {
+    const [r, c, height, width] = spec.split(",").map(Number);
+    if (!height || !width || height * width > 5000 || r + height > rows.length ||
+        rows.slice(r, r + height).some(row => c + width > row.length)) return false;
+    for (let y = r; y < r + height; y++) {
+      const sourceLine = y ? line + y + 1 : line;
+      if (sourceLine > doc.lines) return false;
+      const source = splitTableRow(doc.line(sourceLine).text);
+      for (let x = c; x < c + width; x++) {
+        const cell = rows[y][x];
+        if (occupied.has(cell)) return false;
+        occupied.add(cell);
+        if (y !== r || x !== c) {
+          if (source[x] !== "") return false;
+          covered.add(cell);
+        }
+      }
+    }
+    anchors.set(rows[r][c], [height, width]);
+    if (r === 0 && height > 1) crossHeader = true;
+    return true;
+  });
+  let changed = table.hasAttribute("data-pg-spans") !== !!valid;
+  if (!valid) { anchors.clear(); covered.clear(); }
+  table.toggleAttribute("data-pg-spans", !!valid);
+  table.toggleAttribute("data-pg-cross-head", !!valid && crossHeader);
+  for (const cell of rows.flat()) {
+    const [height, width] = anchors.get(cell) ?? [1, 1];
+    const hidden = covered.has(cell);
+    if (cell.rowSpan !== height) { cell.rowSpan = height; changed = true; }
+    if (cell.colSpan !== width) { cell.colSpan = width; changed = true; }
+    cell.toggleAttribute("data-pg-span-bottom",
+      height > 1 && (cell.parentElement as HTMLTableRowElement).rowIndex + height === rows.length);
+    if (cell.hasAttribute("data-pg-covered-cell") !== hidden) {
+      cell.toggleAttribute("data-pg-covered-cell", hidden);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /**
  * Render header Markdown and inline math in the read-only views produced by the
  * table extension. The rendered content is rebuilt from the current Markdown
@@ -163,23 +221,7 @@ export function tableCellMath(enabled = true): Extension {
 
     update(update: ViewUpdate) {
       if (update.docChanged || update.transactions.some(tr => tr.reconfigured)) this.clean = new WeakSet();
-      if (update.viewportChanged || update.transactions.some(tr => tr.reconfigured)) {
-        this.schedule();
-        return;
-      }
-      if (!update.docChanged) return;
-      for (const widget of Array.from(this.view.contentDOM.querySelectorAll<HTMLElement>(".tbl-table-widget"))) {
-        try {
-          const from = this.view.posAtDOM(widget, 0);
-          const to = this.view.lineBlockAt(from).to;
-          if (update.changes.touchesRange(from, to)) {
-            this.schedule();
-            return;
-          }
-        } catch {
-          // Ignore a widget that was detached during this update.
-        }
-      }
+      if (update.docChanged || update.viewportChanged || update.transactions.some(tr => tr.reconfigured)) this.schedule();
     }
 
     destroy() {
@@ -199,16 +241,20 @@ export function tableCellMath(enabled = true): Extension {
 
     private sync() {
       const cells: HTMLElement[] = [];
+      let structureChanged = false;
+      const hasBreak = (widget: Element) => cellBreak.test(widget.textContent ?? "") ||
+        !!widget.querySelector("[data-pg-cell-break]");
       for (const widget of this.view.contentDOM.querySelectorAll(".tbl-table-widget")) {
         if (this.clean.has(widget)) continue;
         this.clean.add(widget);
+        structureChanged = applyTableSpans(this.view, widget) || structureChanged;
         // A table without math needs no per-cell traversal. Check existing
         // rendered math as well, since it no longer contains dollar signs.
         const hasMath = enabled && (widget.textContent?.includes("$") || widget.querySelector(".tbl-data-cell [data-pg-math-content]"));
-        const selector = hasMath ? ".tbl-cell-view" : "th.tbl-header-cell .tbl-cell-view";
+        const selector = hasMath || hasBreak(widget) ? ".tbl-cell-view" : "th.tbl-header-cell .tbl-cell-view";
         for (const cell of widget.querySelectorAll<HTMLElement>(selector)) cells.push(cell);
       }
-      if (!cells.length) return;
+      if (!cells.length && !structureChanged) return;
       const tables = new Map<HTMLElement, { lineNumber: number; rows: Map<number, string[]> }>();
       const rawCellText = (cellView: HTMLElement): string | null => {
         const cell = cellView.closest<HTMLElement>(".tbl-cell");
@@ -245,14 +291,16 @@ export function tableCellMath(enabled = true): Extension {
         const container = Array.from(cellView.childNodes).find(
           (node): node is HTMLElement => node.nodeType === 1 && (node as HTMLElement).dataset.pgMathContent === "1",
         );
-        if (!isHeader && !container && !(cellView.textContent ?? "").includes("$")) continue;
+        const visible = cellView.textContent ?? "";
+        if (!isHeader && !container && !visible.includes("$") && !cellBreak.test(visible)) continue;
         const raw = rawCellText(cellView);
         if (raw === null) continue;
         const significant = Array.from(cellView.childNodes).filter(node => node.nodeType !== 8);
         const clean = !!container && significant.length === 1 && significant[0] === container;
         if (container && clean && container.dataset.pgRaw === raw) continue;
-        const pieces = isHeader ? null : splitInlineMath(raw);
-        if (!isHeader && !pieces) {
+        const lines = raw.split(cellBreak);
+        const math = enabled && !isHeader && raw.includes("$");
+        if (!isHeader && lines.length === 1 && (!math || !splitInlineMath(raw))) {
           if (container) {
             cellView.textContent = raw;
             changed.add(cellView);
@@ -264,12 +312,13 @@ export function tableCellMath(enabled = true): Extension {
         next.className = "pg-table-math-content";
         next.dataset.pgMathContent = "1";
         next.dataset.pgRaw = raw;
-        if (isHeader) renderHeaderCell(next, raw, enabled);
-        for (const part of pieces ?? []) {
-          if (typeof part === "string") {
-            if (part) next.appendChild(cellView.ownerDocument.createTextNode(part));
-          } else {
-            next.appendChild(mathSpan(cellView.ownerDocument, part.math));
+        if (lines.length > 1) next.dataset.pgCellBreak = "1";
+        for (const [index, line] of lines.entries()) {
+          if (index) next.appendChild(cellView.ownerDocument.createElement("br"));
+          if (isHeader) renderHeaderCell(next, line, enabled);
+          else for (const part of (math ? splitInlineMath(line) : null) ?? [line]) {
+            if (typeof part === "string") next.append(part);
+            else next.appendChild(mathSpan(cellView.ownerDocument, part.math));
           }
         }
         cellView.appendChild(next);
@@ -278,7 +327,7 @@ export function tableCellMath(enabled = true): Extension {
       for (const cell of changed) {
         cell.dispatchEvent(new CustomEvent("pagella-table-math-rendered", { bubbles: true }));
       }
-      if (changed.size) this.view.requestMeasure();
+      if (changed.size || structureChanged) this.view.requestMeasure();
     }
   });
 }

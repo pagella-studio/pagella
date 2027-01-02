@@ -692,6 +692,33 @@ class EngineTemplateTests(unittest.TestCase):
                 ],
             )
 
+    def test_pipe_table_spans_and_cell_breaks_survive_export(self) -> None:
+        from cli import convert_md_to_docx, find_pandoc
+        from docx import Document
+        from rules import default_md_to_word_rules
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "merged.md"
+            target = source.with_suffix(".docx")
+            source.write_text(
+                "# Sample\n\n<!-- table-spans: 0,1,1,2;1,0,2,1 -->\n"
+                "| Group | Measurements | |\n| --- | --- | --- |\n"
+                "| Grade A | First<br>Second | 11 |\n| | Third | 13 |\n\n"
+                "<!-- table-spans: 1,0,1,2 -->\n"
+                "| A | B |\n| --- | --- |\n| Keep | Both |\n",
+                encoding="utf-8",
+            )
+            rules = default_md_to_word_rules()
+            rules["heading_auto_number"] = True
+            convert_md_to_docx(source, target, rules, find_pandoc())
+            table, invalid = Document(target).tables
+            self.assertEqual(table.cell(0, 1)._tc.grid_span, 2)
+            self.assertIs(table.cell(1, 0)._tc, table.cell(2, 0)._tc)
+            self.assertEqual(table.cell(1, 1).text, "First\nSecond")
+            self.assertEqual(table.cell(2, 2).text, "13")
+            self.assertEqual([cell.text for cell in invalid.rows[1].cells], ["Keep", "Both"])
+            self.assertEqual(invalid.cell(0, 0).text, "A")
+
     def test_merge_export_svg_isolation_and_no_default_page_break(self) -> None:
         import base64
         import io

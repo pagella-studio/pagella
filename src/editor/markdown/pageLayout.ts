@@ -302,12 +302,13 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
       existingGap += rowGap(row);
       return start;
     });
-    const labels = Array.from(rows[0]?.querySelectorAll("th") ?? [], th => ({
+    const repeatHeader = !el.querySelector("table[data-pg-cross-head]");
+    const labels = Array.from(repeatHeader ? rows[0]?.querySelectorAll("th:not([data-pg-covered-cell])") ?? [] : [], th => ({
       content: th.querySelector<HTMLElement>(".tbl-cell-view"),
       width: logicalRect(view, th.getBoundingClientRect()).width,
       align: th.getAttribute("align") || "",
     }));
-    const headerHeight = rows[0] ? logicalRect(view, rows[0].getBoundingClientRect()).height : 0;
+    const headerHeight = repeatHeader && rows[0] ? logicalRect(view, rows[0].getBoundingClientRect()).height : 0;
     const key = JSON.stringify([starts.map(n => Math.round(n * 4)),
       Array.from(breaks, ([index, widget]) => [index, widget.page, Math.round(widget.estimatedHeight * 4), widget.header, widget.footer, zoom]),
       labels.map(label => [label.content?.innerHTML, label.align, Math.round(label.width * 4)]), Math.round(headerHeight * 4)]);
@@ -662,9 +663,19 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
             const heights = cells.map(row => tableContentHeight(logicalRect(view, row.getBoundingClientRect()).height, rowGap(row)));
             const naturalTableHeight = tableContentHeight(logicalRect(view, table.getBoundingClientRect()).height, cells.reduce((sum, row) => sum + rowGap(row), 0));
             const padding = Math.max(0, (naturalTableHeight - heights.reduce((a, b) => a + b, 0)) / 2);
-            const rows: PaperRow[] = [{ from, height: padding + heights[0] + heights[1] }];
-            for (let i = 2; i < heights.length; i++)
-              rows.push({ from, height: heights[i] + (i === heights.length - 1 ? padding : 0), tableRow: i, repeatHeader: heights[0] });
+            const rows: PaperRow[] = [];
+            const extent = cells.map((row, i) => Math.min(cells.length, i + Math.max(1,
+              ...Array.from(row.querySelectorAll<HTMLTableCellElement>("td[rowspan],th[rowspan]"), cell => cell.rowSpan))));
+            for (let i = 0; i < heights.length;) {
+              let end = i === 0 ? 2 : i + 1;
+              for (let j = i; j < end; j++) end = Math.max(end, extent[j]);
+              const height = heights.slice(i, end).reduce((a, b) => a + b, 0)
+                + (i === 0 ? padding : 0) + (end === heights.length ? padding : 0);
+              rows.push(i === 0 ? { from, height } : {
+                from, height, tableRow: i, repeatHeader: table.hasAttribute("data-pg-cross-head") ? 0 : heights[0],
+              });
+              i = end;
+            }
             this.measured.set(from, { end, rows });
             continue;
           }

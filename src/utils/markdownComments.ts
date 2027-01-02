@@ -227,7 +227,9 @@ export function parseHtmlComments(markdown: string): MarkdownComment[] {
   });
 }
 
-/** `colwidths:` comments are table layout directives, never user annotations. */
+export const TABLE_SPANS_COMMENT = /^\s*<!-- table-spans: ((?:[0-9]{1,4},){3}[0-9]{1,4}(?:;(?:[0-9]{1,4},){3}[0-9]{1,4})*) -->\s*$/;
+
+/** Table layout directives are not user annotations. */
 export function isLayoutComment(comment: MarkdownComment): boolean {
-  return /^\s*colwidths\s*:/i.test(comment.content);
+  return /^\s*colwidths\s*:/i.test(comment.content) || TABLE_SPANS_COMMENT.test(`<!-- ${comment.content} -->`);
 }

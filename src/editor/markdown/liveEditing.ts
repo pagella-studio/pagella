@@ -14,7 +14,7 @@ import { displayRanges, editing, needsWindowing, visibleTokens, type LiveToken }
 import { parseColWidthsComment, tableColumnResize } from "./tableColWidths";
 import { tableCellMath } from "./tableCellMath";
 import { captionTitleRange, captionTitleText } from "./captionEdit";
-import { isLayoutComment, parseHtmlComments, type MarkdownComment } from "../../utils/markdownComments";
+import { isLayoutComment, parseHtmlComments, TABLE_SPANS_COMMENT, type MarkdownComment } from "../../utils/markdownComments";
 
 export const PAPER_CHANGE_EVENT = "pagella-paper-change";
 
@@ -659,6 +659,10 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
     "&.pg-live .tbl-table": {
       width: table.full_width ? "100%" : "auto", marginInline: "auto",
     },
+    "&.pg-live .tbl-table [data-pg-covered-cell]": { display: "none" },
+    "&.pg-live .tbl-table[data-pg-cross-head] > thead, &.pg-live .tbl-table[data-pg-cross-head] > tbody": {
+      display: "contents",
+    },
     "&.pg-live .tbl-table .tbl-cell": {
       padding: "0", paddingTop: "var(--pg-row-gap, 0px)", textAlign: table.align ?? "center", verticalAlign: "middle",
       ...(table.style === "three_line" ? { borderWidth: "0" } : {}),
@@ -667,7 +671,9 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
       // Keep the top and bottom rules on the actual first and last rows.
       // Table-level borders do not move when pagination shifts rows down.
       "&.pg-live .tbl-table .tbl-table-head .tbl-cell": { borderTop: "2px solid var(--pg-table-rule-color)" },
-      "&.pg-live .tbl-table .tbl-table-body .tbl-table-row:last-child .tbl-cell": { borderBottom: "2px solid var(--pg-table-rule-color)" },
+      "&.pg-live .tbl-table .tbl-table-body .tbl-table-row:last-child .tbl-cell, &.pg-live .tbl-table .tbl-cell[data-pg-span-bottom]": {
+        borderBottom: "2px solid var(--pg-table-rule-color)",
+      },
     } : {}),
     // The table extension has separate read and edit surfaces. Apply Word's
     // cell margins once so entering a cell doesn't move the rows below it.
@@ -1146,6 +1152,14 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
         }
       }
       if (pos > line.to) continue;
+      if (!blocked && TABLE_SPANS_COMMENT.test(line.text)) {
+        if (!editing(state, view.hasFocus, line.from, line.to)) {
+          lineClass(line.from, "pg-separator");
+          ranges.push(Decoration.replace({}).range(line.from, line.to));
+        }
+        pos = line.to + 1;
+        continue;
+      }
       if (lineComments) {
         for (const comment of lineComments) {
           if (comment.standalone) {

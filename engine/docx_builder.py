@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape as xml_escape
 
 from recognition import CAP, GROUP_CAP, REF, SECTION, Recognition, figure_panels, unpack_reference
+from md_preprocess import TABLE_CELL_BREAK, TABLE_SPANS_MARKER_RE
 from docx import Document
 from docx.enum.section import WD_ORIENT
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
@@ -2912,6 +2913,58 @@ def _apply_omml_math_styles(
                 c_el.set(qn("w:val"), target_color_hex)
 
 
+def _restore_table_structure(table):
+    """Turn pipe-table layout metadata into real Word cells and line breaks."""
+    spans = []
+    for text in table._tbl.xpath(".//w:t"):
+        value = text.text or ""
+        marker = TABLE_SPANS_MARKER_RE.match(value)
+        if marker:
+            spans = [tuple(map(int, item.split("X"))) for item in marker[1].split("Z")]
+            text.text = value[marker.end():]
+            value = text.text
+        if TABLE_CELL_BREAK in value:
+            first, *rest = value.split(TABLE_CELL_BREAK)
+            text.text = first
+            previous = text
+            for part in rest:
+                br = OxmlElement("w:br")
+                next_text = deepcopy(text)
+                next_text.text = part
+                next_text.set(qn("xml:space"), "preserve")
+                previous.addnext(br)
+                br.addnext(next_text)
+                previous = next_text
+    if not spans:
+        return
+
+    rows = [row.cells for row in table.rows]
+    occupied = set()
+    merges = []
+    for span in spans:
+        if len(span) != 4:
+            return
+        r, c, height, width = span
+        if not height or not width or height * width > 5000 or r + height > len(rows):
+            return
+        if any(c + width > len(row) for row in rows[r:r + height]):
+            return
+        area = {(y, x) for y in range(r, r + height) for x in range(c, c + width)}
+        if area & occupied or any(
+            any((node.text or "").strip() or node.tag != qn("w:t")
+                for node in rows[y][x]._tc.xpath(".//w:t | .//w:drawing | .//m:oMath | .//w:br"))
+            for y, x in area - {(r, c)}
+        ):
+            return
+        occupied.update(area)
+        merges.append((rows[r][c], rows[r + height - 1][c + width - 1]))
+    for first, last in merges:
+        first.merge(last)
+    if any(span[0] == 0 and span[2] > 1 for span in spans):
+        for repeat in table.rows[0]._tr.xpath("./w:trPr/w:tblHeader"):
+            repeat.getparent().remove(repeat)
+
+
 def postprocess_docx(
     docx_path: Path,
     rules: Dict[str, Any],
@@ -3208,6 +3261,7 @@ def postprocess_docx(
         col_pct = table_colwidths[data_table_idx] if data_table_idx < len(table_colwidths) else None
         data_table_idx += 1
         _format_table(table, rules, content_width_twips, col_widths_pct=col_pct)
+        _restore_table_structure(table)
 
     # 3. Scale & align images + captions, and embed native original .svg vectors alongside PNG fallbacks
     _scale_images(

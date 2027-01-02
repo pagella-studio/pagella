@@ -69,7 +69,7 @@ export function findTableColWidthsLine(
   const prev = doc.line(tableLineNumber - 1).text;
   const direct = parseColWidthsComment(prev);
   if (direct) return { lineNumber: tableLineNumber - 1, widths: direct };
-  if (prev.trim() === "" && tableLineNumber > 2) {
+  if ((prev.trim() === "" || /^\s*<!-- table-spans:/.test(prev)) && tableLineNumber > 2) {
     const prev2 = doc.line(tableLineNumber - 2).text;
     const spaced = parseColWidthsComment(prev2);
     if (spaced) return { lineNumber: tableLineNumber - 2, widths: spaced };
