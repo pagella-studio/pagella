@@ -1222,6 +1222,68 @@ class EngineTemplateTests(unittest.TestCase):
             last_cx = next(g4.cell(2, 0)._tc.iter(qn("wp:extent"))).get("cx")
             self.assertEqual(last_cx, first_cx)
 
+    def test_italic_highlight_mask_and_ordered_list_styles_export_to_word(self) -> None:
+        cases = {
+            "decimal": ("decimal", "%1."),
+            "circled": ("decimalEnclosedCircle", "%1"),
+            "paren": ("decimal", "(%1)"),
+            "full_paren": ("decimal", "（%1）"),
+            "bracket": ("decimal", "[%1]"),
+            "lower_alpha": ("lowerLetter", "%1."),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "styles.md"
+            src.write_text(
+                "# 样式测试\n\n"
+                "正文含 *斜体文字* 与 ==默认遮罩== 以及 <mark style=\"background-color: #BBF7D0\">绿色遮罩</mark>。\n\n"
+                "1. 第一项\n2. 第二项\n\n"
+                "- 无序项一\n- 无序项二\n",
+                encoding="utf-8",
+            )
+            pandoc = find_pandoc()
+            for style_key, (expected_fmt, expected_lvl) in cases.items():
+                rules = default_md_to_word_rules()
+                rules["heading_auto_number"] = False
+                rules["list"] = {"ordered_style": style_key}
+                out = root / f"styles-{style_key}.docx"
+                convert_md_to_docx(src, out, rules, pandoc)
+                doc = Document(out)
+
+                if style_key == "decimal":
+                    italic_runs = [r for p in doc.paragraphs for r in p.runs if r.italic]
+                    self.assertIn("斜体文字", [r.text for r in italic_runs])
+
+                    shd_fills = {}
+                    for p in doc.paragraphs:
+                        for r in p.runs:
+                            shd = r._r.find(f"./{qn('w:rPr')}/{qn('w:shd')}")
+                            if shd is not None:
+                                shd_fills[r.text] = shd.get(qn("w:fill"))
+                    self.assertEqual(shd_fills.get("默认遮罩"), "FEF08A")
+                    self.assertEqual(shd_fills.get("绿色遮罩"), "BBF7D0")
+                    all_text = "\n".join(p.text for p in doc.paragraphs)
+                    self.assertNotIn("PGHLSTART", all_text)
+                    self.assertNotIn("PGHLEND", all_text)
+
+                num_root = doc.part.numbering_part._element
+                matched_ordered = False
+                found_bullet = False
+                for abs_el in num_root.findall(qn("w:abstractNum")):
+                    for lvl_el in abs_el.findall(qn("w:lvl")):
+                        if lvl_el.get(qn("w:ilvl")) != "0":
+                            continue
+                        nf = lvl_el.find(qn("w:numFmt"))
+                        lt = lvl_el.find(qn("w:lvlText"))
+                        if nf is None:
+                            continue
+                        if nf.get(qn("w:val")) == "bullet":
+                            found_bullet = True
+                        elif nf.get(qn("w:val")) == expected_fmt and lt is not None and lt.get(qn("w:val")) == expected_lvl:
+                            matched_ordered = True
+                self.assertTrue(matched_ordered, f"Missing ordered numbering {expected_fmt}/{expected_lvl} for {style_key}")
+                self.assertTrue(found_bullet, "Bullet list should remain untouched")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

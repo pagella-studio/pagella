@@ -5,6 +5,7 @@ import { RibbonGroup, SpacingField } from "../../../components/RibbonControls";
 import { SelectMenu } from "../../../components/SelectMenu";
 import { useI18n } from "../../../i18n";
 import type { RibbonTabContext } from "../../../types";
+import { ORDERED_LIST_STYLES, normalizeOrderedListStyle, type OrderedListStyle } from "../../../utils/orderedList";
 
 export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPreset, resizeGroupWidth }: RibbonTabContext) {
   const { t } = useI18n();
@@ -221,6 +222,31 @@ export function BodyRibbon({ activeMdPreset, fonts, groupWidths, onUpdateMdPrese
               })}
             </div>
           </div>
+        </div>
+      </RibbonGroup>
+
+      <RibbonGroup
+        groupKey="md_list"
+        label={t("mord.ribbon.numbering")}
+        minWidth={128}
+        maxWidth={180}
+        customWidth={groupWidths["md_list"]}
+        onResizeWidth={resizeGroupWidth}
+      >
+        <div className="flex w-full min-w-0 flex-col gap-1">
+          <span className="text-[11px] leading-none text-(--text-secondary)">{t("editor.cmd.orderedListStyle")}</span>
+          <SelectMenu
+            value={normalizeOrderedListStyle(activeMdPreset.list?.ordered_style)}
+            options={ORDERED_LIST_STYLES.map((item) => ({ value: item.value, label: item.label }))}
+            onChange={(next) =>
+              onUpdateMdPreset({
+                ...activeMdPreset,
+                list: { ...activeMdPreset.list, ordered_style: next as OrderedListStyle },
+              })
+            }
+            ariaLabel={t("editor.cmd.orderedListStyle")}
+            className="h-8 w-full min-w-0 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px] text-(--text-primary) focus:outline-none focus-visible:border-(--pagella-accent)"
+          />
         </div>
       </RibbonGroup>
     </>

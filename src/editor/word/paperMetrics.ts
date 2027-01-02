@@ -36,6 +36,22 @@ export function lastNonBlankLineNumber(doc: LineReadableDoc): number {
 }
 
 /**
+ * Whether a blank line should inherit `pg-hard-break` (no first-line indent)
+ * so the caret sits at the same column before and after the user starts typing.
+ * Matches Pandoc's `+hard_line_breaks` export: a single newline after a plain
+ * paragraph line is a continuation line, whereas a blank line starts a new paragraph.
+ */
+export function isBlankContinuationLine(
+  doc: LineReadableDoc,
+  lineNumber: number,
+  isPlain: (text: string) => boolean,
+): boolean {
+  if (lineNumber <= 1 || lineNumber > doc.lines) return false;
+  if (doc.line(lineNumber).text.trim() !== "") return false;
+  return isPlain(doc.line(lineNumber - 1).text);
+}
+
+/**
  * Only the first blank line between two non-blank lines acts as a collapsed
  * Markdown paragraph separator. Consecutive extra blank lines (2nd+) and
  * trailing blank lines at EOF keep normal body line height so Enter works
@@ -49,6 +65,51 @@ export function isParagraphSeparatorBlankLine(
   if (lineNumber <= 1 || lineNumber >= lastNonBlank) return false;
   if (doc.line(lineNumber).text.trim() !== "") return false;
   return doc.line(lineNumber - 1).text.trim() !== "";
+}
+
+/**
+ * Keep paragraph separators collapsed around the caret so Word-style `Enter`
+ * (which inserts `\n\n` to start a new paragraph with first-line indent) drops
+ * visually by a single line without expanding surrounding blank separators.
+ */
+export function shouldCollapseSeparatorBlankLine(
+  doc: LineReadableDoc,
+  lineNumber: number,
+  lastNonBlank: number,
+  activeEmptyLine: number | null,
+): boolean {
+  if (isParagraphSeparatorBlankLine(doc, lineNumber, lastNonBlank)) return true;
+  if (lineNumber <= 1 || lineNumber > doc.lines) return false;
+  if (doc.line(lineNumber).text.trim() !== "") return false;
+  // First blank line after the last non-blank line acts as the paragraph
+  // separator whenever another line follows it (`A\n\n`, `A\n\n\n`).
+  if (
+    lastNonBlank >= 1 &&
+    lineNumber === lastNonBlank + 1 &&
+    lineNumber < doc.lines &&
+    activeEmptyLine !== lineNumber
+  ) {
+    return true;
+  }
+  if (activeEmptyLine !== null) {
+    // `A\n|\n\nB` (caret on blank line above existing separator)
+    if (
+      lineNumber === activeEmptyLine + 1 &&
+      lineNumber < lastNonBlank &&
+      ((lineNumber > 2 && doc.line(lineNumber - 2).text.trim() !== "") ||
+        doc.line(lineNumber + 1).text.trim() !== "")
+    ) {
+      return true;
+    }
+    // `A\n\n|` (caret on brand-new paragraph line immediately after `\n\n`)
+    if (
+      lineNumber === activeEmptyLine - 1 &&
+      doc.line(lineNumber - 1).text.trim() !== ""
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function paperMetrics(page: MdToWordRules["page"]) {

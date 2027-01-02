@@ -119,6 +119,7 @@ export const enMord: Record<keyof typeof zhMord, string> = {
   "mord.ribbon.marginLeft": "Left",
   "mord.ribbon.marginRight": "Right",
   "mord.ribbon.headerFooterGroup": "Header & Page Numbers",
+  "mord.ribbon.show": "Show",
   "mord.ribbon.header": "Header",
   "mord.ribbon.headerTextAria": "Header text",
   "mord.ribbon.headerAlignAria": "Header alignment",

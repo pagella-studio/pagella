@@ -41,8 +41,8 @@ import type {
 } from "../types";
 import { CORE_PLUGINS } from "./builtinPlugins";
 import { LEGACY_EDITOR_COMMAND_IDS, EDITOR_COMMAND_NAMESPACE, completeMath, registerMarkdownEditorCommands } from "../editor/markdown/markdownEditorCommands";
-import { QUICK_OPEN_COMMAND_ID } from "./quickOpen/QuickOpenModal";
-import { MERGE_EXPORT_OPEN_COMMAND, WORD_COMMAND_NAMESPACE, wordTools } from "../editor/word/wordCommands";
+import { QUICK_OPEN_DIALOG_ID } from "./quickOpen/QuickOpenModal";
+import { MERGE_EXPORT_OPEN_COMMAND, wordTools } from "../editor/word/wordCommands";
 import type { BuiltinWorkspaceTab, DomWorkspaceTab, EditorPanelContribution, EditorToolContribution, EditorToolRequest, WorkspaceTabContribution } from "./workspaceTabs";
 import { normalizeShortcut } from "./shortcuts";
 import { BIBLIOGRAPHY_COMMAND_ID, CAPTION_REFERENCE_COMMAND_ID } from "./crossReference/commandIds";
@@ -446,10 +446,16 @@ export interface CoreSettingsPage {
 export interface DomSettingsPage {
   id: string;
   label: string;
-  keywords?: string;
+  keywords?: string | string[];
   before?: string;
   after?: string;
   render: (container: HTMLElement) => void | (() => void);
+}
+
+function normalizeSettingsKeywords(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.filter((item) => typeof item === "string" && item.trim()).join(" ");
+  return "";
 }
 
 export interface RailContentContext {
@@ -807,10 +813,18 @@ export function activateEnabledPlugins(
       },
       export: {
         runWordExport: () => bridge.runWordExport(),
-        openMergeExport: () => { executeRegisteredCommand(MERGE_EXPORT_OPEN_COMMAND); },
+        openMergeExport: () => {
+          if (dialogs.some((dialog) => dialog.id === MERGE_EXPORT_OPEN_COMMAND)) {
+            bridge.openPluginDialog(MERGE_EXPORT_OPEN_COMMAND);
+          }
+        },
       },
       ui: {
-        openQuickOpen: () => { executeRegisteredCommand(QUICK_OPEN_COMMAND_ID); },
+        openQuickOpen: () => {
+          if (dialogs.some((dialog) => dialog.id === QUICK_OPEN_DIALOG_ID)) {
+            bridge.openPluginDialog(QUICK_OPEN_DIALOG_ID, true);
+          }
+        },
         openCrossRefPicker: (mode) => {
           executeRegisteredCommand(mode === "bibliography" ? BIBLIOGRAPHY_COMMAND_ID : CAPTION_REFERENCE_COMMAND_ID);
         },
@@ -1132,7 +1146,7 @@ export function activateEnabledPlugins(
           const entry: CoreSettingsPage = {
             id,
             label: manifest.name,
-            keywords: domPage.keywords,
+            keywords: normalizeSettingsKeywords(domPage.keywords),
             before: domPage.before,
             after: domPage.after,
             domRender: domPage.render,
@@ -1267,7 +1281,6 @@ export function activateEnabledPlugins(
   });
   editorCompletionSources.push(completeMath);
   const word = wordTools(bridge);
-  commandBindings(WORD_COMMAND_NAMESPACE, "Pagella", true).registerCmd(word.mergeCommand);
   dialogs.push(word.dialog);
   previewActions.push(word.mergeAction);
   settingsPages.push(word.templates);

@@ -8,7 +8,6 @@ import {
   insertCaption,
   insertImage,
   insertMarkdownTable,
-  setBodyParagraph,
   toggleBlockMath,
   toggleHeadingLevel,
   toggleInlineWrap,
@@ -85,8 +84,8 @@ export function registerMarkdownEditorCommands(api: EditorCommands) {
     });
   };
 
-  register("body", "editor.cmd.body", "", setBodyParagraph, true);
   register("bold", "editor.cmd.bold", "Ctrl+B", (view) => toggleInlineWrap(view, "**", "**"), true);
+  register("italic", "editor.cmd.italic", "Ctrl+I", (view) => toggleInlineWrap(view, "*", "*"), true);
   register("comment", "editor.cmd.comment", "Ctrl+/", (view) => { insertMarkdownComment(view); }, true);
 
   for (const level of HEADING_LEVELS) {

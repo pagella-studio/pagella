@@ -15,7 +15,7 @@ export function MarkdownDocumentEditor({ tab, onSaved, ...props }: MarkdownDocum
       {...props}
       tabKey={tab.dockId ?? tab.id}
       value={tab.content}
-      startInBody={tab.isVirtual && tab.content === "# " + tab.stem + "\n\n"}
+      startInBody={tab.isVirtual && (tab.content === "# " + tab.stem + "\n" || tab.content === "# " + tab.stem + "\n\n")}
       onChange={(content) => changeMarkdown(content, tab.id)}
       onSave={() => {
         void save(tab.id).then((saved) => { if (saved) onSaved(); });

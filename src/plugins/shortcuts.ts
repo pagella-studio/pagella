@@ -1,6 +1,8 @@
 import type { EditorView } from "@codemirror/view";
 import type { PluginEditorCommand } from "../types";
 import { recognition, resolveRecognition, type Recognition } from "../utils/recognition";
+import { computeClearHighlightChanges, findHighlightSpans, DEFAULT_HIGHLIGHT_COLOR, normalizeHighlightHex } from "../utils/markdownHighlight";
+export { computeClearHighlightChanges };
 import { t } from "../i18n";
 
 const MOD_ORDER = ["Ctrl", "Alt", "Shift", "Meta"] as const;
@@ -271,6 +273,124 @@ export function toggleInlineWrap(
       ? { anchor: sel.from + oLen, head: sel.from + oLen + selected.length }
       : { anchor: sel.from + oLen },
   });
+  view.focus();
+  return true;
+}
+
+/**
+ * Apply, replace, or clear a text color mask (highlight background) on the selection.
+ * Passing `color === null` clears every overlapping `<mark>` or `==...==` highlight
+ * across single-line or multi-line selections (splitting partial overlaps like Word).
+ */
+export function applyTextHighlight(
+  view: EditorView,
+  color: string | null = DEFAULT_HIGHLIGHT_COLOR,
+): boolean {
+  const { state } = view;
+  const sel = state.selection.main;
+  const doc = state.doc;
+
+  if (color === null) {
+    const changes = computeClearHighlightChanges(doc, sel.from, sel.to);
+    if (changes.length > 0) {
+      view.dispatch({ changes, userEvent: "input" });
+    }
+    view.focus();
+    return changes.length > 0;
+  }
+
+  const line = doc.lineAt(sel.from);
+  const sameLine = doc.lineAt(sel.to).number === line.number;
+
+  if (sameLine) {
+    const spans = findHighlightSpans(line.text, line.from);
+    const hit = spans.find(
+      (s) =>
+        (sel.empty && sel.from >= s.from && sel.from <= s.to) ||
+        (!sel.empty && sel.from <= s.to && sel.to >= s.from && sel.from >= s.from && sel.to <= s.to) ||
+        (!sel.empty && sel.from === s.openEnd && sel.to === s.closeStart),
+    );
+    if (hit) {
+      const inner = doc.sliceString(hit.openEnd, hit.closeStart);
+      if (normalizeHighlightHex(color) === hit.color && sel.from >= hit.openEnd && sel.to <= hit.closeStart) {
+        view.dispatch({
+          changes: { from: hit.from, to: hit.to, insert: inner },
+          selection: { anchor: hit.from, head: hit.from + inner.length },
+          userEvent: "input",
+        });
+        view.focus();
+        return true;
+      }
+      const hex = normalizeHighlightHex(color);
+      const open = `<mark style="background-color: ${hex}">`;
+      const close = "</mark>";
+      const insert = `${open}${inner}${close}`;
+      view.dispatch({
+        changes: { from: hit.from, to: hit.to, insert },
+        selection: { anchor: hit.from + open.length, head: hit.from + open.length + inner.length },
+        userEvent: "input",
+      });
+      view.focus();
+      return true;
+    }
+  }
+
+  const hex = normalizeHighlightHex(color);
+  const selected = doc.sliceString(sel.from, sel.to);
+  const open = `<mark style="background-color: ${hex}">`;
+  const close = "</mark>";
+  const insert = `${open}${selected}${close}`;
+  view.dispatch({
+    changes: { from: sel.from, to: sel.to, insert },
+    selection: selected
+      ? { anchor: sel.from + open.length, head: sel.from + open.length + selected.length }
+      : { anchor: sel.from + open.length },
+    userEvent: "input",
+  });
+  view.focus();
+  return true;
+}
+
+/** Toggle ordered (numbered) list prefix `1. `, `2. `, ... on all lines touched by the selection. */
+export function toggleOrderedList(view: EditorView): boolean {
+  const { state } = view;
+  const sel = state.selection.main;
+  const startLine = state.doc.lineAt(sel.from).number;
+  const endLine = state.doc.lineAt(sel.to).number;
+  const lines = Array.from({ length: endLine - startLine + 1 }, (_, idx) => state.doc.line(startLine + idx));
+  const nonEmpty = lines.filter((line) => line.text.trim().length > 0);
+  const targets = nonEmpty.length > 0 ? nonEmpty : lines;
+  const allOrdered = targets.every((line) => /^\s*\d+[.)]\s+/.test(line.text));
+  const changes: Array<{ from: number; to: number; insert: string }> = [];
+
+  if (allOrdered) {
+    for (const line of targets) {
+      const m = /^(\s*)\d+[.)]\s+/.exec(line.text);
+      if (m) {
+        changes.push({ from: line.from + m[1].length, to: line.from + m[0].length, insert: "" });
+      }
+    }
+  } else {
+    let index = 1;
+    // Continue numbering from an immediately preceding ordered list item
+    if (startLine > 1) {
+      const prev = /^\s*(\d+)[.)]\s+/.exec(state.doc.line(startLine - 1).text);
+      if (prev) index = Number(prev[1]) + 1;
+    }
+    for (const line of targets) {
+      const existing = /^(\s*)(?:#{1,6}\s+|>\s*|[-+*]\s+|\d+[.)]\s+)/.exec(line.text);
+      const prefix = `${index}. `;
+      index += 1;
+      if (existing) {
+        changes.push({ from: line.from + existing[1].length, to: line.from + existing[0].length, insert: prefix });
+      } else {
+        const leading = /^(\s*)/.exec(line.text)?.[1].length ?? 0;
+        changes.push({ from: line.from + leading, to: line.from + leading, insert: prefix });
+      }
+    }
+  }
+
+  if (changes.length > 0) view.dispatch({ changes, userEvent: "input" });
   view.focus();
   return true;
 }

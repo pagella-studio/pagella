@@ -93,31 +93,20 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
       </RibbonGroup>
 
       <RibbonGroup
-        groupKey="md_hf"
-        label={t("mord.ribbon.headerFooterGroup")}
-        minWidth={
-          activeMdPreset.header_footer.show_header ||
-          activeMdPreset.header_footer.show_page_number
-            ? 240
-            : 196
-        }
-        grow={
-          activeMdPreset.header_footer.show_header ||
-          activeMdPreset.header_footer.show_page_number
-        }
-        customWidth={groupWidths["md_hf"]}
+        groupKey="md_header"
+        label={t("mord.ribbon.header")}
+        minWidth={280}
+        maxWidth={440}
+        grow
+        customWidth={groupWidths["md_header"]}
         onResizeWidth={resizeGroupWidth}
       >
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+        <div className="flex w-full min-w-0 items-center gap-1.5">
           <MiniToggle
-            stretch={
-              !activeMdPreset.header_footer.show_header &&
-              !activeMdPreset.header_footer.show_page_number
-            }
-            label={t("mord.ribbon.header")}
+            label={t("mord.ribbon.show")}
+            title={t("mord.ribbon.header")}
             active={activeMdPreset.header_footer.show_header}
             onClick={() => {
-              resizeGroupWidth("md_hf", undefined);
               onUpdateMdPreset({
                 ...activeMdPreset,
                 header_footer: {
@@ -127,70 +116,77 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
               });
             }}
           />
-          {activeMdPreset.header_footer.show_header && (
-            <>
-              <input
-                type="text"
-                aria-label={t("mord.ribbon.headerTextAria")}
-                value={activeMdPreset.header_footer.header_text}
-                onChange={(e) =>
-                  onUpdateMdPreset({
-                    ...activeMdPreset,
-                    header_footer: {
-                      ...activeMdPreset.header_footer,
-                      header_text: e.target.value,
-                    },
-                  })
-                }
-                placeholder="{title} {date}"
-                className="h-8 flex-1 min-w-[78px] rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px]"
-              />
-              <div role="group" aria-label={t("mord.ribbon.headerAlignAria")} className="flex rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-0.5 h-8 items-center shrink-0">
-                {([
-                  ["left", t("mord.ribbon.headerAlignLeft"), AlignLeft],
-                  ["center", t("mord.ribbon.headerAlignCenter"), AlignCenter],
-                  ["right", t("mord.ribbon.headerAlignRight"), AlignRight],
-                ] as const).map(([val, title, Icon]) => {
-                  const curAlign = activeMdPreset.header_footer.header_align || "right";
-                  const pressed = curAlign === val;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      aria-label={title}
-                      aria-pressed={pressed}
-                      title={title}
-                      onClick={() =>
-                        onUpdateMdPreset({
-                          ...activeMdPreset,
-                          header_footer: {
-                            ...activeMdPreset.header_footer,
-                            header_align: val,
-                          },
-                        })
-                      }
-                      className={`w-6 h-full rounded-(--pagella-radius-sm) cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
-                        pressed
-                          ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
-                          : "text-(--text-secondary) hover:text-(--text-primary)"
-                      }`}
-                    >
-                      <Icon aria-hidden="true" className="w-3.5 h-3.5" />
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-          <MiniToggle
-            stretch={
-              !activeMdPreset.header_footer.show_header &&
-              !activeMdPreset.header_footer.show_page_number
+          <input
+            type="text"
+            aria-label={t("mord.ribbon.headerTextAria")}
+            disabled={!activeMdPreset.header_footer.show_header}
+            value={activeMdPreset.header_footer.header_text}
+            onChange={(e) =>
+              onUpdateMdPreset({
+                ...activeMdPreset,
+                header_footer: {
+                  ...activeMdPreset.header_footer,
+                  header_text: e.target.value,
+                },
+              })
             }
-            label={t("mord.ribbon.pageNumber")}
+            placeholder="{title} {date}"
+            className="h-8 flex-1 min-w-[84px] rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px] disabled:opacity-45 disabled:cursor-default focus:outline-none focus-visible:border-(--pagella-accent)"
+          />
+          <div role="group" aria-label={t("mord.ribbon.headerAlignAria")} className={`flex rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-0.5 h-8 items-center shrink-0 ${activeMdPreset.header_footer.show_header ? "" : "opacity-45"}`}>
+            {([
+              ["left", t("mord.ribbon.headerAlignLeft"), AlignLeft],
+              ["center", t("mord.ribbon.headerAlignCenter"), AlignCenter],
+              ["right", t("mord.ribbon.headerAlignRight"), AlignRight],
+            ] as const).map(([val, title, Icon]) => {
+              const curAlign = activeMdPreset.header_footer.header_align || "right";
+              const pressed = curAlign === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  disabled={!activeMdPreset.header_footer.show_header}
+                  aria-label={title}
+                  aria-pressed={pressed}
+                  title={title}
+                  onClick={() =>
+                    onUpdateMdPreset({
+                      ...activeMdPreset,
+                      header_footer: {
+                        ...activeMdPreset.header_footer,
+                        header_align: val,
+                      },
+                    })
+                  }
+                  className={`w-6 h-full rounded-(--pagella-radius-sm) cursor-pointer disabled:cursor-default flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
+                    pressed
+                      ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                      : "text-(--text-secondary) hover:text-(--text-primary)"
+                  }`}
+                >
+                  <Icon aria-hidden="true" className="w-3.5 h-3.5" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </RibbonGroup>
+
+      <RibbonGroup
+        groupKey="md_page_number"
+        label={t("mord.ribbon.pageNumber")}
+        minWidth={320}
+        maxWidth={460}
+        grow
+        customWidth={groupWidths["md_page_number"]}
+        onResizeWidth={resizeGroupWidth}
+      >
+        <div className="flex w-full min-w-0 items-center gap-1.5">
+          <MiniToggle
+            label={t("mord.ribbon.show")}
+            title={t("mord.ribbon.pageNumber")}
             active={activeMdPreset.header_footer.show_page_number}
             onClick={() => {
-              resizeGroupWidth("md_hf", undefined);
               onUpdateMdPreset({
                 ...activeMdPreset,
                 header_footer: {
@@ -200,69 +196,63 @@ export function PageRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
               });
             }}
           />
-          {activeMdPreset.header_footer.show_page_number && (
-            <>
-              <SelectMenu
-                value={activeMdPreset.header_footer.page_number_format}
-                options={[
-                  { value: "of_total", label: t("mord.ribbon.pageNumberOfTotal") },
-                  { value: "dash", label: "— 1 —" },
-                  { value: "simple", label: "1" },
-                ]}
-                onChange={(next) =>
-                  onUpdateMdPreset({
-                    ...activeMdPreset,
-                    header_footer: {
-                      ...activeMdPreset.header_footer,
-                      page_number_format: next as "simple" | "of_total" | "dash",
-                    },
-                  })
-                }
-                ariaLabel={t("mord.ribbon.pageNumberFormatAria")}
-                className="h-8 flex-1 min-w-[78px] rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px] text-(--text-primary) focus:outline-none focus-visible:border-(--pagella-accent)"
-              />
-              <div role="group" aria-label={t("mord.ribbon.pageNumberAlignAria")} className="flex rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-0.5 h-8 items-center shrink-0">
-                {([
-                  ["left", t("mord.ribbon.pageNumberAlignLeft"), AlignLeft],
-                  ["center", t("mord.ribbon.pageNumberAlignCenter"), AlignCenter],
-                  ["right", t("mord.ribbon.pageNumberAlignRight"), AlignRight],
-                ] as const).map(([val, title, Icon]) => {
-                  const curAlign = activeMdPreset.header_footer.page_number_align || "center";
-                  const pressed = curAlign === val;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      aria-label={title}
-                      aria-pressed={pressed}
-                      title={title}
-                      onClick={() =>
-                        onUpdateMdPreset({
-                          ...activeMdPreset,
-                          header_footer: {
-                            ...activeMdPreset.header_footer,
-                            page_number_align: val,
-                          },
-                        })
-                      }
-                      className={`w-6 h-full rounded-(--pagella-radius-sm) cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
-                        pressed
-                          ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
-                          : "text-(--text-secondary) hover:text-(--text-primary)"
-                      }`}
-                    >
-                      <Icon aria-hidden="true" className="w-3.5 h-3.5" />
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-          <MiniToggle
-            stretch={
-              !activeMdPreset.header_footer.show_header &&
-              !activeMdPreset.header_footer.show_page_number
+          <SelectMenu
+            disabled={!activeMdPreset.header_footer.show_page_number}
+            value={activeMdPreset.header_footer.page_number_format}
+            options={[
+              { value: "of_total", label: t("mord.ribbon.pageNumberOfTotal") },
+              { value: "dash", label: "— 1 —" },
+              { value: "simple", label: "1" },
+            ]}
+            onChange={(next) =>
+              onUpdateMdPreset({
+                ...activeMdPreset,
+                header_footer: {
+                  ...activeMdPreset.header_footer,
+                  page_number_format: next as "simple" | "of_total" | "dash",
+                },
+              })
             }
+            ariaLabel={t("mord.ribbon.pageNumberFormatAria")}
+            className="h-8 flex-1 min-w-[84px] rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) px-2 text-[12px] text-(--text-primary) disabled:opacity-45 disabled:cursor-default focus:outline-none focus-visible:border-(--pagella-accent)"
+          />
+          <div role="group" aria-label={t("mord.ribbon.pageNumberAlignAria")} className={`flex rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--surface-0) p-0.5 h-8 items-center shrink-0 ${activeMdPreset.header_footer.show_page_number ? "" : "opacity-45"}`}>
+            {([
+              ["left", t("mord.ribbon.pageNumberAlignLeft"), AlignLeft],
+              ["center", t("mord.ribbon.pageNumberAlignCenter"), AlignCenter],
+              ["right", t("mord.ribbon.pageNumberAlignRight"), AlignRight],
+            ] as const).map(([val, title, Icon]) => {
+              const curAlign = activeMdPreset.header_footer.page_number_align || "center";
+              const pressed = curAlign === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  disabled={!activeMdPreset.header_footer.show_page_number}
+                  aria-label={title}
+                  aria-pressed={pressed}
+                  title={title}
+                  onClick={() =>
+                    onUpdateMdPreset({
+                      ...activeMdPreset,
+                      header_footer: {
+                        ...activeMdPreset.header_footer,
+                        page_number_align: val,
+                      },
+                    })
+                  }
+                  className={`w-6 h-full rounded-(--pagella-radius-sm) cursor-pointer disabled:cursor-default flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--pagella-accent) ${
+                    pressed
+                      ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                      : "text-(--text-secondary) hover:text-(--text-primary)"
+                  }`}
+                >
+                  <Icon aria-hidden="true" className="w-3.5 h-3.5" />
+                </button>
+              );
+            })}
+          </div>
+          <MiniToggle
             label={t("mord.ribbon.differentFirstPage")}
             title={t("mord.ribbon.differentFirstPageTitle")}
             active={activeMdPreset.header_footer.different_first_page}

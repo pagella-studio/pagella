@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronRight, ExternalLink, FolderOpen, Monitor, Moon, Settings, Sun } from "lucide-react";
+import { ArrowUpCircle, ChevronRight, ExternalLink, FolderOpen, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { version as appVersion } from "../../package.json";
 import { useI18n } from "../i18n";
 import type { EditorTab, EngineHealth, PluginPreviewToolbarItem, PluginStatusBarItem, ThemeMode, WorkspaceNode } from "../types";
@@ -18,6 +18,9 @@ interface StatusBarProps {
   workspaceTrees?: WorkspaceNode[];
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
+  hasUpdate?: boolean;
+  updateVersion?: string;
+  onOpenUpdates?: () => void;
   settingsActive?: boolean;
   onPreloadSettings?: () => void;
   onOpenSettings: () => void;
@@ -44,6 +47,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   workspaceTrees = [],
   theme,
   onThemeChange,
+  hasUpdate = false,
+  updateVersion,
+  onOpenUpdates,
   settingsActive,
   onPreloadSettings,
   onOpenSettings,
@@ -156,6 +162,24 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             {item.text}
           </button>
         ))}
+
+        {hasUpdate && onOpenUpdates && (
+          <button
+            type="button"
+            data-statusbar-update
+            onClick={onOpenUpdates}
+            title={
+              updateVersion
+                ? `${t("settings.updateAvailable")} (v${updateVersion})`
+                : t("settings.updateAvailable")
+            }
+            aria-label={t("settings.updateAvailable")}
+            className="inline-flex items-center gap-1 h-5.5 px-2 rounded-(--pagella-radius-sm) border border-(--border-subtle) bg-(--pagella-accent-fill) text-(--pagella-accent) hover:brightness-105 text-[11px] font-medium transition-colors cursor-pointer shrink-0 tabular-nums"
+          >
+            <ArrowUpCircle aria-hidden="true" className="w-3 h-3 shrink-0" />
+            <span>{updateVersion ? `v${updateVersion}` : t("settings.updateAvailable")}</span>
+          </button>
+        )}
 
         <span className="inline-flex items-center text-(--text-muted) tabular-nums">v{appVersion}</span>
 

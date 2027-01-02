@@ -23,11 +23,12 @@ export function needsWindowing(doc: EditorState["doc"]) {
 }
 
 export type LiveToken = {
-  kind: "hide" | "math" | "display" | "heading" | "quote" | "list" | "code" | "link" | "bullet" | "image";
+  kind: "hide" | "math" | "display" | "heading" | "quote" | "list" | "code" | "link" | "bullet" | "ordered" | "image" | "emphasis" | "strong";
   from: number;
   to: number;
   level?: number;
   number?: string;
+  value?: number;
 };
 
 export function editing(state: EditorState, focused: boolean, from: number, to: number) {
@@ -73,6 +74,8 @@ export function visibleTokens(state: EditorState, from: number, to: number, focu
       } else if (name === "StrongEmphasis" || name === "Emphasis" || name === "Strikethrough" || name === "InlineCode") {
         const first = node.node.firstChild, last = node.node.lastChild;
         if (name === "InlineCode") tokens.push({ kind: "code", from: start, to: end });
+        else if (name === "Emphasis") tokens.push({ kind: "emphasis", from: start, to: end });
+        else if (name === "StrongEmphasis") tokens.push({ kind: "strong", from: start, to: end });
         if (!active && first && last && first.from !== last.from) {
           hide(first.from, first.to);
           hide(last.from, last.to);
@@ -98,8 +101,24 @@ export function visibleTokens(state: EditorState, from: number, to: number, focu
         if (!editingCaret(state, focused, line.from, line.to)) hide(start, end);
       } else if (name === "ListMark") {
         const line = doc.lineAt(start);
+        const markText = doc.sliceString(start, end);
         tokens.push({ kind: "list", from: line.from, to: end });
-        if (/^[-+*]$/.test(doc.sliceString(start, end)) && !editingCaret(state, focused, line.from, line.to)) tokens.push({ kind: "bullet", from: start, to: end });
+        if (/^[-+*]$/.test(markText) && !editingCaret(state, focused, line.from, line.to)) {
+          tokens.push({ kind: "bullet", from: start, to: end });
+        } else if (/^\d+[.)]$/.test(markText) && !editingCaret(state, focused, start, end)) {
+          let itemNumber = Number(markText.slice(0, -1)) || 1;
+          const itemNode = node.node.parent;
+          const listNode = itemNode?.parent;
+          if (itemNode && listNode && listNode.name === "OrderedList") {
+            const items = listNode.getChildren("ListItem");
+            const firstMark = items[0]?.getChild("ListMark");
+            const firstText = firstMark ? doc.sliceString(firstMark.from, firstMark.to) : "";
+            const startNum = /^\d+[.)]$/.test(firstText) ? Number(firstText.slice(0, -1)) : 1;
+            const idx = items.findIndex((it) => it.from === itemNode.from);
+            if (idx >= 0) itemNumber = startNum + idx;
+          }
+          tokens.push({ kind: "ordered", from: start, to: end, value: itemNumber });
+        }
       } else if (name === "InlineMath" && !active) {
         const display = doc.sliceString(start, start + 2) === "$$";
         tokens.push({ kind: display ? "display" : "math", from: start, to: end });

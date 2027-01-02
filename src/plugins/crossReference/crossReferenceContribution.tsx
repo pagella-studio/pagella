@@ -641,6 +641,7 @@ export function activateCrossReference(api: CorePluginApi) {
   api.registerEditorExtension(editorReferenceJump);
   api.registerEditorTool({
     id: TOOL_ID,
+    placement: "insert",
     keepMounted: true,
     renderButton: (context) => <ReferenceButton {...context} />,
     renderOverlay: (context) => (

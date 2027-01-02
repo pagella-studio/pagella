@@ -49,6 +49,7 @@ export interface EditorToolContext {
 
 export interface EditorToolContribution {
   id: string;
+  placement?: "document" | "insert";
   keepMounted?: boolean;
   renderButton: (context: EditorToolContext) => ReactNode;
   renderOverlay: (context: EditorToolContext) => ReactNode;
@@ -77,6 +78,7 @@ export interface WorkspaceMenuItem {
   id: string;
   label: string;
   shortcut?: string;
+  swatch?: string;
   disabled?: boolean;
   children?: WorkspaceMenuItem[];
   onClick?: () => void | Promise<void>;

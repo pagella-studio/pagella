@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useConversionJobs } from "./conversion/conversionJobs";
 import type { WordEngineOptions } from "./conversion/wordExport";
+import { version as appVersion } from "../package.json";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { X } from "lucide-react";
@@ -180,9 +181,27 @@ const loadSettingsView = () =>
   import("./components/SettingsView").then((module) => ({ default: module.SettingsView }));
 const SettingsView = lazy(loadSettingsView);
 
+function compareSemver(a: string, b: string): number {
+  const parse = (v: string) =>
+    v.replace(/^v/i, "").split(/[^0-9]+/).filter(Boolean).map((n) => Number(n));
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
 export default function App() {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<NavTab>("workspace");
+  useEffect(() => {
+    if (activeTab === "settings") {
+      document.dispatchEvent(new Event("md-dock-reparent"));
+    }
+  }, [activeTab]);
   // Preload the Settings chunk during idle time so first open is instant
   // without stalling the enter transition.
   useEffect(() => {
@@ -348,6 +367,19 @@ export default function App() {
 
   const [discoveredPlugins, setDiscoveredPlugins] = useState<DiscoveredPlugin[]>([]);
   discoveredPluginsRef.current = discoveredPlugins;
+  const hasAppUpdate = Boolean(
+    updateState.app?.version && compareSemver(updateState.app.version, appVersion) > 0,
+  );
+  const hasPluginUpdate = useMemo(() => {
+    const localMap = new Map(discoveredPlugins.map((p) => [p.id, p.manifest.version || "0.0.0"]));
+    for (const [id, remote] of Object.entries(updateState.plugins)) {
+      const localVersion = localMap.get(id);
+      if (!localVersion || !remote?.version || !remote.package?.url || !remote.package?.sha256) continue;
+      if (compareSemver(remote.version, localVersion) > 0) return true;
+    }
+    return false;
+  }, [discoveredPlugins, updateState.plugins]);
+  const hasAnyUpdate = hasAppUpdate || hasPluginUpdate;
   const [disabledCorePluginIds, setDisabledCorePluginIds] = useState<string[]>([]);
   const [enabledPluginIds, setEnabledPluginIds] = useState<string[]>([]);
   const [pluginSettings, setPluginSettings] = useState<Record<string, Record<string, unknown>>>({});
@@ -1402,7 +1434,7 @@ export default function App() {
       ext: "md",
       direction: "md_to_docx",
       outputPath: "",
-      content: `# ${stem}\n\n`,
+      content: `# ${stem}\n`,
       savedContent: "",
       dirty: true,
       loading: false,
@@ -1978,6 +2010,7 @@ export default function App() {
             {/* Keep WorkspaceView mounted with visibility (never display:none) so Chromium preserves LayoutObjects */}
             <div
               aria-hidden={activeTab !== "workspace"}
+              data-workspace-covered={activeTab === "settings" ? "true" : undefined}
               className={
                 activeTab === "workspace"
                   ? "flex-1 flex min-w-0 min-h-0"
@@ -2118,6 +2151,12 @@ export default function App() {
         workspaceTrees={workspaceTrees}
         theme={settings.theme}
         onThemeChange={(theme) => handleUpdateSettings({ theme })}
+        hasUpdate={hasAnyUpdate}
+        updateVersion={hasAppUpdate ? updateState.app?.version : undefined}
+        onOpenUpdates={() => {
+          setSettingsPageFocus((prev) => ({ id: "about", nonce: (prev?.nonce ?? 0) + 1 }));
+          setActiveTab("settings");
+        }}
         settingsActive={activeTab === "settings"}
         onPreloadSettings={() => { void loadSettingsView(); }}
         onOpenSettings={() => {

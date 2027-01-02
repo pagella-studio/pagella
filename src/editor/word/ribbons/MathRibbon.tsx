@@ -37,31 +37,6 @@ export function MathRibbon({ activeMdPreset, groupWidths, onUpdateMdPreset, resi
   return (
     <>
       <RibbonGroup
-        groupKey="md_math_switch"
-        label={t("mord.ribbon.mathConvert")}
-        minWidth={136}
-        customWidth={groupWidths["md_math_switch"]}
-        onResizeWidth={resizeGroupWidth}
-      >
-        <div className="flex w-full items-center gap-1.5">
-          <MiniToggle
-            stretch
-            label={t("mord.ribbon.mathInline")}
-            title={t("mord.ribbon.mathInlineTitle")}
-            active={activeMath.inline_enabled}
-            onClick={() => updateMath({ inline_enabled: !activeMath.inline_enabled })}
-          />
-          <MiniToggle
-            stretch
-            label={t("mord.ribbon.mathBlock")}
-            title={t("mord.ribbon.mathBlockTitle")}
-            active={activeMath.block_enabled}
-            onClick={() => updateMath({ block_enabled: !activeMath.block_enabled })}
-          />
-        </div>
-      </RibbonGroup>
-
-      <RibbonGroup
         groupKey="md_math_font"
         label={t("mord.ribbon.mathFontGroup")}
         minWidth={172}

@@ -35,12 +35,6 @@ export function wordTools(host: Pick<PluginHostBridge, "openPluginDialog" | "run
       id: MERGE_EXPORT_OPEN_COMMAND,
       render: (props: CorePluginDialogProps) => <MergeExportDialog {...props} runMergeExport={host.runMergeExport} />,
     },
-    mergeCommand: {
-      id: "merge-export",
-      get label() { return t("mord.contrib.mergeExport"); },
-      get category() { return t("mord.contrib.exportCategory"); },
-      run: openMerge,
-    },
     mergeAction: {
       id: MERGE_EXPORT_OPEN_COMMAND,
       get label() { return t("mord.contrib.mergeExport"); },

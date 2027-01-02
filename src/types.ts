@@ -162,6 +162,9 @@ export interface MdToWordRules {
     show_caption: boolean;
   };
   figure_caption?: TableCaptionStyle;
+  list?: {
+    ordered_style?: import("./utils/orderedList").OrderedListStyle;
+  };
   math?: WordMathRules;
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { FileDiff } from "lucide-react";
-import { t, useI18n } from "../../i18n";
+import { useI18n } from "../../i18n";
 import { buildInlineColumbiaDiff } from "../../utils/markdownDiff";
 import type { EditorToolContext } from "../workspaceTabs";
 import type { CorePluginApi } from "../pluginManager";
@@ -94,11 +94,5 @@ export function activateEditorDiff(api: CorePluginApi) {
     id: DIFF_TOOL_ID,
     renderButton: (context) => <DiffButton {...context} />,
     renderOverlay: (context) => <InlineDiffController context={context} />,
-  });
-  api.registerCommand({
-    id: DIFF_TOOL_ID,
-    get label() { return t("editor.diff.cmd"); },
-    get category() { return t("editor.category"); },
-    run: () => api.requestEditorTool(DIFF_TOOL_ID),
   });
 }

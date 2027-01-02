@@ -4,12 +4,15 @@ import type { ReferenceProvider } from "../../plugins/pluginManager";
 import { documentBlocks } from "../word/documentBlocks";
 import { pageLayout } from "./pageLayout";
 import { syntaxTree } from "@codemirror/language";
-import { StateEffect, StateField, type ChangeDesc, type EditorState, type Extension, type Range } from "@codemirror/state";
+import { RangeSet, StateEffect, StateField, type ChangeDesc, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from "@codemirror/view";
 import type { MdToWordRules } from "../../types";
 import { mountImagePreview, resolveAndLoadImage, standaloneMarkdownImage } from "../../utils/workspaceImages";
 import { adaptColorForPaper, renderKatexCached } from "../word/wordLayout";
-import { displayEquation, fontPixels, frontmatterLines, imageWidthCss, isParagraphSeparatorBlankLine, lastNonBlankLineNumber, latinLine, paperMetrics, points, proseMetrics, resolveSpacingPx, wordLine } from "../word/paperMetrics";
+import { displayEquation, fontPixels, frontmatterLines, imageWidthCss, isBlankContinuationLine, lastNonBlankLineNumber, latinLine, paperMetrics, points, proseMetrics, resolveSpacingPx, shouldCollapseSeparatorBlankLine, wordLine } from "../word/paperMetrics";
+import { getActiveEmptyLine, keptBlankLines, wordParagraphExtension } from "./wordParagraph";
+import { adaptHighlightForDarkPaper, findHighlightSpans } from "../../utils/markdownHighlight";
+import { formatOrderedMarker, normalizeOrderedListStyle, type OrderedListStyle } from "../../utils/orderedList";
 import { displayRanges, editing, needsWindowing, visibleTokens, type LiveToken } from "./liveSyntax";
 import { parseColWidthsComment, tableColumnResize } from "./tableColWidths";
 import { splitInlineMath, tableCellMath } from "./tableCellMath";
@@ -696,6 +699,18 @@ class Bullet extends WidgetType {
   ignoreEvent() { return false; }
 }
 
+class OrderedMarker extends WidgetType {
+  constructor(readonly value: number, readonly style: OrderedListStyle) { super(); }
+  eq(other: OrderedMarker) { return this.value === other.value && this.style === other.style; }
+  toDOM(view: EditorView) {
+    const el = view.dom.ownerDocument.createElement("span");
+    el.className = "pg-ordered-mark";
+    el.textContent = formatOrderedMarker(this.value, this.style);
+    return el;
+  }
+  ignoreEvent() { return false; }
+}
+
 class CommentMark extends WidgetType {
   constructor(readonly from: number) { super(); }
   eq(other: CommentMark) { return this.from === other.from; }
@@ -736,7 +751,7 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
       caretColor: adaptColorForPaper(body.color, dark),
       padding: "0 " + px(padRight) + " 0 " + px(padLeft),
       background: "var(--pagella-paper-" + paper + ")",
-      boxShadow: "0 0 0 1px var(--pagella-paper-ring-" + paper + "), 0 4px 14px #00000010",
+      boxShadow: "var(--pagella-paper-shadow-" + paper + ")",
     },
     "&.pg-live .pg-margin": {
       display: "block", userSelect: "none", cursor: "default", textIndent: "0", fontWeight: "400",
@@ -751,10 +766,13 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
       content: '""', position: "absolute", insetInline: "0", bottom: "27%", borderBottom: "1px solid #e5e7eb",
     },
     "&.pg-live .pg-gutter": {
-      display: "block", marginLeft: px(-padLeft - 1), marginRight: px(-padRight - 1),
-      background: "var(--surface-1)", borderBlock: "1px solid var(--pagella-paper-ring-" + paper + ")",
+      display: "block", marginLeft: px(-padLeft), marginRight: px(-padRight),
+      background: "var(--surface-1)",
+      boxShadow: dark
+        ? "inset 0 8px 12px -6px rgb(0 0 0 / 42%), inset 0 -4px 8px -6px rgb(0 0 0 / 28%)"
+        : "inset 0 6px 10px -6px rgb(0 0 0 / 12%), inset 0 -3px 6px -5px rgb(0 0 0 / 7%)",
     },
-    "&.pg-live .cm-line:is(.pg-list, .pg-quote) .pg-gutter": { marginLeft: "calc(-1em - " + px(padLeft + 1) + ")" },
+    "&.pg-live .cm-line:is(.pg-list, .pg-quote) .pg-gutter": { marginLeft: "calc(-1em - " + px(padLeft) + ")" },
     "&.pg-live .cm-content > .cm-line": {
       ...spacing(body, body.font_size_pt),
       paddingInline: "0", textAlign: body.align,
@@ -806,6 +824,10 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
       color: adaptColorForPaper(blockquote.text_color, dark), fontStyle: blockquote.italic ? "italic" : "normal",
     },
     "&.pg-live .pg-code": { fontFamily: JSON.stringify(fonts.mono_font) + ", monospace", background: "var(--surface-2)" },
+    "&.pg-live .pg-emphasis": { fontStyle: "italic" },
+    "&.pg-live .pg-strong": { fontWeight: "700" },
+    "&.pg-live .pg-highlight": { borderRadius: "2px" },
+    "&.pg-live .pg-ordered-mark": { display: "inline-block", minWidth: "1.25em", fontVariantNumeric: "tabular-nums" },
     "&.pg-live .pg-link": {
       color: "var(--pagella-accent)", textDecoration: "underline",
       // The table widget's bottom handle extends into the following line.
@@ -1205,7 +1227,7 @@ export function sourcePaperTheme(
         caretColor: adaptColorForPaper(body.color, dark),
         padding: px(padTop) + " " + px(padRight) + " " + px(padBottom) + " " + px(padLeft),
         background: "var(--pagella-paper-" + paper + ")",
-        boxShadow: "0 0 0 1px var(--pagella-paper-ring-" + paper + "), 0 4px 14px #00000010",
+        boxShadow: "var(--pagella-paper-shadow-" + paper + ")",
       },
       "&.pg-source .cm-content > .cm-line": {
         paddingInline: "0",
@@ -1256,53 +1278,6 @@ export function sourcePaperTheme(
   ];
 }
 
-const keptBlankLines = StateField.define<ReadonlySet<number>>({
-  create: () => new Set(),
-  update(prev, tr) {
-    if (!tr.docChanged) return prev;
-    const next = new Set<number>();
-    const { doc } = tr.state;
-    const oldDoc = tr.startState.doc;
-    for (const oldPos of prev) {
-      const mapped = tr.changes.mapPos(oldPos, -1);
-      if (mapped >= 0 && mapped <= doc.length) {
-        const line = doc.lineAt(mapped);
-        if (line.text.trim() === "") next.add(line.from);
-      }
-    }
-    const oldLast = lastNonBlankLineNumber(oldDoc);
-    const newLast = lastNonBlankLineNumber(doc);
-    // When typing on any trailing blank line advances lastNonBlank, keep every
-    // blank line between the previous end-of-content and the new one expanded
-    // so none of them suddenly collapse and pull the active line upward.
-    if (newLast > oldLast && oldLast >= 0) {
-      const startLine = Math.max(2, oldLast + 1);
-      const endLine = Math.min(doc.lines, newLast - 1);
-      for (let n = startLine; n <= endLine; n++) {
-        const line = doc.line(n);
-        if (line.text.trim() === "") {
-          next.add(line.from);
-        }
-      }
-    }
-    // Also guard the line immediately above the edited line if it was not a
-    // collapsed separator before this transaction.
-    const head = tr.state.selection.main.head;
-    const editedLine = doc.lineAt(Math.min(head, doc.length));
-    if (editedLine.text.trim() !== "" && editedLine.number >= 3) {
-      const above = doc.line(editedLine.number - 1);
-      if (above.text.trim() === "" && !next.has(above.from)) {
-        const oldAbovePos = Math.min(oldDoc.length, Math.max(0, tr.changes.invert(oldDoc).mapPos(above.from, -1)));
-        const oldAboveLine = oldDoc.lineAt(oldAbovePos);
-        if (oldAboveLine.text.trim() === "" && !isParagraphSeparatorBlankLine(oldDoc, oldAboveLine.number, oldLast)) {
-          next.add(above.from);
-        }
-      }
-    }
-    return next.size === prev.size && [...next].every(v => prev.has(v)) ? prev : next;
-  },
-});
-
 export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, folders: string[], name: string, provider: ReferenceProvider | null): Extension {
   const metrics = paperMetrics(rules.page);
   const textWidth = metrics.pageWidthPx - metrics.padLeft - metrics.padRight;
@@ -1312,6 +1287,8 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
   let commentsDoc: EditorState["doc"] | null = null;
   let commentsCache: MarkdownComment[] = [];
   let commentAtomicRanges: ReturnType<typeof Decoration.set> = Decoration.none;
+  let highlightAtomicDoc: EditorState["doc"] | null = null;
+  let highlightAtomicRanges: ReturnType<typeof Decoration.set> = Decoration.none;
   const docComments = (doc: EditorState["doc"]) => {
     if (doc !== commentsDoc) {
       commentsDoc = doc;
@@ -1321,6 +1298,23 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
         : Decoration.none;
     }
     return commentsCache;
+  };
+  const docHighlightAtoms = (view: EditorView) => {
+    const { doc } = view.state;
+    if (doc !== highlightAtomicDoc) {
+      highlightAtomicDoc = doc;
+      const items: Range<Decoration>[] = [];
+      for (let n = 1; n <= doc.lines; n++) {
+        const line = doc.line(n);
+        if (!line.text.includes("==") && !line.text.toLowerCase().includes("<mark")) continue;
+        for (const hl of findHighlightSpans(line.text, line.from)) {
+          if (hl.from < hl.openEnd) items.push(Decoration.mark({}).range(hl.from, hl.openEnd));
+          if (hl.closeStart < hl.to) items.push(Decoration.mark({}).range(hl.closeStart, hl.to));
+        }
+      }
+      highlightAtomicRanges = items.length ? Decoration.set(items, true) : RangeSet.empty;
+    }
+    return highlightAtomicRanges;
   };
 
   function openInlineCaption(view: EditorView, host: HTMLElement, lineFrom: number, lineTo: number, originalLine: string, event: MouseEvent) {
@@ -1420,6 +1414,8 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
     const frontmatter = frontmatterLines(doc);
     const lastNonBlank = lastNonBlankLineNumber(doc);
     const keptBlanks = state.field(keptBlankLines, false);
+    const orderedStyle = normalizeOrderedListStyle(rules.list?.ordered_style);
+    const activeEmptyLine = getActiveEmptyLine(state, view.hasFocus);
     const hideMetadata = frontmatter && !editing(state, view.hasFocus, 0, doc.line(frontmatter).to);
     const plain = (text: string) => !!text.trim() && !/^\s*(?:#{1,6}\s|[>!|]|[-+*]\s|\d+[.)]\s|\$\$|~~~|\x60{3})/.test(text)
       && !reference?.caption(text);
@@ -1616,7 +1612,7 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
         } else if (!active && (parseColWidthsComment(line.text) || parseFigureColsComment(line.text) !== null)) {
           lineClass(line.from, "pg-separator");
           if (line.length) ranges.push(Decoration.replace({}).range(line.from, line.to));
-        } else if (!active && !keptBlanks?.has(line.from) && isParagraphSeparatorBlankLine(doc, line.number, lastNonBlank)) {
+        } else if (!active && !keptBlanks?.has(line.from) && shouldCollapseSeparatorBlankLine(doc, line.number, lastNonBlank, activeEmptyLine)) {
           lineClass(line.from, "pg-separator");
         } else if (caption?.kind === "表") {
           lineClass(line.from, "pg-table-caption");
@@ -1643,9 +1639,26 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
           }
           if (line.number > 1 && plain(doc.line(line.number - 1).text)) lineClass(line.from, "pg-hard-break");
           if (line.number < doc.lines && plain(doc.line(line.number + 1).text)) lineClass(line.from, "pg-before-break");
+        } else if (active && isBlankContinuationLine(doc, line.number, plain)) {
+          lineClass(line.from, "pg-hard-break");
         }
         if (!blocked && !caption && !(frontmatter && line.number <= frontmatter) && !parseColWidthsComment(line.text) && parseFigureColsComment(line.text) === null) {
           addReferences(line);
+          for (const hl of findHighlightSpans(line.text, line.from)) {
+            const bg = dark ? adaptHighlightForDarkPaper(hl.color) : hl.color;
+            // Always hide highlight delimiters (`<mark...>`, `</mark>`, `==`) in Live Preview
+            // so raw HTML tags never appear on the paper surface.
+            if (hl.from < hl.openEnd) ranges.push(Decoration.replace({}).range(hl.from, hl.openEnd));
+            if (hl.openEnd < hl.closeStart) {
+              ranges.push(
+                Decoration.mark({
+                  class: "pg-highlight",
+                  attributes: { style: `background-color: ${bg};` },
+                }).range(hl.openEnd, hl.closeStart),
+              );
+            }
+            if (hl.closeStart < hl.to) ranges.push(Decoration.replace({}).range(hl.closeStart, hl.to));
+          }
         }
       }
       pos = line.to + 1;
@@ -1670,10 +1683,15 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
           break;
         case "code":
         case "link":
+        case "emphasis":
+        case "strong":
           ranges.push(Decoration.mark({ class: "pg-" + kind }).range(from, to));
           break;
         case "bullet":
           ranges.push(Decoration.replace({ widget: new Bullet() }).range(from, to));
+          break;
+        case "ordered":
+          ranges.push(Decoration.replace({ widget: new OrderedMarker(token.value ?? 1, orderedStyle) }).range(from, to));
           break;
         case "hide":
           ranges.push(Decoration.replace({}).range(from, to));
@@ -1699,7 +1717,17 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
     }
     return Decoration.set(ranges, true);
   }
+  const isPlainProse = (text: string) =>
+    !!text.trim() &&
+    !/^\s*(?:#{1,6}\s|[>!|]|[-+*]\s|\d+[.)]\s|\$\$|~~~|\x60{3})/.test(text) &&
+    !reference?.caption(text) &&
+    !standaloneMarkdownImage.test(text.trim());
+
   return [
+    wordParagraphExtension({
+      isPlainProse,
+      isCaptionEditing: (state) => Boolean(state.field(editingCaptionLineField, false)),
+    }),
     EditorView.editorAttributes.of(view => ({ class: needsWindowing(view.state.doc) ? "pg-live pg-windowed" : "pg-live" })),
     EditorView.editorAttributes.of((view) => view.state.selection.main.empty ? null : { class: "pg-has-selection" }),
     // The focus-state fields are created unfocused. If the pane auto-focuses
@@ -1712,7 +1740,6 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
         });
       }
     }),
-    keptBlankLines,
     selectedFigureField,
     editingCaptionLineField,
     paperTheme(rules, dark),
@@ -1746,6 +1773,7 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
       docComments(view.state.doc);
       return commentAtomicRanges;
     }),
+    EditorView.atomicRanges.of((view) => docHighlightAtoms(view)),
     EditorView.domEventHandlers({
       keydown(event, view) {
         if (event.isComposing || event.keyCode === 229) return false;

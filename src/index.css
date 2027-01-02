@@ -30,6 +30,8 @@
     --pagella-paper-dark: #202022;
     --pagella-paper-ring-light: rgba(0, 0, 0, 0.1);
     --pagella-paper-ring-dark: #2e2e32;
+    --pagella-paper-shadow-light: 0 1px 2px rgb(0 0 0 / 5%), 0 4px 12px rgb(0 0 0 / 7%), 0 10px 28px rgb(0 0 0 / 5%);
+    --pagella-paper-shadow-dark: 0 2px 6px rgb(0 0 0 / 32%), 0 8px 22px rgb(0 0 0 / 28%), 0 16px 40px rgb(0 0 0 / 22%);
     --pagella-primary: #18181b;
     --pagella-on-primary: #ffffff;
     --pagella-panel-ring: color-mix(in oklab, #000000 7%, transparent);
@@ -183,8 +185,8 @@
     --pagella-accent-fill: #dcebdc;
     --pg-active-line: var(--pagella-accent-fill);
     --pagella-canvas: var(--surface-1);
-    --pagella-paper-light: #fafdf8;
-    --pagella-paper-dark: #232824;
+    --pagella-paper-light: #f4f9f2;
+    --pagella-paper-dark: #212a24;
     --pagella-paper-ring-light: #c7d6c5;
     --pagella-paper-ring-dark: #323934;
     --pagella-primary: #263d32;
@@ -242,8 +244,8 @@
     --pagella-accent-fill: #E9DAC0;
     --pg-active-line: var(--pagella-accent-fill);
     --pagella-canvas: #E9E2D5;
-    --pagella-paper-light: #FFFDF6;
-    --pagella-paper-dark: #2D271E;
+    --pagella-paper-light: #FCF6EA;
+    --pagella-paper-dark: #2A231B;
     --pagella-paper-ring-light: #DCCFB9;
     --pagella-paper-ring-dark: #44392A;
     --pagella-primary: #493725;
@@ -314,8 +316,8 @@
     --pagella-accent-fill: #D5E2E9;
     --pg-active-line: var(--pagella-accent-fill);
     --pagella-canvas: #E1E8EB;
-    --pagella-paper-light: #FDFCF9;
-    --pagella-paper-dark: #2D3741;
+    --pagella-paper-light: #F4F8FB;
+    --pagella-paper-dark: #202B36;
     --pagella-paper-ring-light: #C9D6DB;
     --pagella-paper-ring-dark: #3B4B59;
     --pagella-primary: #30465B;

@@ -197,6 +197,9 @@
     "border_color": "#CBD5E1",
     "show_caption": true
   },
+  "list": {
+    "ordered_style": "decimal"
+  },
   "math": {
     "inline_enabled": true,
     "block_enabled": true,

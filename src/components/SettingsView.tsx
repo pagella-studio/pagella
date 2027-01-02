@@ -763,7 +763,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const position = page.after
         ? (anchorIndex < 0 ? group.items.length : anchorIndex + 1)
         : (anchorIndex < 0 ? group.items.length : anchorIndex);
-      const item = { id: page.id, label: page.label, keywords: page.keywords ?? "" };
+      const rawKeywords = page.keywords as unknown;
+      const keywords = Array.isArray(rawKeywords)
+        ? rawKeywords.filter((k) => typeof k === "string").join(" ")
+        : typeof rawKeywords === "string"
+        ? rawKeywords
+        : "";
+      const item = { id: page.id, label: page.label, keywords };
       group.items.splice(position, 0, item);
     }
     return groups;
@@ -785,7 +791,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       (item) =>
         item.label.toLowerCase().includes(trimmedSearch) ||
         item.group.toLowerCase().includes(trimmedSearch) ||
-        item.keywords.toLowerCase().includes(trimmedSearch)
+        String(item.keywords ?? "").toLowerCase().includes(trimmedSearch)
     );
   }, [navItems, trimmedSearch]);
 
@@ -2769,22 +2775,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setSearchQuery("");
                       }}
                       aria-current={isActive ? "page" : undefined}
-                      className={`relative w-full text-left px-2.5 py-1.5 rounded-(--pagella-radius-sm) text-[13px] transition-colors flex items-center justify-between cursor-pointer ${
+                      className={`relative w-full text-left px-2.5 py-1.5 rounded-(--pagella-radius-sm) text-[13px] font-normal transition-colors flex items-center justify-between cursor-pointer ${
                         isActive
-                          ? "text-(--pagella-accent) font-medium"
+                          ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
                           : isSearchMatch
                           ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
                           : "text-(--text-secondary) hover:bg-(--surface-2) hover:text-(--text-primary)"
                       }`}
                     >
-                      {isActive && (
-                        <motion.span
-                          layoutId="settings-nav-active"
-                          transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                          className="absolute inset-0 rounded-(--pagella-radius-sm) bg-(--pagella-accent-fill)"
-                        />
-                      )}
-                      <span className="relative z-10 truncate">{item.label}</span>
+                      <span className="truncate">{item.label}</span>
                       {item.id === "env_status" && (
                         <span
                           title={envHealthy ? t("settings.envHealthy") : t("settings.envMissing")}

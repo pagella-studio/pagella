@@ -46,6 +46,55 @@ _UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
 _TABLE_RUN_SPACES_RE = re.compile(r"[ \t\u00a0]+")
 _EN_WORD_END_RE = re.compile(r"(?:[A-Za-z]|[A-Za-z][.,;:])$")
 _EN_WORD_START_RE = re.compile(r"^[A-Za-z]")
+HIGHLIGHT_START_PREFIX = "PGHLSTART"
+HIGHLIGHT_END_MARKER = "PGHLEND"
+_DEFAULT_HIGHLIGHT_HEX = "FEF08A"
+_MARK_HTML_RE = re.compile(
+    r"""<mark(?:\s+style=(["'])(?:[^"']*?;)?\s*background(?:-color)?\s*:\s*([^;"']+)[^"']*\1)?\s*>([\s\S]*?)</mark>""",
+    re.IGNORECASE,
+)
+_EQ_HIGHLIGHT_RE = re.compile(r"(?<![=\\])==(?=\S)([^=\n]*?\S|\S)==(?!=)")
+
+
+def _normalize_highlight_hex(raw: Optional[str]) -> str:
+    s = (raw or "").strip()
+    m = re.fullmatch(r"#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", s)
+    if m:
+        body = m.group(1)
+        if len(body) == 3:
+            body = "".join(ch * 2 for ch in body)
+        return body.upper()
+    rgb = re.fullmatch(
+        r"rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*[\d.]+)?\s*\)",
+        s,
+        re.IGNORECASE,
+    )
+    if rgb:
+        vals = [max(0, min(255, int(rgb.group(i)))) for i in (1, 2, 3)]
+        return "".join(f"{v:02X}" for v in vals)
+    return _DEFAULT_HIGHLIGHT_HEX
+
+
+def _encode_highlight_markers(text: str) -> str:
+    """Convert `==text==` and `<mark style="background-color:#HEX">text</mark>` into Pandoc-safe markers."""
+    if "==" not in text and "<mark" not in text.lower():
+        return text
+
+    def _repl_mark(m: re.Match) -> str:
+        inner = m.group(3)
+        if not inner:
+            return m.group(0)
+        hex_val = _normalize_highlight_hex(m.group(2))
+        return f"{HIGHLIGHT_START_PREFIX}{hex_val}END{inner}{HIGHLIGHT_END_MARKER}"
+
+    out = _MARK_HTML_RE.sub(_repl_mark, text)
+    out = _EQ_HIGHLIGHT_RE.sub(
+        lambda m: f"{HIGHLIGHT_START_PREFIX}{_DEFAULT_HIGHLIGHT_HEX}END{m.group(1)}{HIGHLIGHT_END_MARKER}",
+        out,
+    )
+    return out
+
+
 BLANK_LINE_MARKER = "MDTBLANKLINE"
 _COLWIDTHS_COMMENT_RE = re.compile(r"^\s*<!--\s*colwidths\s*:\s*([0-9.,%\s]+?)\s*-->\s*$", re.IGNORECASE)
 _FIGURE_COLS_COMMENT_RE = re.compile(r"^\s*<!--\s*figure-cols\s*:\s*([1-6])\s*-->\s*$", re.IGNORECASE)
@@ -624,6 +673,8 @@ def _transform_inline_non_code(
         stashed = BOLD_ITALIC_STAR_RE.sub(r"*\1*", stashed)
         stashed = BOLD_STAR_RE.sub(r"\1", stashed)
         stashed = BOLD_UNDER_RE.sub(r"\1", stashed)
+    else:
+        stashed = _encode_highlight_markers(stashed)
 
     # 3. Clean Markdown spaces (strict in tables, CJK-adjacent in body prose)
     if strip_cjk_spaces:

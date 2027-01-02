@@ -78,16 +78,16 @@
   mix-blend-mode: lighten;
 }
 .pdf-view[data-paper="light"] [data-page] {
-  box-shadow: 0 5px 16px -2px rgba(24, 24, 27, 0.13), 0 1px 4px -1px rgba(24, 24, 27, 0.10), 0 0 0 1px var(--pagella-paper-ring-light);
+  box-shadow: var(--pagella-paper-shadow-light);
 }
 .pdf-view[data-paper="light"][data-cols="multi"] [data-page] {
-  box-shadow: 0 3px 10px -2px rgba(24, 24, 27, 0.12), 0 1px 4px -1px rgba(24, 24, 27, 0.09), 0 0 0 1px var(--pagella-paper-ring-light);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 3px 10px rgb(0 0 0 / 7%), 0 8px 20px rgb(0 0 0 / 5%);
 }
 .pdf-view[data-paper="dark"] [data-page] {
-  box-shadow: 0 8px 22px -2px rgba(0, 0, 0, 0.60), 0 2px 7px -1px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--pagella-paper-ring-dark);
+  box-shadow: var(--pagella-paper-shadow-dark);
 }
 .pdf-view[data-paper="dark"][data-cols="multi"] [data-page] {
-  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.50), 0 1px 4px -1px rgba(0, 0, 0, 0.36), 0 0 0 1px var(--pagella-paper-ring-dark);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 30%), 0 5px 14px rgb(0 0 0 / 26%), 0 10px 26px rgb(0 0 0 / 20%);
 }
 .pdf-controls {
   min-height: 36px;

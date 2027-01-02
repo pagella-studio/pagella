@@ -1,18 +1,24 @@
 const IGNORE_SELECTOR = ".no-scrollbar, .word-preview-controls, [data-workspace-context-menu]";
+const HIDDEN_ANCESTOR_SELECTOR = ".dock-host-inactive, [data-workspace-covered=\"true\"], [data-pg-zooming]";
 const MIN_THUMB_SIZE = 28;
 const SCROLL_HIDE_DELAY = 800;
 const LEAVE_HIDE_DELAY = 160;
 const TRACK_PADDING = 2;
 
+function isHiddenByAncestor(el: HTMLElement, win: Window): boolean {
+  if (el.closest(HIDDEN_ANCESTOR_SELECTOR)) return true;
+  return win.getComputedStyle(el).visibility === "hidden";
+}
+
 function isScrollableY(el: HTMLElement, win: Window): boolean {
-  if (el.matches(IGNORE_SELECTOR)) return false;
+  if (el.matches(IGNORE_SELECTOR) || isHiddenByAncestor(el, win)) return false;
   if (el.scrollHeight <= el.clientHeight + 1) return false;
   const style = win.getComputedStyle(el);
   return style.overflowY === "auto" || style.overflowY === "scroll" || style.overflowY === "overlay";
 }
 
 function isScrollableX(el: HTMLElement, win: Window): boolean {
-  if (el.matches(IGNORE_SELECTOR)) return false;
+  if (el.matches(IGNORE_SELECTOR) || isHiddenByAncestor(el, win)) return false;
   if (el.scrollWidth <= el.clientWidth + 1) return false;
   const style = win.getComputedStyle(el);
   return style.overflowX === "auto" || style.overflowX === "scroll" || style.overflowX === "overlay";
@@ -26,7 +32,7 @@ function findScrollContainer(start: EventTarget | null, doc: Document, win: Wind
         ? start.parentElement
         : null;
   while (node && node !== doc.documentElement && node !== doc.body) {
-    if (node.dataset.mdOsbOverlay || node.classList.contains("dock-host-inactive")) return null;
+    if (node.dataset.mdOsbOverlay || node.matches(HIDDEN_ANCESTOR_SELECTOR)) return null;
     if (!node.matches(IGNORE_SELECTOR) && (isScrollableY(node, win) || isScrollableX(node, win))) {
       return node;
     }
@@ -118,15 +124,11 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     if (
       !activeTarget ||
       !activeTarget.isConnected ||
-      activeTarget.closest(".dock-host-inactive")
+      isHiddenByAncestor(activeTarget, win)
     ) {
       setVisible(false, true);
       activeTarget = null;
       resizeObserver?.disconnect();
-      return;
-    }
-    if (activeTarget.closest("[data-pg-zooming]")) {
-      setVisible(false, true);
       return;
     }
     const rawRect = activeTarget.getBoundingClientRect();
@@ -258,7 +260,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (target.matches(IGNORE_SELECTOR)) return;
-    if (target.closest(".dock-host-inactive") || target.closest("[data-pg-zooming]")) return;
+    if (isHiddenByAncestor(target, win)) return;
     if (!isScrollableY(target, win) && !isScrollableX(target, win)) return;
     activateTarget(target);
     scheduleHide(SCROLL_HIDE_DELAY);
@@ -282,7 +284,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       win.cancelAnimationFrame(rafId);
       rafId = null;
     }
-    if (activeTarget && (!activeTarget.isConnected || activeTarget.closest(".dock-host-inactive"))) {
+    if (activeTarget && (!activeTarget.isConnected || isHiddenByAncestor(activeTarget, win))) {
       activeTarget = null;
       resizeObserver?.disconnect();
     }

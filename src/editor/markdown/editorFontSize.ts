@@ -2,7 +2,9 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 const DEFAULT_FONT_SIZE = 14;
 export const MIN_EDITOR_FONT_SIZE = 11;
+export const MAX_EDITOR_ZOOM_SIZE = 42;
 const clampFontSize = (size: number) => Math.max(MIN_EDITOR_FONT_SIZE, Math.min(24, size));
+const clampZoomSize = (size: number) => Math.max(MIN_EDITOR_FONT_SIZE, Math.min(MAX_EDITOR_ZOOM_SIZE, size));
 
 export function createEditorFontSizeStore(initial: number) {
   let configured = initial;
@@ -28,11 +30,11 @@ export function createEditorFontSizeStore(initial: number) {
       configured = next;
       set(next);
     },
-    set(next: number) { set(clampFontSize(Math.round(next * 1000) / 1000)); },
-    adjust(delta: number) { set(clampFontSize(Math.round((size + delta) * 1000) / 1000)); },
+    set(next: number) { set(clampZoomSize(Math.round(next * 1000) / 1000)); },
+    adjust(delta: number) { set(clampZoomSize(Math.round((size + delta) * 1000) / 1000)); },
     adjustWheel(delta: number) {
       wheelGesture = true;
-      try { set(clampFontSize(Math.round((size + delta) * 1000) / 1000)); }
+      try { set(clampZoomSize(Math.round((size + delta) * 1000) / 1000)); }
       finally { wheelGesture = false; }
     },
     reset() { set(configured); },

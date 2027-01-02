@@ -2,7 +2,9 @@ import { Prec, type Extension } from "@codemirror/state";
 import { ViewPlugin, type EditorView } from "@codemirror/view";
 import { t } from "../../i18n";
 import type { EditorTab, PluginContextMenuItem, PluginEditorCommand } from "../../types";
-import { commandShortcuts, eventToShortcut, shortcutChords } from "../../plugins/shortcuts";
+import { commandShortcuts, eventToShortcut, shortcutChords, applyTextHighlight, toggleOrderedList } from "../../plugins/shortcuts";
+import { HIGHLIGHT_PRESETS } from "../../utils/markdownHighlight";
+import { ORDERED_LIST_STYLES, type OrderedListStyle } from "../../utils/orderedList";
 import { createShortcutSequenceHandler } from "../../plugins/shortcutSequences";
 import type { WorkspaceMenuItem } from "../../plugins/workspaceTabs";
 
@@ -78,15 +80,21 @@ function isInsertMenuItem(item: { id: string; label: string }) {
 }
 
 const HIDDEN_MENU_COMMAND_IDS = new Set([
-  "core.markdown-editor:body",
   "core.markdown-editor:bold",
+  "core.markdown-editor:italic",
 ]);
+
+export interface MarkdownContextMenuOptions {
+  orderedListStyle?: OrderedListStyle;
+  onSelectOrderedListStyle?: (style: OrderedListStyle) => void;
+}
 
 export function markdownContextMenu(
   view: EditorView,
   tab: EditorTab,
   commands: PluginEditorCommand[],
   plugins: PluginContextMenuItem[],
+  options?: MarkdownContextMenuOptions,
 ): WorkspaceMenuItem[] {
   const state = view.state;
   const clipboard = view.dom.ownerDocument.defaultView?.navigator.clipboard;
@@ -112,11 +120,55 @@ export function markdownContextMenu(
   const insertChildren = [...commandItems, ...pluginItems].filter(isInsertMenuItem);
   const regularCommands = commandItems.filter((item) => !isInsertMenuItem(item));
   const regularPlugins = pluginItems.filter((item) => !isInsertMenuItem(item));
+  const highlightPresetLabelKeys = {
+    yellow: "editor.highlight.yellow",
+    green: "editor.highlight.green",
+    blue: "editor.highlight.blue",
+    pink: "editor.highlight.pink",
+    orange: "editor.highlight.orange",
+    purple: "editor.highlight.purple",
+  } as const;
+  const highlightMenu: WorkspaceMenuItem = {
+    id: "highlight-submenu",
+    label: t("editor.cmd.highlight"),
+    children: [
+      { id: "highlight-clear", label: t("editor.cmd.highlightClear"), swatch: "transparent", onClick: () => { applyTextHighlight(view, null); } },
+      ...HIGHLIGHT_PRESETS.map((preset) => ({
+        id: `highlight-${preset.id}`,
+        label: t(highlightPresetLabelKeys[preset.id]),
+        swatch: preset.color,
+        onClick: () => { applyTextHighlight(view, preset.color); },
+      })),
+    ],
+  };
+
+  const orderedListMenu: WorkspaceMenuItem = {
+    id: "ordered-list-submenu",
+    label: t("editor.cmd.orderedList"),
+    children: ORDERED_LIST_STYLES.map((item) => ({
+      id: `ordered-list-${item.value}`,
+      label: item.label,
+      shortcut: options?.orderedListStyle === item.value ? "✓" : undefined,
+      onClick: () => {
+        options?.onSelectOrderedListStyle?.(item.value);
+        const sel = view.state.selection.main;
+        const startLine = view.state.doc.lineAt(sel.from).number;
+        const endLine = view.state.doc.lineAt(sel.to).number;
+        const allOrdered = Array.from(
+          { length: endLine - startLine + 1 },
+          (_, i) => view.state.doc.line(startLine + i),
+        ).every((line) => /^\s*\d+[.)]\s+/.test(line.text));
+        if (!allOrdered) toggleOrderedList(view);
+      },
+    })),
+  };
 
   return [
     { id: "cut", label: t("editor.menu.cut"), shortcut: "Ctrl+X", disabled: !selected, onClick: () => editFromClipboard(true) },
     { id: "copy", label: t("editor.menu.copy"), shortcut: "Ctrl+C", disabled: !selected, onClick: () => clipboard?.writeText(selected) },
     { id: "paste", label: t("editor.menu.paste"), shortcut: "Ctrl+V", onClick: () => editFromClipboard(false) },
+    highlightMenu,
+    orderedListMenu,
     ...regularCommands,
     ...(insertChildren.length > 0 ? [{ id: "insert-submenu", label: t("editor.menu.insert"), children: insertChildren }] : []),
     ...regularPlugins,

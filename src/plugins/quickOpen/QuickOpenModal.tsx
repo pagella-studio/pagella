@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { FileText, Search, X } from "lucide-react";
 import type { EditorTab, WorkspaceNode } from "../../types";
-import { t, useI18n } from "../../i18n";
+import { useI18n } from "../../i18n";
 import { documentPathKey, useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import type { CorePluginApi, CorePluginDialogProps } from "../pluginManager";
 
 export const QUICK_OPEN_PLUGIN_ID = "core.quick-open";
+export const QUICK_OPEN_DIALOG_ID = `${QUICK_OPEN_PLUGIN_ID}:files`;
 export const QUICK_OPEN_COMMAND_ID = `${QUICK_OPEN_PLUGIN_ID}:open`;
 
 interface QuickOpenItem {
@@ -259,12 +260,5 @@ export function activateQuickOpen(api: CorePluginApi) {
   api.registerDialog({
     id: "files",
     render: (props) => <QuickOpenModal {...props} />,
-  });
-  api.registerCommand({
-    id: "open",
-    get label() { return t("editor.quickOpen.cmdLabel"); },
-    get category() { return t("editor.quickOpen.cmdCategory"); },
-    shortcut: "Ctrl+P",
-    run: () => api.toggleDialog("files"),
   });
 }

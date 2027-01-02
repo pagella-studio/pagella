@@ -117,6 +117,7 @@ export const zhMord = {
   "mord.ribbon.marginLeft": "左",
   "mord.ribbon.marginRight": "右",
   "mord.ribbon.headerFooterGroup": "页眉与页码",
+  "mord.ribbon.show": "显示",
   "mord.ribbon.header": "页眉",
   "mord.ribbon.headerTextAria": "页眉文字",
   "mord.ribbon.headerAlignAria": "页眉对齐",

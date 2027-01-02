@@ -13,6 +13,8 @@ from recognition import CAP, GROUP_CAP, REF, SECTION, Recognition, figure_panels
 from md_preprocess import (
     FIGURE_GROUP_END_MARKER,
     FIGURE_GROUP_START_PREFIX,
+    HIGHLIGHT_END_MARKER,
+    HIGHLIGHT_START_PREFIX,
     TABLE_CELL_BREAK,
     TABLE_SPANS_MARKER_RE,
 )
@@ -3072,6 +3074,188 @@ def _restore_table_structure(table):
             repeat.getparent().remove(repeat)
 
 
+_HIGHLIGHT_TOKEN_RE = re.compile(
+    rf"({re.escape(HIGHLIGHT_START_PREFIX)}([0-9A-F]{{6}})END|{re.escape(HIGHLIGHT_END_MARKER)})"
+)
+
+_ORDERED_LIST_STYLE_MAP = {
+    "decimal": ("decimal", "%1."),
+    "circled": ("decimalEnclosedCircle", "%1"),
+    "paren": ("decimal", "(%1)"),
+    "full_paren": ("decimal", "（%1）"),
+    "bracket": ("decimal", "[%1]"),
+    "lower_alpha": ("lowerLetter", "%1."),
+}
+
+
+def _set_run_shading(r_el, fill_hex: str) -> None:
+    rPr = r_el.find(qn("w:rPr"))
+    if rPr is None:
+        rPr = OxmlElement("w:rPr")
+        r_el.insert(0, rPr)
+    for existing in rPr.findall(qn("w:shd")):
+        rPr.remove(existing)
+    shd = parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="{_hex_clean(fill_hex)}"/>')
+    rPr.append(shd)
+
+
+def _apply_highlight_markers_in_paragraph(p_el) -> None:
+    """Replace PGHLSTART<HEX>END...PGHLEND markers across runs with native <w:shd> shading."""
+    full_text = "".join(t_el.text or "" for t_el in p_el.findall(f".//{qn('w:t')}"))
+    if HIGHLIGHT_START_PREFIX not in full_text and HIGHLIGHT_END_MARKER not in full_text:
+        return
+    active_hex: Optional[str] = None
+    for r_el in list(p_el.findall(f"./{qn('w:r')}")):
+        t_els = list(r_el.findall(f"./{qn('w:t')}"))
+        if len(t_els) != 1:
+            continue
+        t_el = t_els[0]
+        raw = t_el.text or ""
+        if HIGHLIGHT_START_PREFIX not in raw and HIGHLIGHT_END_MARKER not in raw:
+            if active_hex:
+                _set_run_shading(r_el, active_hex)
+            continue
+        parts: List[Tuple[str, Optional[str]]] = []
+        pos = 0
+        for m in _HIGHLIGHT_TOKEN_RE.finditer(raw):
+            if m.start() > pos:
+                parts.append((raw[pos : m.start()], active_hex))
+            if m.group(2):
+                active_hex = m.group(2).upper()
+            else:
+                active_hex = None
+            pos = m.end()
+        if pos < len(raw):
+            parts.append((raw[pos:], active_hex))
+        if not parts:
+            p_el.remove(r_el)
+            continue
+        anchor = r_el
+        for idx, (chunk, fill) in enumerate(parts):
+            clone = deepcopy(r_el)
+            clone_t = clone.find(f"./{qn('w:t')}")
+            if clone_t is not None:
+                clone_t.text = chunk
+                if chunk.startswith(" ") or chunk.endswith(" "):
+                    clone_t.set(qn("xml:space"), "preserve")
+                elif qn("xml:space") in clone_t.attrib:
+                    del clone_t.attrib[qn("xml:space")]
+            if fill:
+                _set_run_shading(clone, fill)
+            if idx == 0:
+                anchor.addprevious(clone)
+                p_el.remove(r_el)
+            else:
+                anchor.addnext(clone)
+            anchor = clone
+
+
+def _apply_highlight_markers(doc: Document) -> None:
+    for p_el in doc.element.body.findall(f".//{qn('w:p')}"):
+        _apply_highlight_markers_in_paragraph(p_el)
+
+
+def _configure_ordered_list_styles(
+    doc: Document,
+    rules: Dict[str, Any],
+    body_cfg: Dict[str, Any],
+    cn_font: str,
+    en_font: str,
+) -> None:
+    """Apply the configured ordered list style (1., ①, (1), （1）, [1], a.) to Word's numbering.xml."""
+    list_cfg = rules.get("list") or {}
+    style_key = str(list_cfg.get("ordered_style") or "decimal").strip()
+    num_fmt, lvl_text = _ORDERED_LIST_STYLE_MAP.get(style_key, _ORDERED_LIST_STYLE_MAP["decimal"])
+
+    try:
+        num_part = doc.part.numbering_part
+    except Exception:
+        return
+    if num_part is None:
+        return
+    num_root = num_part._element
+
+    # Collect numIds used by non-heading paragraphs.
+    body_num_ids = set()
+    for p in doc.paragraphs:
+        sname = p.style.name if p.style else "Normal"
+        if re.fullmatch(r"(?:Heading|标题)\s*\d", sname, re.IGNORECASE):
+            continue
+        p_numPr = p._p.find(f"./{qn('w:pPr')}/{qn('w:numPr')}")
+        if p_numPr is None:
+            continue
+        nid_el = p_numPr.find(qn("w:numId"))
+        if nid_el is not None and nid_el.get(qn("w:val")) not in (None, "0"):
+            body_num_ids.add(str(nid_el.get(qn("w:val"))))
+    if not body_num_ids:
+        return
+
+    abs_ids = set()
+    for num_el in num_root.findall(qn("w:num")):
+        if str(num_el.get(qn("w:numId"))) in body_num_ids:
+            aid_el = num_el.find(qn("w:abstractNumId"))
+            if aid_el is not None and aid_el.get(qn("w:val")) is not None:
+                abs_ids.add(str(aid_el.get(qn("w:val"))))
+    if not abs_ids:
+        return
+
+    body_sz_val = str(int(round(float(body_cfg.get("font_size_pt", 12)) * 2)))
+    body_color_hex = "" if _is_transparent(body_cfg.get("color")) else _hex_clean(str(body_cfg.get("color") or "#000000"), "000000")
+
+    for abs_el in num_root.findall(qn("w:abstractNum")):
+        if str(abs_el.get(qn("w:abstractNumId"))) not in abs_ids:
+            continue
+        # Never touch the heading numbering definition
+        nsid_el = abs_el.find(qn("w:nsid"))
+        if nsid_el is not None and nsid_el.get(qn("w:val")) == "4D445401":
+            continue
+        lvl0 = None
+        for lvl_el in abs_el.findall(qn("w:lvl")):
+            if lvl_el.get(qn("w:ilvl")) == "0":
+                lvl0 = lvl_el
+                break
+        if lvl0 is None:
+            continue
+        nf_el = lvl0.find(qn("w:numFmt"))
+        if nf_el is None:
+            continue
+        cur_fmt = str(nf_el.get(qn("w:val")) or "")
+        if cur_fmt == "bullet":
+            continue
+        nf_el.set(qn("w:val"), num_fmt)
+        lt_el = lvl0.find(qn("w:lvlText"))
+        if lt_el is None:
+            lt_el = OxmlElement("w:lvlText")
+            lvl0.append(lt_el)
+        lt_el.set(qn("w:val"), lvl_text)
+        suff_el = lvl0.find(qn("w:suff"))
+        if suff_el is None:
+            suff_el = OxmlElement("w:suff")
+            nf_el.addnext(suff_el)
+        suff_el.set(qn("w:val"), "space")
+        rPr = lvl0.find(qn("w:rPr"))
+        if rPr is None:
+            rPr = OxmlElement("w:rPr")
+            lvl0.append(rPr)
+        _set_rfonts(rPr, cn_font, en_font)
+        sz_el = rPr.find(qn("w:sz"))
+        if sz_el is None:
+            sz_el = OxmlElement("w:sz")
+            rPr.append(sz_el)
+        sz_el.set(qn("w:val"), body_sz_val)
+        sz_cs = rPr.find(qn("w:szCs"))
+        if sz_cs is None:
+            sz_cs = OxmlElement("w:szCs")
+            rPr.append(sz_cs)
+        sz_cs.set(qn("w:val"), body_sz_val)
+        if body_color_hex:
+            c_el = rPr.find(qn("w:color"))
+            if c_el is None:
+                c_el = OxmlElement("w:color")
+                rPr.append(c_el)
+            c_el.set(qn("w:val"), body_color_hex)
+
+
 def postprocess_docx(
     docx_path: Path,
     rules: Dict[str, Any],
@@ -3436,6 +3620,10 @@ def postprocess_docx(
 
     # 4. Style native Word OMML equations (<m:oMath> / <m:oMathPara>) & document mathPr font
     _apply_omml_math_styles(doc, rules, content_width_twips, eq_table_ids)
+
+    # 4a. Apply inline text color mask / highlight shading and ordered list numbering styles
+    _apply_highlight_markers(doc)
+    _configure_ordered_list_styles(doc, rules, body_cfg, cn_font, en_font)
 
     # 5. Final pass: enforce strictly 9 program-owned paragraph styles and prune all extra Pandoc/Word styles
     _curate_quick_style_gallery(doc, rules, prune_extra_styles=True)

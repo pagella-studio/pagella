@@ -16,6 +16,21 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.7.4",
+    date: "2027-01-02",
+    summary: "有序编号样式、斜体、颜色填充、纸张阴影与主题配色优化，以及多项编辑与设置修复",
+    items: [
+      { tag: "feat", text: "支持有序编号实时预览渲染与样式选择（1.、①、(1)、（1）、[1]、a.），应用格式栏、右键菜单「编号」二级菜单及正文格式设定同步支持，导出 Word 时写入对应原生编号样式。" },
+      { tag: "feat", text: "应用格式栏新增斜体按钮与 Ctrl+I 快捷键，实时预览渲染原生斜体（*text*、_text_、***text***）并在导出 Word 时保留斜体。" },
+      { tag: "feat", text: "新增颜色填充功能，格式栏与右键菜单提供图形化色块（含「无填充」与 6 种预设色，格式栏另含自定义取色），支持跨行与局部选区清除；实时预览隐藏标签，源码模式高亮标签与色值，导出 Word 时转为底纹。" },
+      { tag: "feat", text: "插入栏新增「插入单行公式」并将「插入交叉引用」移入插入栏；有可用更新时在底部状态栏版本号左侧显示更新按钮。" },
+      { tag: "ui", text: "优化编辑器与 PDF 阅读器纸张投影为柔和多层真实阴影，并调整灰绿、暖棕、靛蓝三套配色的浅色与深色纸张底色。" },
+      { tag: "ui", text: "页面格式设定将页眉与页码拆分为独立分组常驻显示；移除公式「行内 / 单行」开关、工作区「添加文件夹」按钮及部分冗余快捷键条目；适应窗口按钮改为宽度对齐窗口。" },
+      { tag: "fix", text: "修复新建文档多出空行、段尾回车连跳两行及首行缩进失效问题（正文 Enter 新起独立段落，Shift+Enter 段内换行，分隔空行纳入原子边界管理）。" },
+      { tag: "fix", text: "修复设置页搜索异常（keywords 为数组）、侧边栏选中字重跳动、工作区叠加滚动条残留及底部状态栏内容统计基线未对齐问题。" },
+    ],
+  },
+  {
     version: "1.7.3",
     date: "2027-01-02",
     summary: "表格合并、图片交互编辑与自动重命名、内置语法检查、内容统计升级及选区高亮优化",
@@ -235,6 +250,21 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.7.4",
+    date: "2027-01-02",
+    summary: "Ordered list styles, italic, color fill, refined paper shadows and theme paper colors, plus editing and settings fixes",
+    items: [
+      { tag: "feat", text: "Add live preview rendering and style selection for ordered lists (1., ①, (1), （1）, [1], a.) in the toolbar, context menu, and Body settings, exporting matching native Word numbering styles." },
+      { tag: "feat", text: "Add italic toolbar button and Ctrl+I shortcut, with live rendering for native Markdown italics (*text*, _text_, ***text***) preserved on Word export." },
+      { tag: "feat", text: "Add Color Fill with graphical swatches (including transparent No Fill and 6 presets, plus custom color in the toolbar), supporting multi-line and partial clear; tags stay hidden in live preview, highlighted in source mode, and export as Word shading." },
+      { tag: "feat", text: "Add Insert Block Math and move Cross-Reference to the Insert bar; show an update button left of the status bar version when an update is available." },
+      { tag: "ui", text: "Replace hard paper borders with layered soft shadows across the editor and PDF viewer, and retune light/dark paper colors for Sage, Folio, and Indigo themes." },
+      { tag: "ui", text: "Split Header and Page Number settings into independent groups; remove the math inline/block switch, workspace Add Folder button, and redundant shortcut entries; align Fit Window to viewport width." },
+      { tag: "fix", text: "Fix extra leading blank line in new documents, double-line jumps on Enter, and lost first-line indent (Enter creates a new indented paragraph, Shift+Enter inserts a soft break, and separator lines act as atomic boundaries)." },
+      { tag: "fix", text: "Fix settings search crash with array keywords, sidebar font-weight jump, lingering overlay scrollbar in Settings, and Content Stats baseline alignment." },
+    ],
+  },
   {
     version: "1.7.3",
     date: "2027-01-02",

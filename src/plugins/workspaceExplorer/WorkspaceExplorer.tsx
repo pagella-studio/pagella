@@ -517,17 +517,6 @@ export function WorkspaceExplorer({ drawerOpen, openDrawer, getRailBounds, notif
               )}
             </AnimatePresence>
           </div>
-          {drawerOpen && (
-            <button
-              type="button"
-              title={t("explorer.addFolder")}
-              aria-label={t("explorer.addFolderAria")}
-              onClick={onAddWorkspaceFolder}
-              className="h-8 w-8 shrink-0 rounded-(--pagella-radius-sm) flex items-center justify-center text-(--text-secondary) hover:text-(--text-primary) hover:bg-(--pagella-accent-fill)/[0.08] cursor-pointer transition-colors"
-            >
-              <FolderPlus className="w-4 h-4" />
-            </button>
-          )}
         </div>
       </div>
       {/* Middle Expandable Multi-Root Workspace Explorer */}

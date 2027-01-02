@@ -2,7 +2,8 @@ import { Fragment, startTransition, useDeferredValue, useId, useEffect, useLayou
 import { redo, undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Bold, Captions, FileText, Heading, Heading1, Heading2, Heading3, Heading4, Image, Maximize2, Pilcrow, Pin, Radical, Sigma, Subtitles, Table, Table2, TableProperties, ImagePlus, Check, CodeXml, Download, FileUp, Loader2, Redo2, Rows2, Save, Type, Undo2 } from "lucide-react";
+import { Bold, Captions, ChevronDown, FileText, Heading, Heading1, Heading2, Heading3, Heading4, Highlighter, Image, Italic, ListOrdered, Maximize2, Pilcrow, Pin, Radical, Sigma, SquareSigma, Subtitles, Table, Table2, TableProperties, ImagePlus, Check, CodeXml, Download, FileUp, Loader2, Redo2, Rows2, Save, Type, Undo2 } from "lucide-react";
+import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import type { EditorTab } from "../../types";
@@ -28,17 +29,21 @@ import { selectFigureEffect } from "./figureSelection";
 import { EditorCommentsOverlay } from "./EditorCommentsOverlay";
 import { EDITOR_COMMAND_NAMESPACE } from "./markdownEditorCommands";
 import { applyEditorZoom, finishEditorZoom, bindWheelZoom } from "./editorZoom";
+import { DEFAULT_HIGHLIGHT_COLOR, HIGHLIGHT_PRESETS } from "../../utils/markdownHighlight";
+import { ORDERED_LIST_STYLES, normalizeOrderedListStyle, type OrderedListStyle } from "../../utils/orderedList";
+import { applyTextHighlight, setBodyParagraph, toggleOrderedList } from "../../plugins/shortcuts";
 
 const paragraphCommands = [
-  ["body", Pilcrow],
   ["heading-1", Heading1], ["heading-2", Heading2], ["heading-3", Heading3], ["heading-4", Heading4],
   ["bold", Bold],
+  ["italic", Italic],
 ] as const;
 
 const insertCommands = [
   ["table", Table2],
   ["image", ImagePlus],
   ["inline-math", Sigma],
+  ["block-math", SquareSigma],
   ["figure-caption", Subtitles],
   ["table-caption", TableProperties],
 ] as const;
@@ -53,9 +58,275 @@ const formatTabIcons: Record<MordFormatTabId, typeof Type> = {
   page: FileText,
 };
 
-function EditorZoomControls({ store, fit, configured, split, onToggleSplit }: {
+function HighlightToolButton({
+  editorViewRef,
+  ownerDocument,
+  toolClass,
+}: {
+  editorViewRef: React.MutableRefObject<EditorView | null>;
+  ownerDocument: Document;
+  toolClass: string;
+}) {
+  const { t } = useI18n();
+  const [activeColor, setActiveColor] = useState<string>(DEFAULT_HIGHLIGHT_COLOR);
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: globalThis.MouseEvent) => {
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    ownerDocument.addEventListener("mousedown", onDown);
+    ownerDocument.addEventListener("keydown", onKey);
+    return () => {
+      ownerDocument.removeEventListener("mousedown", onDown);
+      ownerDocument.removeEventListener("keydown", onKey);
+    };
+  }, [open, ownerDocument]);
+
+  const toggleMenu = () => {
+    if (!open && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const win = ownerDocument.defaultView ?? window;
+      setPos({
+        top: rect.bottom + 6,
+        left: Math.max(8, Math.min(rect.left, win.innerWidth - 204)),
+      });
+    }
+    setOpen((v) => !v);
+  };
+
+  const apply = (color: string | null) => {
+    const view = editorViewRef.current;
+    if (view?.state.facet(EditorView.editable)) {
+      applyTextHighlight(view, color);
+    }
+    if (color) setActiveColor(color);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={triggerRef} className="inline-flex items-center">
+      <button
+        type="button"
+        className={`${toolClass} relative pr-0.5 rounded-r-none`}
+        aria-label={t("editor.cmd.highlight")}
+        title={t("editor.cmd.highlight")}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => apply(activeColor)}
+      >
+        <Highlighter size={14} aria-hidden="true" />
+        <span
+          aria-hidden="true"
+          className="absolute bottom-1 left-1.5 right-1 h-[2px] rounded-full"
+          style={{ backgroundColor: activeColor }}
+        />
+      </button>
+      <button
+        type="button"
+        className="pagella-toolbar-button inline-flex items-center justify-center h-6.5 w-3.5 rounded-l-none rounded-r-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) cursor-pointer"
+        aria-label={t("editor.cmd.highlight")}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        title={t("editor.cmd.highlight")}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={toggleMenu}
+      >
+        <ChevronDown size={10} aria-hidden="true" />
+      </button>
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ top: pos.top, left: pos.left }}
+            className="fixed z-[9999] w-[210px] rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl p-2 space-y-2 select-none"
+          >
+            <div className="grid grid-cols-7 gap-1">
+              <button
+                type="button"
+                role="menuitem"
+                title={t("editor.cmd.highlightClear")}
+                aria-label={t("editor.cmd.highlightClear")}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => apply(null)}
+                style={{
+                  background: "repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50% / 8px 8px",
+                }}
+                className="relative w-6 h-6 rounded-(--pagella-radius-sm) border border-(--border-subtle) cursor-pointer overflow-hidden transition-transform hover:scale-105"
+              >
+                <span className="absolute inset-0 bg-[linear-gradient(to_top_right,transparent_calc(50%-0.8px),#ef4444_50%,transparent_calc(50%+0.8px))]" />
+              </button>
+              {HIGHLIGHT_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  role="menuitem"
+                  title={preset.color}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => apply(preset.color)}
+                  style={{ backgroundColor: preset.color }}
+                  className={`w-6 h-6 rounded-(--pagella-radius-sm) border cursor-pointer transition-transform hover:scale-105 ${
+                    activeColor.toUpperCase() === preset.color.toUpperCase()
+                      ? "border-(--pagella-accent) ring-1 ring-(--pagella-accent)"
+                      : "border-(--border-subtle)"
+                  }`}
+                />
+              ))}
+            </div>
+            <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-(--border-subtle)">
+              <label className="flex items-center gap-1.5 text-[11px] text-(--text-secondary) cursor-pointer">
+                <input
+                  type="color"
+                  value={activeColor}
+                  onChange={(e) => {
+                    const next = e.target.value.toUpperCase();
+                    setActiveColor(next);
+                  }}
+                  onBlur={() => apply(activeColor)}
+                  className="w-5 h-5 p-0 border-0 rounded cursor-pointer bg-transparent"
+                />
+                <span className="font-mono text-[10.5px]">{activeColor}</span>
+              </label>
+            </div>
+          </div>,
+          ownerDocument.body,
+        )}
+    </div>
+  );
+}
+
+function OrderedListToolButton({
+  editorViewRef,
+  ownerDocument,
+  toolClass,
+  currentStyle,
+  onSelectStyle,
+}: {
+  editorViewRef: React.MutableRefObject<EditorView | null>;
+  ownerDocument: Document;
+  toolClass: string;
+  currentStyle: OrderedListStyle;
+  onSelectStyle: (style: OrderedListStyle) => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: globalThis.MouseEvent) => {
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    ownerDocument.addEventListener("mousedown", onDown);
+    ownerDocument.addEventListener("keydown", onKey);
+    return () => {
+      ownerDocument.removeEventListener("mousedown", onDown);
+      ownerDocument.removeEventListener("keydown", onKey);
+    };
+  }, [open, ownerDocument]);
+
+  const toggleMenu = () => {
+    if (!open && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const win = ownerDocument.defaultView ?? window;
+      setPos({
+        top: rect.bottom + 6,
+        left: Math.max(8, Math.min(rect.left, win.innerWidth - 156)),
+      });
+    }
+    setOpen((v) => !v);
+  };
+
+  return (
+    <div ref={triggerRef} className="inline-flex items-center">
+      <button
+        type="button"
+        className={`${toolClass} pr-0.5 rounded-r-none`}
+        aria-label={t("editor.cmd.orderedList")}
+        title={t("editor.cmd.orderedList")}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          const view = editorViewRef.current;
+          if (view?.state.facet(EditorView.editable)) toggleOrderedList(view);
+        }}
+      >
+        <ListOrdered size={14} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="pagella-toolbar-button inline-flex items-center justify-center h-6.5 w-3.5 rounded-l-none rounded-r-(--pagella-radius-sm) text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) cursor-pointer"
+        aria-label={t("editor.cmd.orderedListStyle")}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        title={t("editor.cmd.orderedListStyle")}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={toggleMenu}
+      >
+        <ChevronDown size={10} aria-hidden="true" />
+      </button>
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ top: pos.top, left: pos.left }}
+            className="fixed z-[9999] w-[148px] rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl p-1.5 grid grid-cols-3 gap-1 select-none"
+          >
+            {ORDERED_LIST_STYLES.map((item) => {
+              const active = currentStyle === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onSelectStyle(item.value);
+                    setOpen(false);
+                    const view = editorViewRef.current;
+                    if (view?.state.facet(EditorView.editable)) {
+                      const line = view.state.doc.lineAt(view.state.selection.main.head);
+                      if (!/^\s*\d+[.)]\s+/.test(line.text)) toggleOrderedList(view);
+                    }
+                  }}
+                  className={`h-8 rounded-(--pagella-radius-sm) border text-[12px] font-medium flex items-center justify-center cursor-pointer transition-colors ${
+                    active
+                      ? "border-(--pagella-accent) bg-(--pagella-accent-fill) text-(--pagella-accent)"
+                      : "border-(--border-subtle) bg-(--surface-0) text-(--text-primary) hover:bg-(--pagella-accent-fill)"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>,
+          ownerDocument.body,
+        )}
+    </div>
+  );
+}
+
+function EditorZoomControls({ store, fit, windowFit, configured, split, onToggleSplit }: {
   store: EditorFontSizeStore;
   fit: number;
+  windowFit: number;
   configured: number;
   split: boolean;
   onToggleSplit: () => void;
@@ -63,6 +334,11 @@ function EditorZoomControls({ store, fit, configured, split, onToggleSplit }: {
   const { t } = useI18n();
   const size = useEditorFontSizeSnapshot(store);
   const zoom = fit * size / configured;
+  const fitWindow = () => {
+    const targetSize = fit > 0 ? configured * (windowFit / fit) : configured;
+    store.set(targetSize);
+  };
+  const isFitWindow = Math.abs(zoom - windowFit) < 0.02;
   return (
     <div className="pagella-tool-group-row text-[11px]">
       <button
@@ -76,7 +352,7 @@ function EditorZoomControls({ store, fit, configured, split, onToggleSplit }: {
       <button
         type="button"
         onClick={store.reset}
-        title={t("editor.fitPage")}
+        title={t("editor.resetFont", { size: configured })}
         className="pagella-toolbar-button px-1 h-6.5 rounded-(--pagella-radius-sm) font-mono text-[11px] tabular-nums text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary) w-11 text-center cursor-pointer"
       >
         {Math.round(100 * zoom) + "%"}
@@ -91,11 +367,11 @@ function EditorZoomControls({ store, fit, configured, split, onToggleSplit }: {
       </button>
       <button
         type="button"
-        onClick={store.reset}
-        aria-pressed={size === configured}
+        onClick={fitWindow}
+        aria-pressed={isFitWindow}
         title={t("editor.fitPage")}
         className={`pagella-toolbar-button w-6.5 h-6.5 rounded-(--pagella-radius-sm) flex items-center justify-center cursor-pointer transition-colors ${
-          size === configured
+          isFitWindow
             ? "bg-(--pagella-accent-fill) text-(--pagella-accent)"
             : "text-(--text-secondary) hover:bg-(--pagella-accent-fill) hover:text-(--text-primary)"
         }`}
@@ -177,6 +453,7 @@ export function MarkdownEditorPane({ context, views }: {
   const paperHost = useRef<HTMLDivElement>(null);
   const pageWidth = paperMetrics(rules.page).pageWidthPx;
   const [fit, setFit] = useState(1);
+  const [windowFit, setWindowFit] = useState(1);
   const effectiveRules = useMemo(
     () => ({ ...rules, recognition: settings.recognition }),
     [rules, settings.recognition],
@@ -219,7 +496,9 @@ export function MarkdownEditorPane({ context, views }: {
     const host = paperHost.current;
     if (!host) return;
     const fitAt = (width: number) => Math.min(1, Math.max(0.5, (width - 48) / pageWidth));
+    const windowFitAt = (width: number) => Math.min(3, Math.max(0.5, (width - 48) / pageWidth));
     let currentFit = host.clientWidth ? fitAt(host.clientWidth) : 1;
+    let currentWindowFit = host.clientWidth ? windowFitAt(host.clientWidth) : 1;
     fitRef.current = currentFit;
     let publishTimer: ReturnType<typeof setTimeout> | undefined;
     const applyForSection = (section: EditorSection, store: EditorFontSizeStore, transient = store.isWheelGesture()) => {
@@ -238,14 +517,17 @@ export function MarkdownEditorPane({ context, views }: {
     let gestureFit = currentFit;
     applyAll(false);
     setFit(currentFit);
+    setWindowFit(currentWindowFit);
     // ResizeObserver runs during the rail animation. Keep intermediate sizes
     // local to the paper and publish just the final percentage to React.
     const observer = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
       if (!width) return;
       const next = fitAt(width);
-      if (next === currentFit) return;
+      const nextWindowFit = windowFitAt(width);
+      if (next === currentFit && nextWindowFit === currentWindowFit) return;
       currentFit = next;
+      currentWindowFit = nextWindowFit;
       fitRef.current = next;
       gestureFit = 0.5;
       applyAll(true);
@@ -253,6 +535,7 @@ export function MarkdownEditorPane({ context, views }: {
       publishTimer = setTimeout(() => {
         gestureFit = currentFit;
         setFit(currentFit);
+        setWindowFit(currentWindowFit);
       }, 120);
     });
     observer.observe(host);
@@ -450,7 +733,17 @@ export function MarkdownEditorPane({ context, views }: {
       views.openContextMenu(event, buildFigureContextMenu(view, figureLine, figureActionOptions));
       return;
     }
-    views.openContextMenu(event, markdownContextMenu(view, activeDoc, editor.commands, editor.menuItems));
+    views.openContextMenu(
+      event,
+      markdownContextMenu(view, activeDoc, editor.commands, editor.menuItems, {
+        orderedListStyle: normalizeOrderedListStyle(rules.list?.ordered_style),
+        onSelectOrderedListStyle: (style) =>
+          onUpdateRules({
+            ...rules,
+            list: { ...rules.list, ordered_style: style },
+          }),
+      }),
+    );
   }
 
   function renderEditorView(section: EditorSection) {
@@ -566,6 +859,19 @@ export function MarkdownEditorPane({ context, views }: {
             {/* 2. Paragraph & inline styles */}
             <div className="pagella-tool-group pagella-format-controls">
               <div className="pagella-tool-group-row">
+                <button
+                  type="button"
+                  className={toolClass}
+                  aria-label={t("editor.cmd.body")}
+                  title={t("editor.cmd.body")}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    const view = editorViewRef.current;
+                    if (view?.state.facet(EditorView.editable)) setBodyParagraph(view);
+                  }}
+                >
+                  <Pilcrow size={14} aria-hidden="true" />
+                </button>
                 {paragraphCommands.map(([id, Icon]) => {
                   const command = editor.commands.find(item => item.id === EDITOR_COMMAND_NAMESPACE + ":" + id);
                   if (!command) return null;
@@ -581,6 +887,23 @@ export function MarkdownEditorPane({ context, views }: {
                     </button>
                   );
                 })}
+                <HighlightToolButton
+                  editorViewRef={editorViewRef}
+                  ownerDocument={documentRoot ?? document}
+                  toolClass={toolClass}
+                />
+                <OrderedListToolButton
+                  editorViewRef={editorViewRef}
+                  ownerDocument={documentRoot ?? document}
+                  toolClass={toolClass}
+                  currentStyle={normalizeOrderedListStyle(rules.list?.ordered_style)}
+                  onSelectStyle={(style) =>
+                    onUpdateRules({
+                      ...rules,
+                      list: { ...rules.list, ordered_style: style },
+                    })
+                  }
+                />
               </div>
               <span className="pagella-tool-group-label">{t("editor.ribbon.style")}</span>
             </div>
@@ -603,6 +926,9 @@ export function MarkdownEditorPane({ context, views }: {
                     </button>
                   );
                 })}
+                {tools.filter((tool) => tool.placement === "insert").map((tool) => (
+                  <Fragment key={tool.id}>{tool.renderButton(surface.toolContext(tool))}</Fragment>
+                ))}
               </div>
               <span className="pagella-tool-group-label">{t("editor.ribbon.insert")}</span>
             </div>
@@ -653,6 +979,7 @@ export function MarkdownEditorPane({ context, views }: {
               <EditorZoomControls
                 store={editorFontSizeStore}
                 fit={fit}
+                windowFit={windowFit}
                 configured={configuredEditorDefault}
                 split={surface.split}
                 onToggleSplit={surface.toggleSplit}
@@ -663,7 +990,7 @@ export function MarkdownEditorPane({ context, views }: {
             {/* 6. Editor tools & save */}
             <div className="pagella-tool-group">
               <div className="pagella-tool-group-row">
-                {tools.map((tool) => (
+                {tools.filter((tool) => tool.placement !== "insert").map((tool) => (
                   <Fragment key={tool.id}>{tool.renderButton(surface.toolContext(tool))}</Fragment>
                 ))}
                 <button

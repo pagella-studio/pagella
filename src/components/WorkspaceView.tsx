@@ -2271,6 +2271,41 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                       onMouseEnter={() => openSubmenu(item.id)}
                       onMouseLeave={scheduleCloseSubmenu}
                     >
+                      {item.children.every((child) => Boolean(child.swatch)) ? (
+                        <div
+                          role="menu"
+                          className="flex items-center gap-1.5 p-2 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl"
+                        >
+                          {item.children.map((child) => {
+                            const isTransparent = child.swatch === "transparent";
+                            return (
+                              <button
+                                key={child.id}
+                                type="button"
+                                role="menuitem"
+                                disabled={child.disabled}
+                                title={child.label}
+                                aria-label={child.label}
+                                onClick={async () => {
+                                  setEditorCtxMenu(null);
+                                  try { await child.onClick?.(); }
+                                  catch (error) { window.alert(t("dock.actionFailed", { error: String(error) })); }
+                                }}
+                                style={
+                                  isTransparent
+                                    ? { background: "repeating-conic-gradient(#cbd5e1 0% 25%, #ffffff 0% 50%) 50% / 8px 8px" }
+                                    : { backgroundColor: child.swatch }
+                                }
+                                className="relative w-6 h-6 shrink-0 rounded-(--pagella-radius-sm) border border-(--border-subtle) cursor-pointer overflow-hidden transition-transform hover:scale-105 hover:border-(--pagella-accent) disabled:opacity-45"
+                              >
+                                {isTransparent && (
+                                  <span className="absolute inset-0 bg-[linear-gradient(to_top_right,transparent_calc(50%-0.8px),#ef4444_50%,transparent_calc(50%+0.8px))]" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
                       <div
                         role="menu"
                         className="min-w-[210px] space-y-(--pagella-list-gap) p-1 rounded-(--pagella-radius-md) border border-(--border-subtle) bg-(--surface-0) shadow-xl text-[12px] text-(--text-primary)"
@@ -2298,6 +2333,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = React.memo(({
                           </button>
                         ))}
                       </div>
+                      )}
                     </div>
                   )}
                 </div>

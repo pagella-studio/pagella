@@ -29,6 +29,7 @@ import {
 import { tags } from "@lezer/highlight";
 import { markdownTables, TableStyle, TableTheme } from "codemirror-markdown-tables";
 import { markdownMathExtension } from "../../utils/markdownMath";
+import { findHighlightSpans } from "../../utils/markdownHighlight";
 import { editorDocumentPath } from "../../documents/editorDocumentPath";
 import {
   cancelEditorReview,
@@ -178,6 +179,89 @@ const mathNumMark = Decoration.mark({ class: "cm-math-num" });
 const mathOpMark = Decoration.mark({ class: "cm-math-op" });
 const mathVarMark = Decoration.mark({ class: "cm-math-var" });
 
+/**
+ * Syntax highlighter for color-mask tags (`<mark style="background-color: #HEX">...</mark>`
+ * and `==...==`) in Source mode, matching the token palette used for LaTeX math.
+ */
+const highlightTagHighlighter = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    wasLive: boolean;
+    constructor(view: EditorView) {
+      this.wasLive = view.dom.classList.contains("pg-live");
+      this.decorations = this.build(view);
+    }
+    update(update: ViewUpdate) {
+      const isLive = update.view.dom.classList.contains("pg-live");
+      if (update.docChanged || update.viewportChanged || isLive !== this.wasLive) {
+        this.wasLive = isLive;
+        this.decorations = this.build(update.view);
+      }
+    }
+    build(view: EditorView): DecorationSet {
+      // Live Preview hides these tags entirely; only highlight them in Source mode.
+      if (view.dom.classList.contains("pg-live")) return Decoration.none;
+      const ranges: Array<{ from: number; to: number; deco: Decoration }> = [];
+      const { doc } = view.state;
+      for (const { from: vFrom, to: vTo } of view.visibleRanges) {
+        for (let pos = vFrom; pos <= vTo; ) {
+          const line = doc.lineAt(pos);
+          if (line.text.includes("==") || line.text.toLowerCase().includes("<mark")) {
+            for (const hl of findHighlightSpans(line.text, line.from)) {
+              const openText = doc.sliceString(hl.from, hl.openEnd);
+              const closeText = doc.sliceString(hl.closeStart, hl.to);
+              if (openText === "==") {
+                ranges.push({ from: hl.from, to: hl.openEnd, deco: mathDelimMark });
+                ranges.push({ from: hl.closeStart, to: hl.to, deco: mathDelimMark });
+              } else {
+                // `<`, tag name `mark`, `style`, quoted value with color underline, `>`
+                ranges.push({ from: hl.from, to: hl.from + 1, deco: mathBraceMark });
+                const tagMatch = /^mark\b/i.exec(openText.slice(1));
+                if (tagMatch) {
+                  ranges.push({ from: hl.from + 1, to: hl.from + 1 + tagMatch[0].length, deco: mathSymMark });
+                }
+                const attrMatch = /\b(style)\s*(=)\s*(["'][^"']*["'])/i.exec(openText);
+                if (attrMatch) {
+                  const aStart = hl.from + attrMatch.index;
+                  ranges.push({ from: aStart, to: aStart + attrMatch[1].length, deco: mathCmdMark });
+                  const eqPos = hl.from + attrMatch.index + attrMatch[0].indexOf("=");
+                  ranges.push({ from: eqPos, to: eqPos + 1, deco: mathOpMark });
+                  const valStart = hl.from + attrMatch.index + attrMatch[0].indexOf(attrMatch[3]);
+                  const valEnd = valStart + attrMatch[3].length;
+                  ranges.push({
+                    from: valStart,
+                    to: valEnd,
+                    deco: Decoration.mark({
+                      class: "cm-math-arg",
+                      attributes: { style: `border-bottom: 2px solid ${hl.color};` },
+                    }),
+                  });
+                }
+                ranges.push({ from: hl.openEnd - 1, to: hl.openEnd, deco: mathBraceMark });
+                // Closing `</mark>`
+                if (closeText.startsWith("</") && closeText.endsWith(">")) {
+                  ranges.push({ from: hl.closeStart, to: hl.closeStart + 2, deco: mathBraceMark });
+                  ranges.push({ from: hl.closeStart + 2, to: hl.to - 1, deco: mathSymMark });
+                  ranges.push({ from: hl.to - 1, to: hl.to, deco: mathBraceMark });
+                }
+              }
+            }
+          }
+          pos = line.to + 1;
+        }
+      }
+      if (ranges.length === 0) return Decoration.none;
+      ranges.sort((a, b) => a.from - b.from || a.to - b.to);
+      const builder = new RangeSetBuilder<Decoration>();
+      for (const r of ranges) {
+        if (r.from < r.to) builder.add(r.from, r.to, r.deco);
+      }
+      return builder.finish();
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
 const STRUCTURAL_LATEX_CMDS = new Set([
   "\\frac", "\\dfrac", "\\tfrac", "\\sqrt", "\\sum", "\\int", "\\iint", "\\iiint", "\\oint",
   "\\prod", "\\lim", "\\left", "\\right", "\\big", "\\Big", "\\bigg", "\\Bigg",
@@ -293,11 +377,15 @@ function findVisibleMathSpans(doc: Text, visFrom: number, visTo: number): MathSp
 const mathHighlighter = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
+    wasLive: boolean;
     constructor(view: EditorView) {
+      this.wasLive = view.dom.classList.contains("pg-live");
       this.decorations = this.build(view);
     }
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged) {
+      const isLive = update.view.dom.classList.contains("pg-live");
+      if (update.docChanged || update.viewportChanged || isLive !== this.wasLive) {
+        this.wasLive = isLive;
         this.decorations = this.build(update.view);
       }
     }
@@ -674,6 +762,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
         markdown({ base: markdownLanguage, extensions: [markdownMathExtension] }),
         syntaxHighlighting(mdHighlightStyle),
         mathHighlighter,
+        highlightTagHighlighter,
         completionComp.current.of(completionExtension()),
         saveKeymap,
         keymap.of([...EDITOR_NAVIGATION_KEYMAP, ...defaultKeymap, ...historyKeymap]),
