@@ -1078,10 +1078,11 @@ fn open_path_in_system(path: String, reveal_in_folder: bool) -> Result<(), Strin
                 .spawn()
                 .map_err(|e| e.to_string())?;
         } else {
-            std::process::Command::new("cmd.exe")
-                .args(["/C", "start", "", &path])
-                .spawn()
-                .map_err(|e| e.to_string())?;
+            if path.starts_with("https://") || path.starts_with("http://") {
+                tauri_plugin_opener::open_url(&path, None::<&str>).map_err(|e| e.to_string())?;
+            } else {
+                tauri_plugin_opener::open_path(&path, None::<&str>).map_err(|e| e.to_string())?;
+            }
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -1685,7 +1686,9 @@ fn encode_base64(input: &[u8]) -> String {
     out
 }
 
-const IMAGE_EXTS: &[&str] = &["svg", "png", "jpg", "jpeg", "webp", "bmp", "gif"];
+const IMAGE_EXTS: &[&str] = &[
+    "svg", "png", "jpg", "jpeg", "webp", "bmp", "gif", "avif", "tif", "tiff",
+];
 
 fn mime_for_image_ext(ext: &str) -> &'static str {
     match ext.to_lowercase().as_str() {
@@ -1695,6 +1698,8 @@ fn mime_for_image_ext(ext: &str) -> &'static str {
         "webp" => "image/webp",
         "gif" => "image/gif",
         "bmp" => "image/bmp",
+        "avif" => "image/avif",
+        "tif" | "tiff" => "image/tiff",
         _ => "application/octet-stream",
     }
 }
@@ -2035,6 +2040,400 @@ async fn image_file_fingerprint(path: String) -> Result<Option<String>, String> 
         Ok(Some(format!("{modified}:{}", metadata.len())))
     })
     .await
+}
+
+fn is_windows_reserved_stem(stem: &str) -> bool {
+    matches!(
+        stem.to_ascii_uppercase().as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn sanitize_figure_file_stem(raw: &str) -> String {
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut prev_space = false;
+    for ch in raw.chars() {
+        let forbidden = matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+            || (ch as u32) < 0x20;
+        if forbidden || ch.is_whitespace() {
+            if !prev_space {
+                cleaned.push(' ');
+                prev_space = true;
+            }
+        } else {
+            cleaned.push(ch);
+            prev_space = false;
+        }
+    }
+    let trimmed = cleaned.trim().trim_matches('.').trim();
+    let mut stem: String = trimmed.chars().take(120).collect();
+    stem = stem.trim().trim_end_matches('.').trim().to_string();
+    if stem.is_empty() {
+        return "figure".to_string();
+    }
+    if is_windows_reserved_stem(&stem) {
+        stem.push('_');
+    }
+    stem
+}
+
+fn sanitize_figure_extension(raw_ext: &str) -> String {
+    let cleaned: String = raw_ext
+        .trim()
+        .trim_start_matches('.')
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric())
+        .take(12)
+        .collect();
+    if cleaned.is_empty() {
+        "png".to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn format_figure_file_name(stem: &str, ext: &str, suffix: Option<usize>) -> String {
+    match (ext.is_empty(), suffix) {
+        (true, None) => stem.to_string(),
+        (true, Some(n)) => format!("{stem}-{n}"),
+        (false, None) => format!("{stem}.{ext}"),
+        (false, Some(n)) => format!("{stem}-{n}.{ext}"),
+    }
+}
+
+fn canonical_display_path(path: &Path) -> String {
+    let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    strip_win_verbatim_prefix(&canon)
+}
+
+fn save_figure_image_sync(target_dir: &Path, file_name: &str, bytes: &[u8]) -> Result<String, String> {
+    use std::io::Write;
+
+    if target_dir.as_os_str().is_empty() {
+        return Err("目标图片目录不能为空".to_string());
+    }
+    if bytes.is_empty() {
+        return Err("图片数据为空".to_string());
+    }
+    std::fs::create_dir_all(target_dir)
+        .map_err(|error| format!("创建图片目录失败: {error}"))?;
+
+    let trimmed_name = file_name.trim();
+    let (raw_stem, raw_ext) = match trimmed_name.rfind('.') {
+        Some(dot) if dot > 0 && dot + 1 < trimmed_name.len() => {
+            (&trimmed_name[..dot], &trimmed_name[dot + 1..])
+        }
+        _ => (trimmed_name, ""),
+    };
+    let stem = sanitize_figure_file_stem(raw_stem);
+    let ext = sanitize_figure_extension(raw_ext);
+
+    let mut attempt: usize = 0;
+    loop {
+        let candidate_name =
+            format_figure_file_name(&stem, &ext, if attempt == 0 { None } else { Some(attempt) });
+        let dest = target_dir.join(&candidate_name);
+        if dest.exists() {
+            attempt += 1;
+            if attempt > 10_000 {
+                return Err("无法生成唯一图片文件名".to_string());
+            }
+            continue;
+        }
+        let mut temp = tempfile::NamedTempFile::new_in(target_dir)
+            .map_err(|error| format!("创建临时图片文件失败: {error}"))?;
+        temp.write_all(bytes)
+            .map_err(|error| format!("写入图片数据失败: {error}"))?;
+        match temp.persist_noclobber(&dest) {
+            Ok(_) => return Ok(canonical_display_path(&dest)),
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                attempt += 1;
+                if attempt > 10_000 {
+                    return Err("无法生成唯一图片文件名".to_string());
+                }
+                continue;
+            }
+            Err(error) => return Err(format!("保存图片文件失败: {}", error.error)),
+        }
+    }
+}
+
+fn rename_figure_image_sync(old_path: &Path, new_stem: &str) -> Result<String, String> {
+    if !old_path.is_file() {
+        return Err(format!("源图片不存在: {}", old_path.display()));
+    }
+    let parent = old_path
+        .parent()
+        .ok_or_else(|| "无法解析源图片所在目录".to_string())?;
+    let old_file_name = old_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| "源图片文件名无效".to_string())?;
+    let ext = old_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    let clean_stem = sanitize_figure_file_stem(new_stem);
+
+    let mut attempt: usize = 0;
+    loop {
+        let candidate_name = format_figure_file_name(
+            &clean_stem,
+            ext,
+            if attempt == 0 { None } else { Some(attempt) },
+        );
+        if candidate_name == old_file_name {
+            return Ok(canonical_display_path(old_path));
+        }
+        let target_path = parent.join(&candidate_name);
+        if candidate_name.to_lowercase() == old_file_name.to_lowercase() {
+            // Two-step rename for case-only changes on case-insensitive filesystems (Windows/macOS).
+            let pid = std::process::id();
+            let mut nonce: usize = 0;
+            let temp_path = loop {
+                let candidate = parent.join(format!(".pagella-rename-{pid}-{nonce}.tmp"));
+                if !candidate.exists() {
+                    break candidate;
+                }
+                nonce += 1;
+            };
+            std::fs::rename(old_path, &temp_path)
+                .map_err(|error| format!("重命名图片临时步骤失败: {error}"))?;
+            if let Err(error) = std::fs::rename(&temp_path, &target_path) {
+                let _ = std::fs::rename(&temp_path, old_path);
+                return Err(format!("重命名图片失败: {error}"));
+            }
+            return Ok(canonical_display_path(&target_path));
+        }
+        if target_path.exists() {
+            attempt += 1;
+            if attempt > 10_000 {
+                return Err("无法生成唯一的重命名目标".to_string());
+            }
+            continue;
+        }
+        std::fs::rename(old_path, &target_path)
+            .map_err(|error| format!("重命名图片失败: {error}"))?;
+        return Ok(canonical_display_path(&target_path));
+    }
+}
+
+#[tauri::command]
+async fn save_figure_image(
+    target_dir: String,
+    file_name: String,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    run_file_io(move || save_figure_image_sync(Path::new(&target_dir), &file_name, &bytes)).await
+}
+
+#[tauri::command]
+async fn rename_figure_image(old_path: String, new_stem: String) -> Result<String, String> {
+    run_file_io(move || rename_figure_image_sync(Path::new(&old_path), &new_stem)).await
+}
+
+fn copy_figure_image_sync(
+    source_path: &Path,
+    target_dir: &Path,
+    file_name: &str,
+) -> Result<String, String> {
+    if !source_path.is_file() {
+        return Err(format!("源图片不存在: {}", source_path.display()));
+    }
+    let bytes = std::fs::read(source_path)
+        .map_err(|error| format!("读取源图片失败: {error}"))?;
+    save_figure_image_sync(target_dir, file_name, &bytes)
+}
+
+fn save_figure_image_to_path_sync(dest_path: &Path, bytes: &[u8]) -> Result<String, String> {
+    use std::io::Write;
+
+    if dest_path.as_os_str().is_empty() {
+        return Err("目标图片路径不能为空".to_string());
+    }
+    if bytes.is_empty() {
+        return Err("图片数据为空".to_string());
+    }
+    let parent = dest_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| "无法解析目标图片目录".to_string())?;
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("创建图片目录失败: {error}"))?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|error| format!("创建临时图片文件失败: {error}"))?;
+    temp.write_all(bytes)
+        .map_err(|error| format!("写入图片数据失败: {error}"))?;
+    temp.persist(dest_path)
+        .map_err(|error| format!("保存图片文件失败: {}", error.error))?;
+    Ok(canonical_display_path(dest_path))
+}
+
+fn copy_figure_image_to_path_sync(source_path: &Path, dest_path: &Path) -> Result<String, String> {
+    if !source_path.is_file() {
+        return Err(format!("源图片不存在: {}", source_path.display()));
+    }
+    if let (Ok(src_c), Ok(dst_c)) = (std::fs::canonicalize(source_path), std::fs::canonicalize(dest_path)) {
+        if src_c == dst_c {
+            return Ok(strip_win_verbatim_prefix(&dst_c));
+        }
+    }
+    let bytes = std::fs::read(source_path)
+        .map_err(|error| format!("读取源图片失败: {error}"))?;
+    save_figure_image_to_path_sync(dest_path, &bytes)
+}
+
+fn move_figure_image_sync(old_path: &Path, dest_path: &Path) -> Result<String, String> {
+    if !old_path.is_file() {
+        return Err(format!("源图片不存在: {}", old_path.display()));
+    }
+    if dest_path.as_os_str().is_empty() {
+        return Err("目标图片路径不能为空".to_string());
+    }
+    let parent = dest_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| "无法解析目标图片目录".to_string())?;
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("创建目标图片目录失败: {error}"))?;
+
+    let old_display = canonical_display_path(old_path);
+    let dest_candidate = parent.join(
+        dest_path
+            .file_name()
+            .ok_or_else(|| "目标图片文件名无效".to_string())?,
+    );
+    let dest_display = strip_win_verbatim_prefix(&dest_candidate);
+    if old_display == dest_display {
+        return Ok(old_display);
+    }
+    if old_display.to_lowercase() == dest_display.to_lowercase() {
+        let pid = std::process::id();
+        let mut nonce: usize = 0;
+        let temp_path = loop {
+            let candidate = parent.join(format!(".pagella-move-{pid}-{nonce}.tmp"));
+            if !candidate.exists() {
+                break candidate;
+            }
+            nonce += 1;
+        };
+        std::fs::rename(old_path, &temp_path)
+            .map_err(|error| format!("移动图片临时步骤失败: {error}"))?;
+        if let Err(error) = std::fs::rename(&temp_path, dest_path) {
+            let _ = std::fs::rename(&temp_path, old_path);
+            return Err(format!("移动图片失败: {error}"));
+        }
+        return Ok(canonical_display_path(dest_path));
+    }
+
+    match std::fs::rename(old_path, dest_path) {
+        Ok(()) => Ok(canonical_display_path(dest_path)),
+        Err(_) => {
+            // Cross-device or overwrite fallback: atomic write to destination, then remove source.
+            let saved = copy_figure_image_to_path_sync(old_path, dest_path)?;
+            if let Err(error) = std::fs::remove_file(old_path) {
+                return Err(format!("已复制到目标路径但移除旧文件失败: {error}"));
+            }
+            Ok(saved)
+        }
+    }
+}
+
+#[tauri::command]
+async fn save_figure_image_to_path(dest_path: String, bytes: Vec<u8>) -> Result<String, String> {
+    run_file_io(move || save_figure_image_to_path_sync(Path::new(&dest_path), &bytes)).await
+}
+
+#[tauri::command]
+async fn copy_figure_image_to_path(source_path: String, dest_path: String) -> Result<String, String> {
+    run_file_io(move || copy_figure_image_to_path_sync(Path::new(&source_path), Path::new(&dest_path))).await
+}
+
+#[tauri::command]
+async fn move_figure_image(old_path: String, dest_path: String) -> Result<String, String> {
+    run_file_io(move || move_figure_image_sync(Path::new(&old_path), Path::new(&dest_path))).await
+}
+
+#[tauri::command]
+async fn copy_figure_image(
+    source_path: String,
+    target_dir: String,
+    file_name: String,
+) -> Result<String, String> {
+    run_file_io(move || copy_figure_image_sync(Path::new(&source_path), Path::new(&target_dir), &file_name)).await
+}
+
+#[cfg(target_os = "windows")]
+fn read_clipboard_image_paths_sync() -> Vec<String> {
+    use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows_sys::Win32::UI::Shell::{DragQueryFileW, HDROP};
+
+    const CF_HDROP: u32 = 15;
+    let mut paths = Vec::new();
+    unsafe {
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            return paths;
+        }
+        let handle = GetClipboardData(CF_HDROP);
+        if !handle.is_null() {
+            let hdrop = handle as HDROP;
+            let count = DragQueryFileW(hdrop, 0xFFFF_FFFF, std::ptr::null_mut(), 0);
+            for i in 0..count {
+                let len = DragQueryFileW(hdrop, i, std::ptr::null_mut(), 0);
+                if len == 0 {
+                    continue;
+                }
+                let mut buf = vec![0u16; (len + 1) as usize];
+                let copied = DragQueryFileW(hdrop, i, buf.as_mut_ptr(), len + 1);
+                if copied > 0 {
+                    let s = String::from_utf16_lossy(&buf[..copied as usize]);
+                    let p = Path::new(&s);
+                    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                    if p.is_file()
+                        && matches!(
+                            ext.as_str(),
+                            "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" | "avif" | "tif" | "tiff"
+                        )
+                    {
+                        paths.push(s);
+                    }
+                }
+            }
+        }
+        let _ = CloseClipboard();
+    }
+    paths
+}
+
+#[cfg(not(target_os = "windows"))]
+fn read_clipboard_image_paths_sync() -> Vec<String> {
+    Vec::new()
+}
+
+#[tauri::command]
+async fn read_clipboard_image_paths() -> Result<Vec<String>, String> {
+    Ok(read_clipboard_image_paths_sync())
 }
 
 fn is_workspace_popup(label: &str) -> bool {
@@ -2514,6 +2913,13 @@ pub fn run() {
             read_image_file,
             read_image_data_url,
   image_file_fingerprint,
+            save_figure_image,
+            save_figure_image_to_path,
+            rename_figure_image,
+            copy_figure_image,
+            copy_figure_image_to_path,
+            move_figure_image,
+            read_clipboard_image_paths,
             plugin_process_spawn,
             plugin_process_write,
   plugin_process_kill,
@@ -2653,5 +3059,76 @@ mod plugin_resolution_tests {
 
         std::fs::write(user.join("manifest.json"), r#"{"version":"0.2.1"}"#).unwrap();
         assert!(should_prefer_user_plugin(&bundled, &user));
+    }
+
+    #[test]
+    fn save_figure_image_creates_dirs_preserves_format_and_deduplicates() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("nested").join("figures");
+
+        let saved1 = save_figure_image_sync(&target, "图 1-1: 系统/架构*.webp", b"RIFFWEBP").unwrap();
+        let p1 = PathBuf::from(&saved1);
+        assert!(p1.is_file());
+        assert_eq!(p1.file_name().unwrap().to_string_lossy(), "图 1-1 系统 架构.webp");
+        assert_eq!(std::fs::read(&p1).unwrap(), b"RIFFWEBP");
+
+        let saved2 = save_figure_image_sync(&target, "图 1-1: 系统/架构*.webp", b"RIFFWEBP2").unwrap();
+        let p2 = PathBuf::from(&saved2);
+        assert_eq!(p2.file_name().unwrap().to_string_lossy(), "图 1-1 系统 架构-1.webp");
+        assert_eq!(std::fs::read(&p2).unwrap(), b"RIFFWEBP2");
+
+        let saved3 = save_figure_image_sync(&target, "图 1-1: 系统/架构*.webp", b"RIFFWEBP3").unwrap();
+        let p3 = PathBuf::from(&saved3);
+        assert_eq!(p3.file_name().unwrap().to_string_lossy(), "图 1-1 系统 架构-2.webp");
+    }
+
+    #[test]
+    fn rename_figure_image_is_idempotent_handles_case_only_and_collisions() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("figures");
+        let saved = save_figure_image_sync(&target, "Alpha.svg", b"<svg/>").unwrap();
+
+        // Idempotent when target name matches current file name
+        let same = rename_figure_image_sync(Path::new(&saved), "Alpha").unwrap();
+        assert_eq!(PathBuf::from(&same).file_name().unwrap().to_string_lossy(), "Alpha.svg");
+
+        // Case-only rename on Windows/macOS via two-step temp file
+        let lower = rename_figure_image_sync(Path::new(&same), "alpha").unwrap();
+        let actual_names: Vec<String> = std::fs::read_dir(&target)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(actual_names, vec!["alpha.svg".to_string()]);
+        assert_eq!(PathBuf::from(&lower).file_name().unwrap().to_string_lossy(), "alpha.svg");
+
+        // Collision avoidance in same directory
+        let other = save_figure_image_sync(&target, "beta.svg", b"<svg id='2'/>").unwrap();
+        let collided = rename_figure_image_sync(Path::new(&other), "alpha").unwrap();
+        assert_eq!(PathBuf::from(&collided).file_name().unwrap().to_string_lossy(), "alpha-1.svg");
+        assert!(Path::new(&lower).is_file());
+        assert!(Path::new(&collided).is_file());
+
+        // Missing source fails cleanly
+        assert!(rename_figure_image_sync(&target.join("missing.png"), "new").is_err());
+    }
+
+    #[test]
+    fn save_to_path_and_move_figure_image_preserve_bytes_and_relocate() {
+        let dir = tempfile::tempdir().unwrap();
+        let src_dir = dir.path().join("Chapter_01").join("Figures");
+        let dst_dir = dir.path().join("Chapter_02").join("Figures");
+        let saved = save_figure_image_to_path_sync(&src_dir.join("示例.webp"), b"WEBP-DATA").unwrap();
+        assert!(Path::new(&saved).is_file());
+        assert_eq!(std::fs::read(&saved).unwrap(), b"WEBP-DATA");
+
+        let moved = move_figure_image_sync(Path::new(&saved), &dst_dir.join("新名称.webp")).unwrap();
+        assert!(!Path::new(&saved).exists());
+        assert!(Path::new(&moved).is_file());
+        assert_eq!(std::fs::read(&moved).unwrap(), b"WEBP-DATA");
+
+        // Idempotent move to same path
+        let same = move_figure_image_sync(Path::new(&moved), Path::new(&moved)).unwrap();
+        assert_eq!(same, moved);
     }
 }

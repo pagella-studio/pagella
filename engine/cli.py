@@ -688,6 +688,7 @@ def convert_md_to_docx(
             chunk_parts: List[Tuple[str, str]] = []
             combined_eq_tags: List[Optional[str]] = []
             combined_table_colwidths: List[Optional[List[float]]] = []
+            combined_figure_group_cols: List[int] = []
             merged_svg_originals: Dict[str, str] = {}
             merged_meta: Dict[str, Any] = {}
             raw_items: List[Dict[str, Any]] = []
@@ -747,6 +748,7 @@ def convert_md_to_docx(
                     merged_meta["title"] = chunk_meta["title"]
                 combined_eq_tags.extend(chunk_meta.get("eq_tags") or [])
                 combined_table_colwidths.extend(chunk_meta.get("table_colwidths") or [])
+                combined_figure_group_cols.extend(chunk_meta.get("figure_group_cols") or [])
                 merged_svg_originals.update(chunk_meta.get("svg_originals") or {})
                 chunk_text = proc_chunk.strip()
                 if chunk_text:
@@ -777,6 +779,7 @@ def convert_md_to_docx(
             meta = merged_meta
             meta["eq_tags"] = combined_eq_tags
             meta["table_colwidths"] = combined_table_colwidths
+            meta["figure_group_cols"] = combined_figure_group_cols
             meta["svg_originals"] = merged_svg_originals
             if chapter_starts:
                 meta["chapter_starts"] = chapter_starts

@@ -1,5 +1,6 @@
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+export { flashJumpLine, triggerJumpFlash } from "../../editor/markdown/jumpHighlight";
 
 export interface JumpHit {
   from: number;
@@ -14,7 +15,6 @@ export interface ReferenceJumpHandler {
 }
 
 export const setReferenceJumpHandler = StateEffect.define<ReferenceJumpHandler | undefined>();
-export const flashJumpLine = StateEffect.define<number | null>();
 const setHoverRange = StateEffect.define<JumpHit | null>();
 
 const jumpHandlerField = StateField.define<ReferenceJumpHandler | undefined>({
@@ -28,30 +28,6 @@ const jumpHandlerField = StateField.define<ReferenceJumpHandler | undefined>({
 });
 
 const hoverLinkDecoration = Decoration.mark({ class: "cm-ctrl-hover-link" });
-const flashLineDecoration = Decoration.line({ class: "cm-jump-flash" });
-
-const flashLineField = StateField.define<number | null>({
-  create: () => null,
-  update(value, tr) {
-    if (tr.docChanged) value = null;
-    for (const effect of tr.effects) {
-      if (effect.is(flashJumpLine)) value = effect.value;
-    }
-    return value;
-  },
-  provide: (field) =>
-    EditorView.decorations.from(field, (lineNo): DecorationSet => {
-      if (!lineNo || lineNo < 1) return Decoration.none;
-      // Line position lookup happens in compute; handled via Decoration.none when unavailable.
-      return Decoration.none;
-    }),
-});
-
-const flashLineDecorations = EditorView.decorations.compute([flashLineField], (state) => {
-  const lineNo = state.field(flashLineField);
-  if (!lineNo || lineNo < 1 || lineNo > state.doc.lines) return Decoration.none;
-  return Decoration.set([flashLineDecoration.range(state.doc.line(lineNo).from)]);
-});
 
 const hoverRangeField = StateField.define<JumpHit | null>({
   create: () => null,
@@ -114,12 +90,52 @@ function isPointInsideRange(
   }
 }
 
+function findCaptionWidget(target: EventTarget | null): { el: HTMLElement; lineNumber: number } | null {
+  const node = target instanceof Element ? target : null;
+  if (!node || node.closest(".pg-caption-edit")) return null;
+  const inner = node.closest<HTMLElement>(".pg-figure-caption-inner");
+  if (!inner) return null;
+  const caption = inner.closest<HTMLElement>(".pg-figure-caption-text[data-caption-line], .pg-group-title[data-caption-line]");
+  if (!caption) return null;
+  const lineNumber = Number(caption.dataset.captionLine);
+  return Number.isInteger(lineNumber) && lineNumber >= 1 ? { el: inner, lineNumber } : null;
+}
+
+function resolveJumpTarget(
+  view: EditorView,
+  handler: ReferenceJumpHandler,
+  target: EventTarget | null,
+  clientX: number,
+  clientY: number,
+): { pos: number; hit: JumpHit; widgetEl: HTMLElement | null } | null {
+  const node = target instanceof Element ? target : null;
+  const caption = findCaptionWidget(target);
+  if (caption && caption.lineNumber <= view.state.doc.lines) {
+    const line = view.state.doc.line(caption.lineNumber);
+    const leading = line.text.length - line.text.trimStart().length;
+    const pos = line.from + leading;
+    const hit = handler.findAt(view, pos);
+    if (hit && isPointInsideRect(caption.el.getBoundingClientRect(), clientX, clientY)) {
+      return { pos, hit, widgetEl: caption.el };
+    }
+    return null;
+  }
+  // Hovering the image frame or blank margin beside caption text should not trigger a jump.
+  if (node?.closest(".pg-figure-frame, .pg-figure-caption-text, .pg-group-title")) return null;
+  const pos = view.posAtCoords({ x: clientX, y: clientY });
+  if (pos === null) return null;
+  const hit = handler.findAt(view, pos);
+  if (!hit || !isPointInsideRange(view, hit.from, hit.to, clientX, clientY)) return null;
+  return { pos, hit, widgetEl: findRefWidget(view, hit.from) };
+}
+
 const jumpInteractionPlugin = ViewPlugin.fromClass(
   class {
     private readonly view: EditorView;
     private readonly tooltip: HTMLDivElement;
     private lastClientX = 0;
     private lastClientY = 0;
+    private lastTarget: EventTarget | null = null;
     private pointerInside = false;
     private modifierHeld = false;
     private flashTimer: number | null = null;
@@ -199,18 +215,23 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
       this.tooltip.classList.remove("is-visible");
     };
 
-    private readonly setHover = (hit: JumpHit | null, showUnderline: boolean) => {
+    private readonly setHover = (hit: JumpHit | null, showUnderline: boolean, widgetOverride?: HTMLElement | null) => {
       const prev = this.view.state.field(hoverRangeField, false);
       const nextDecoration = showUnderline ? hit : null;
-      const nextWidget = nextDecoration ? findRefWidget(this.view, nextDecoration.from) : null;
+      const nextWidget = showUnderline
+        ? (widgetOverride !== undefined ? widgetOverride : (nextDecoration ? findRefWidget(this.view, nextDecoration.from) : null))
+        : null;
       if (this.hoveredWidget !== nextWidget) {
         this.hoveredWidget?.classList.remove("cm-ctrl-hover-link");
         this.hoveredWidget = nextWidget;
         this.hoveredWidget?.classList.add("cm-ctrl-hover-link");
       }
-      if (prev?.from !== nextDecoration?.from || prev?.to !== nextDecoration?.to) {
+      const nextRange = nextDecoration && !widgetOverride ? nextDecoration : null;
+      if (prev?.from !== nextRange?.from || prev?.to !== nextRange?.to) {
         this.view.contentDOM.style.cursor = nextDecoration ? "pointer" : "";
-        this.view.dispatch({ effects: setHoverRange.of(nextDecoration) });
+        this.view.dispatch({ effects: setHoverRange.of(nextRange) });
+      } else {
+        this.view.contentDOM.style.cursor = nextDecoration ? "pointer" : "";
       }
       if (!hit || !hit.title) {
         this.hideTooltip();
@@ -262,25 +283,21 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
         this.setHover(null, false);
         return;
       }
-      const pos = this.view.posAtCoords({ x: this.lastClientX, y: this.lastClientY });
-      if (pos === null) {
+      const resolved = resolveJumpTarget(this.view, handler, this.lastTarget, this.lastClientX, this.lastClientY);
+      if (!resolved) {
         this.lastHoverPos = null;
         this.setHover(null, false);
         return;
       }
-      this.lastHoverPos = pos;
-      const hit = handler.findAt(this.view, pos);
-      const exactHit =
-        hit && isPointInsideRange(this.view, hit.from, hit.to, this.lastClientX, this.lastClientY)
-          ? hit
-          : null;
-      this.setHover(exactHit, this.modifierHeld);
+      this.lastHoverPos = resolved.pos;
+      this.setHover(resolved.hit, this.modifierHeld, resolved.widgetEl);
     };
 
     private readonly onMouseMove = (event: MouseEvent) => {
       this.pointerInside = true;
       this.lastClientX = event.clientX;
       this.lastClientY = event.clientY;
+      this.lastTarget = event.target;
       this.modifierHeld = event.ctrlKey || event.metaKey;
       if (this.hoverRaf !== null) return;
       const win = this.view.dom.ownerDocument.defaultView ?? window;
@@ -292,6 +309,7 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
 
     private readonly onMouseLeave = () => {
       this.pointerInside = false;
+      this.lastTarget = null;
       this.lastHoverPos = null;
       if (this.hoverRaf !== null) {
         const win = this.view.dom.ownerDocument.defaultView ?? window;
@@ -321,11 +339,9 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
       if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return;
       const handler = this.view.state.field(jumpHandlerField, false);
       if (!handler) return;
-      const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY });
-      if (pos === null) return;
-      const hit = handler.findAt(this.view, pos);
-      if (!hit || !isPointInsideRange(this.view, hit.from, hit.to, event.clientX, event.clientY)) return;
-      if (handler.jumpAt(this.view, pos, event.clientX, event.clientY)) {
+      const resolved = resolveJumpTarget(this.view, handler, event.target, event.clientX, event.clientY);
+      if (!resolved) return;
+      if (handler.jumpAt(this.view, resolved.pos, event.clientX, event.clientY)) {
         event.preventDefault();
         event.stopPropagation();
         this.setHover(null, false);
@@ -334,14 +350,4 @@ const jumpInteractionPlugin = ViewPlugin.fromClass(
   },
 );
 
-export function triggerJumpFlash(view: EditorView, lineNumber: number) {
-  view.dispatch({ effects: flashJumpLine.of(lineNumber) });
-  const win = view.dom.ownerDocument.defaultView ?? window;
-  win.setTimeout(() => {
-    if (view.state.field(flashLineField, false) === lineNumber) {
-      view.dispatch({ effects: flashJumpLine.of(null) });
-    }
-  }, 950);
-}
-
-export const editorReferenceJump = [jumpHandlerField, hoverRangeField, flashLineField, flashLineDecorations, jumpInteractionPlugin];
+export const editorReferenceJump = [jumpHandlerField, hoverRangeField, jumpInteractionPlugin];

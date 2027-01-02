@@ -228,8 +228,13 @@ export function parseHtmlComments(markdown: string): MarkdownComment[] {
 }
 
 export const TABLE_SPANS_COMMENT = /^\s*<!-- table-spans: ((?:[0-9]{1,4},){3}[0-9]{1,4}(?:;(?:[0-9]{1,4},){3}[0-9]{1,4})*) -->\s*$/;
+export const FIGURE_COLS_COMMENT = /^\s*<!--\s*figure-cols\s*:\s*([1-6])\s*-->\s*$/i;
 
-/** Table layout directives are not user annotations. */
+/** Layout directives are not user annotations. */
 export function isLayoutComment(comment: MarkdownComment): boolean {
-  return /^\s*colwidths\s*:/i.test(comment.content) || TABLE_SPANS_COMMENT.test(`<!-- ${comment.content} -->`);
+  return (
+    /^\s*colwidths\s*:/i.test(comment.content) ||
+    /^\s*figure-cols\s*:/i.test(comment.content) ||
+    TABLE_SPANS_COMMENT.test(`<!-- ${comment.content} -->`)
+  );
 }

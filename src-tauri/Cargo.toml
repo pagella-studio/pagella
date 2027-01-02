@@ -1,6 +1,6 @@
 [package]
 name = "pagella"
-version = "1.7.2"
+version = "1.7.3"
 description = "Pagella — Markdown desktop studio with live paginated preview and native Word (.docx) typesetting"
 authors = ["Pagella Studio"]
 license = "GPL-3.0-only"
@@ -27,7 +27,7 @@ tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_DataExchange", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 panic = "abort"

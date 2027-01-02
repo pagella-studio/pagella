@@ -3,6 +3,7 @@ import { headingLabel } from "./headingLabel";
 import type { MdToWordRules } from "../../types";
 import { standaloneMarkdownImage } from "../../utils/workspaceImages";
 import { stripHtmlCommentsPreserveLayout } from "../../utils/markdownComments";
+import { parseFigureColsComment } from "../../utils/figureLayout";
 import type { PluginReferenceSyntax, ReferenceProvider } from "../../plugins/pluginManager";
 
 type PreviewImage = { kind: "image"; rawPath: string; alt: string; mdWidthSpec?: string; caption?: string; lineStart: number; lineEnd: number };
@@ -56,9 +57,18 @@ export function documentBlocks(
   }
   const fmMatch = md.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
   const fmOffset = fmMatch ? fmMatch[0].split(/\r?\n/).length - 1 : 0;
-  const bodyWithoutComments = stripHtmlCommentsPreserveLayout(
-    fmMatch ? md.slice(fmMatch[0].length) : md
-  );
+  const rawBody = fmMatch ? md.slice(fmMatch[0].length) : md;
+  const rawLines = rawBody.split(/\r?\n/);
+  const figureColsAbove = (bodyIndex: number): number | null => {
+    if (bodyIndex <= 0) return null;
+    const prev1 = parseFigureColsComment(rawLines[bodyIndex - 1] ?? "");
+    if (prev1 !== null) return prev1;
+    if (bodyIndex > 1 && (rawLines[bodyIndex - 1] ?? "").trim() === "") {
+      return parseFigureColsComment(rawLines[bodyIndex - 2] ?? "");
+    }
+    return null;
+  };
+  const bodyWithoutComments = stripHtmlCommentsPreserveLayout(rawBody);
   const syntax =
     referenceProvider?.createSyntax(rules.recognition, bodyWithoutComments) ||
     NO_REFERENCE_SYNTAX;
@@ -136,6 +146,7 @@ export function documentBlocks(
     const mdImgMatch = s.match(standaloneMarkdownImage);
     const obsImgMatch = !mdImgMatch ? s.match(/^!\[\[([^\]|]+?)(?:\|([^\]]+))?\]\]$/) : null;
     if (mdImgMatch) {
+      const explicitCols = figureColsAbove(i);
       const group = caption?.groupNumber ? syntax.figureGroup?.(lines, i) : null;
       if (group) {
         const images = group.panels.map(index => {
@@ -148,13 +159,51 @@ export function documentBlocks(
         if (rules.image?.show_caption ?? true) {
           const endLine = fmOffset + group.end;
           blocks.push({
-            kind: "figure_group", images, columns: 2,
+            kind: "figure_group", images, columns: explicitCols ?? 2,
             total: {text: group.text, line: endLine}, lineStart: fmOffset + i, lineEnd: endLine,
           });
         } else {
           blocks.push(...images);
         }
         i = group.end + 1;
+      } else if (explicitCols !== null && explicitCols >= 2) {
+        const collected: Array<{ index: number; match: RegExpMatchArray }> = [{ index: i, match: mdImgMatch }];
+        let j = i + 1;
+        while (j < lines.length) {
+          if (parseFigureColsComment(rawLines[j] ?? "") !== null) break;
+          const nextTrim = lines[j].trim();
+          if (!nextTrim) break;
+          const nextImg = nextTrim.match(standaloneMarkdownImage);
+          if (!nextImg) break;
+          const nextCap = syntax.caption(lines[j]);
+          if (nextCap?.groupNumber) break;
+          collected.push({ index: j, match: nextImg });
+          j++;
+        }
+        if (collected.length >= 2) {
+          const images = collected.map(({ index, match }) => {
+            const panelCaption = syntax.caption(lines[index]);
+            const panelText = panelCaption?.panel
+              ? `${panelCaption.panel} ${panelCaption.title}`.trim()
+              : panelCaption?.text;
+            return previewImage(match, index, panelText);
+          });
+          const endLine = fmOffset + collected[collected.length - 1].index;
+          blocks.push({
+            kind: "figure_group",
+            images,
+            columns: explicitCols,
+            lineStart: fmOffset + i,
+            lineEnd: endLine,
+          });
+          i = collected[collected.length - 1].index + 1;
+        } else {
+          const imgCaptionText = caption?.panel
+            ? `${caption.panel} ${caption.title}`.trim()
+            : caption?.text;
+          blocks.push(previewImage(mdImgMatch, i, imgCaptionText));
+          i++;
+        }
       } else {
         const imgCaptionText = caption?.panel
           ? `${caption.panel} ${caption.title}`.trim()

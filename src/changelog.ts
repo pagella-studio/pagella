@@ -16,6 +16,21 @@ export interface ReleaseNoteEntry {
 
 export const APP_CHANGELOG: ReleaseNoteEntry[] = [
   {
+    version: "1.7.3",
+    date: "2027-01-02",
+    summary: "表格合并、图片交互编辑与自动重命名、内置语法检查、内容统计升级及选区高亮优化",
+    items: [
+      { tag: "feat", text: "实时预览和 Word 导出保留表格的跨行、跨列合并与单元格内换行。" },
+      { tag: "feat", text: "粘贴图片时弹出系统保存对话框（记住上次目录，默认预填纯文件名并保留原格式），自动插入题注并在修改单图题注标题后防抖同步重命名本地文件。" },
+      { tag: "feat", text: "图片支持选中与拖拽边框按比例缩放，单击题注以原 Markdown 语法编辑，右键菜单提供更改本地路径、删除图片及上/下/左/右插入虚线占位图片（左右插入自动维护多列并排并同步导出 Word）。" },
+      { tag: "feat", text: "新增内置「语法检查」插件，检查通用 Markdown 与 Pagella 专用语法，支持在设置页管理违禁词卡片并在编辑器中以红色遮罩与悬停提示标注错误。" },
+      { tag: "ui", text: "升级「内容统计」插件，新增错误统计；点击页数、图数、表数、公式数与错误数可向上展开明细列表并跳转闪烁高亮。" },
+      { tag: "ui", text: "优化所有主题与配色预设（默认、鼠尾草绿、暖棕、靛青的浅色与深色模式）下的文字框选、查找匹配与表格选区高亮，统一跟随配色强调色并区分失焦选区。" },
+      { tag: "fix", text: "修复多图并排大图无显式宽度时折叠为空白、非题注编辑误触发单图重命名、子图上方/下方插入拆散组图及右键插图后页面跳回顶部的问题。" },
+      { tag: "fix", text: "Markdown 网页、PDF 和图片链接支持悬停提示和 Ctrl + 点击打开；图题与组图总题在预览中渲染行内公式。" },
+    ],
+  },
+  {
     version: "1.7.2",
     date: "2027-01-01",
     summary: "独立窗口提示、设置页与 Word 导出修复，优化大纲跳转",
@@ -220,6 +235,21 @@ export const APP_CHANGELOG: ReleaseNoteEntry[] = [
 ];
 
 const APP_CHANGELOG_EN: ReleaseNoteEntry[] = [
+  {
+    version: "1.7.3",
+    date: "2027-01-02",
+    summary: "Merged tables, interactive image editing and renaming, built-in Grammar Check, Content Stats upgrade, and themed selection highlights",
+    items: [
+      { tag: "feat", text: "Preserve merged table cells (rowspan/colspan) and line breaks in cells across live preview and Word export." },
+      { tag: "feat", text: "Open the system Save dialog when pasting images (remembering the last folder, prefilling the plain filename, and keeping the original format), insert captions automatically, and debounce-rename single-figure local files when their caption title changes." },
+      { tag: "feat", text: "Support Word-style image selection and proportional border dragging, raw Markdown caption editing on click, and context menu actions to change local path, delete image, or insert dashed placeholders above/below/left/right (left/right maintains multi-column layout in preview and Word export)." },
+      { tag: "feat", text: "Add built-in Grammar Check plugin covering standard Markdown and Pagella syntax, with forbidden-word card management in Settings and red overlay tooltips in the editor." },
+      { tag: "ui", text: "Upgrade Content Stats with an error count; click pages, figures, tables, equations, or errors to expand an upward list and jump with flash highlighting." },
+      { tag: "ui", text: "Refine text selection, search match, and table selection highlights across all color schemes (Neutral, Sage, Folio, Indigo) in light and dark modes, deriving them from each scheme's accent with muted unfocused states." },
+      { tag: "fix", text: "Fix collapsed large images in multi-column groups without explicit widths, unintended disk renames from non-caption edits, splitting subfigure groups on above/below insert, and jumping to the top after figure context menu actions." },
+      { tag: "fix", text: "Support hover tooltips and Ctrl + Click for Markdown web, PDF, and image links, and render inline math in figure captions and group titles." },
+    ],
+  },
   {
     version: "1.7.2",
     date: "2027-01-01",

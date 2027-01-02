@@ -2,7 +2,10 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { BookMarked, ArrowUpRight, X } from "lucide-react";
+import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
+import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { editorDocumentPath } from "../../documents/editorDocumentPath";
 import { useWorkspaceDocuments } from "../../documents/workspaceDocuments";
 import { t, useI18n } from "../../i18n";
@@ -15,7 +18,6 @@ import type { EditorToolContext } from "../workspaceTabs";
 import { BIBLIOGRAPHY_COMMAND_ID, CAPTION_REFERENCE_COMMAND_ID } from "./commandIds";
 import { CrossReferencePicker } from "./CrossReferencePicker";
 import { editorReferenceJump, setReferenceJumpHandler, triggerJumpFlash, type JumpHit } from "./editorReferenceJump";
-import { editorReferenceWarnings, setReferenceWarnings } from "./editorReferenceWarnings";
 import { createReferenceCompletionSource } from "./referenceCompletion";
 import { createWorkspaceReferenceIndex, useWorkspaceReferenceTargets } from "./useWorkspaceReferenceTargets";
 
@@ -91,38 +93,64 @@ function findHeadingLine(markdown: string, anchor: string): number | null {
   return null;
 }
 
-function resolveRelativeDocPath(currentPath: string, href: string): string | null {
-  if (!currentPath || !href || /^(?:https?:|mailto:|data:|#)/i.test(href)) return null;
-  const cleanHref = decodeURIComponent(href.split("#")[0].split("?")[0]).replaceAll("\\", "/");
-  if (!/\.(?:md|markdown)$/i.test(cleanHref)) return null;
-  if (/^[a-z]:\//i.test(cleanHref) || cleanHref.startsWith("/")) return cleanHref;
+function decodeLinkComponent(value: string): string | null {
+  try { return decodeURIComponent(value); } catch { return null; }
+}
+
+function resolveLocalLinkPath(currentPath: string, href: string): string | null {
+  const fileUrl = /^file:\/\/([^/]*)(\/[^?#]*)/i.exec(href);
+  const host = fileUrl?.[1];
+  const localHref = fileUrl && host && host.toLowerCase() !== "localhost" ? `//${host}${fileUrl[2]}` : fileUrl?.[2];
+  const decoded = decodeLinkComponent(localHref ?? href.split(/[?#]/, 1)[0]);
+  if (!decoded || /[\x00-\x1f]/.test(decoded)) return null;
+  const path = decoded.replaceAll("\\", "/").replace(/^\/([a-z]:\/)/i, "$1");
+  if (/^[a-z]:\//i.test(path) || path.startsWith("/")) return path;
+  if (!currentPath) return null;
   const baseDir = currentPath.replaceAll("\\", "/").replace(/\/[^/]*$/, "");
-  const parts = `${baseDir}/${cleanHref}`.split("/");
+  const parts = `${baseDir}/${path}`.split("/");
   const resolved: string[] = [];
+  const rootParts = baseDir.startsWith("//") ? 2 : /^[a-z]:/i.test(baseDir) ? 1 : 0;
   for (const part of parts) {
     if (!part || part === ".") continue;
-    if (part === "..") resolved.pop();
+    if (part === "..") {
+      if (resolved.length <= rootParts) return null;
+      resolved.pop();
+    }
     else resolved.push(part);
   }
-  return resolved.join("/");
+  const prefix = baseDir.startsWith("//") ? "//" : baseDir.startsWith("/") ? "/" : "";
+  return prefix + resolved.join("/");
 }
 
 interface MarkdownLinkHit extends JumpHit {
   href: string;
+  kind: "anchor" | "markdown" | "pdf" | "image" | "external";
+  path?: string;
+  anchor?: string;
 }
 
-function findMarkdownLinkAt(lineText: string, lineFrom: number, pos: number): MarkdownLinkHit | null {
+function findMarkdownLinkAt(view: EditorView, lineText: string, lineFrom: number, pos: number, docPath: string): MarkdownLinkHit | null {
+  const hitNode = syntaxTree(view.state).resolveInner(pos, -1);
+  for (let node: typeof hitNode | null = hitNode; node; node = node.parent) {
+    if (["InlineCode", "CodeBlock", "FencedCode"].includes(node.name)) return null;
+  }
   const col = pos - lineFrom;
-  for (const match of lineText.matchAll(/(?<!\!)\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+  for (const match of lineText.matchAll(/(?<![!\\])\[([^\]]+)\]\((?:<([^<>]+)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+"[^"]*")?\)|<(https?:\/\/[^<>\s]+|mailto:[^<>\s]+)>/gi)) {
     const index = match.index ?? 0;
-    const start = lineFrom + index;
-    const end = start + match[0].length;
-    if (col >= index && col <= index + match[0].length) {
-      const href = match[2];
-      if (/^#/.test(href) || /\.(?:md|markdown)(?:[#?].*)?$/i.test(href)) {
-        return { from: start, to: end, href, title: t("editor.crossRef.ctrlClickJumpHref", { href }) };
-      }
-    }
+    if (col < index || col > index + match[0].length) continue;
+    const href = match[2] ?? match[3] ?? match[4];
+    const hit = { from: lineFrom + index, to: lineFrom + index + match[0].length, href };
+    if (/^(?:https?:\/\/|mailto:)/i.test(href)) return { ...hit, kind: "external" };
+    const hash = href.indexOf("#");
+    const anchor = decodeLinkComponent(hash < 0 ? "" : href.slice(hash + 1));
+    if (anchor === null) return null;
+    if (href.startsWith("#")) return anchor ? { ...hit, kind: "anchor", anchor } : null;
+    if (/^(?!file:\/\/)[a-z][a-z\d+.-]+:/i.test(href) || href.startsWith("//")) return null;
+    const path = resolveLocalLinkPath(docPath, href);
+    if (!path) return null;
+    if (/\.(?:md|markdown)$/i.test(path)) return { ...hit, kind: "markdown", path, anchor };
+    if (/\.pdf$/i.test(path)) return { ...hit, kind: "pdf", path };
+    if (/\.(?:png|jpe?g|gif|webp|bmp)$/i.test(path)) return { ...hit, kind: "image", path };
   }
   return null;
 }
@@ -145,7 +173,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
 }) {
   const { t: tr, locale } = useI18n();
   const isPresent = useIsPresent();
-  const { tabs } = useWorkspaceDocuments();
+  const { tabs, open: openDocument } = useWorkspaceDocuments();
   const { document: doc, editorViews, settings, viewRef } = context;
   const { recognition } = settings;
   const source = useDeferredValue(doc.content);
@@ -155,12 +183,6 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
   );
   const workspace = useWorkspaceReferenceTargets(
     context.workspaceTrees, tabs, doc.path, provider, index, recognition,
-  );
-  const warnings = useMemo(
-    () => provider.unresolvedLines?.(
-      source, recognition, [...localTargets, ...workspace.targets], !workspace.indexing, localTargets,
-    ),
-    [localTargets, provider, recognition, source, workspace],
   );
   const documentViews = useMemo(
     () => editorViews.filter((view) => view.state.facet(editorDocumentPath) === doc.path),
@@ -197,18 +219,16 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
 
   useEffect(() => () => {
     for (const view of documentViews) {
-      view.dispatch({ effects: [setReferenceWarnings.of(undefined), setReferenceJumpHandler.of(undefined)] });
+      view.dispatch({ effects: setReferenceJumpHandler.of(undefined) });
     }
   }, [documentViews]);
-  useEffect(() => {
-    for (const view of documentViews) view.dispatch({ effects: setReferenceWarnings.of(warnings) });
-  }, [documentViews, warnings]);
 
   const jumpDepsRef = useRef({
     context,
     doc,
     localTargets,
     notify,
+    openDocument,
     readFile,
     recognition,
     tabs,
@@ -219,6 +239,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
     doc,
     localTargets,
     notify,
+    openDocument,
     readFile,
     recognition,
     tabs,
@@ -360,13 +381,13 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
           }
         }
         // 2. Markdown link
-        const mdLink = findMarkdownLinkAt(line.text, line.from, pos);
+        const mdLink = findMarkdownLinkAt(view, line.text, line.from, pos, curDoc.path);
         if (mdLink) {
           return {
             ...mdLink,
-            title: mdLink.href.startsWith("#")
+            title: mdLink.kind === "anchor"
               ? t("editor.crossRef.headingAnchor", { href: mdLink.href })
-              : t("editor.crossRef.docLink", { href: mdLink.href }),
+              : mdLink.path ?? mdLink.href,
             subtitle: t("editor.crossRef.ctrlClickJump"),
           };
         }
@@ -387,7 +408,7 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
         return null;
       },
       jumpAt(view: EditorView, pos: number, clientX: number, clientY: number): boolean {
-        const { context: curContext, doc: curDoc, localTargets: curLocalTargets, notify: curNotify } = jumpDepsRef.current;
+        const { context: curContext, doc: curDoc, localTargets: curLocalTargets, notify: curNotify, openDocument: curOpen } = jumpDepsRef.current;
         const line = view.state.doc.lineAt(pos);
         const col = pos - line.from;
 
@@ -414,19 +435,31 @@ function ReferenceTool({ context, provider, index, notify, readFile }: {
           }
         }
 
-        // 2. Markdown link ([text](#heading) or [text](file.md#heading))
-        const mdLink = findMarkdownLinkAt(line.text, line.from, pos);
+        // 2. Markdown links use the same hover and modifier-click interaction.
+        const mdLink = findMarkdownLinkAt(view, line.text, line.from, pos, curDoc.path);
         if (mdLink) {
-          const [rawPath, rawAnchor] = mdLink.href.split("#");
-          if (!rawPath && rawAnchor) {
-            const headingLine = findHeadingLine(view.state.doc.toString(), decodeURIComponent(rawAnchor));
-            if (headingLine) jumpToLine(view, headingLine);
-            else curNotify(t("editor.crossRef.anchorNotFound", { anchor: decodeURIComponent(rawAnchor) }));
+          const { anchor = "", path, kind } = mdLink;
+          const onOpenError = () => curNotify(t("editor.crossRef.linkOpenFailed", { href: mdLink.href }));
+          if (kind === "external") {
+            void openUrl(mdLink.href).catch(onOpenError);
             return true;
           }
-          const targetPath = resolveRelativeDocPath(curDoc.path, mdLink.href);
+          if (kind === "pdf" && path) {
+            void curOpen(path).catch(onOpenError);
+            return true;
+          }
+          if (kind === "image" && path) {
+            void invoke("open_path_in_system", { path, revealInFolder: false }).catch(onOpenError);
+            return true;
+          }
+          if (kind === "anchor") {
+            const headingLine = findHeadingLine(view.state.doc.toString(), anchor);
+            if (headingLine) jumpToLine(view, headingLine);
+            else curNotify(t("editor.crossRef.anchorNotFound", { anchor }));
+            return true;
+          }
+          const targetPath = path;
           if (targetPath) {
-            const anchor = rawAnchor ? decodeURIComponent(rawAnchor) : "";
             if (sameDocPath(targetPath, curDoc.path)) {
               const headingLine = anchor ? findHeadingLine(view.state.doc.toString(), anchor) : 1;
               if (headingLine) jumpToLine(view, headingLine);
@@ -605,7 +638,6 @@ export function activateCrossReference(api: CorePluginApi) {
   api.onUnload(index.dispose);
   api.registerReferenceProvider(provider);
   api.registerEditorCompletionSource(createReferenceCompletionSource(provider, api));
-  api.registerEditorExtension(editorReferenceWarnings);
   api.registerEditorExtension(editorReferenceJump);
   api.registerEditorTool({
     id: TOOL_ID,

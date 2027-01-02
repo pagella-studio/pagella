@@ -5,18 +5,31 @@ import { documentBlocks } from "../word/documentBlocks";
 import { pageLayout } from "./pageLayout";
 import { syntaxTree } from "@codemirror/language";
 import { StateEffect, StateField, type ChangeDesc, type EditorState, type Extension, type Range } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from "@codemirror/view";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from "@codemirror/view";
 import type { MdToWordRules } from "../../types";
 import { mountImagePreview, resolveAndLoadImage, standaloneMarkdownImage } from "../../utils/workspaceImages";
 import { adaptColorForPaper, renderKatexCached } from "../word/wordLayout";
 import { displayEquation, fontPixels, frontmatterLines, imageWidthCss, isParagraphSeparatorBlankLine, lastNonBlankLineNumber, latinLine, paperMetrics, points, proseMetrics, resolveSpacingPx, wordLine } from "../word/paperMetrics";
 import { displayRanges, editing, needsWindowing, visibleTokens, type LiveToken } from "./liveSyntax";
 import { parseColWidthsComment, tableColumnResize } from "./tableColWidths";
-import { tableCellMath } from "./tableCellMath";
-import { captionTitleRange, captionTitleText } from "./captionEdit";
+import { splitInlineMath, tableCellMath } from "./tableCellMath";
 import { isLayoutComment, parseHtmlComments, TABLE_SPANS_COMMENT, type MarkdownComment } from "../../utils/markdownComments";
+import { parseFigureColsComment, updateImageWidthInLine } from "../../utils/figureLayout";
+import { figureRenameSyncAnnotation } from "./figureRename";
+import { selectedFigureField, selectFigureEffect } from "./figureSelection";
+import { t } from "../../i18n";
 
 export const PAPER_CHANGE_EVENT = "pagella-paper-change";
+export const FIGURE_PICK_EVENT = "pagella-figure-pick";
+
+export function figureLineFromTarget(target: EventTarget | null): number | null {
+  const el = target instanceof Element ? target : null;
+  if (!el || el.closest(".pg-caption-edit")) return null;
+  const fig = el.closest<HTMLElement>(".pg-figure[data-figure-line]");
+  if (!fig) return null;
+  const lineNumber = Number(fig.dataset.figureLine);
+  return Number.isInteger(lineNumber) && lineNumber >= 1 ? lineNumber : null;
+}
 
 const objectIds = new WeakMap<object, number>();
 let nextObjectId = 0;
@@ -71,6 +84,44 @@ function formula(state: EditorState, token: LiveToken) {
 }
 
 const focusEffect = StateEffect.define<boolean>();
+const editingCaptionLineEffect = StateEffect.define<number | null>();
+
+const editingCaptionLineField = StateField.define<{ lineNumber: number; lineFrom: number } | null>({
+  create: () => null,
+  update(value, tr) {
+    let next = value;
+    if (next && tr.docChanged) {
+      const mapped = Math.min(tr.state.doc.length, Math.max(0, tr.changes.mapPos(next.lineFrom, 1)));
+      const line = tr.state.doc.lineAt(mapped);
+      next = standaloneMarkdownImage.test(line.text.trim())
+        ? { lineNumber: line.number, lineFrom: line.from }
+        : null;
+    }
+    for (const effect of tr.effects) {
+      if (effect.is(editingCaptionLineEffect)) {
+        const lineNo = effect.value;
+        if (lineNo !== null && lineNo >= 1 && lineNo <= tr.state.doc.lines) {
+          const line = tr.state.doc.line(lineNo);
+          next = standaloneMarkdownImage.test(line.text.trim())
+            ? { lineNumber: line.number, lineFrom: line.from }
+            : null;
+        } else {
+          next = null;
+        }
+      } else if (effect.is(selectFigureEffect) && effect.value !== null) {
+        next = null;
+      } else if (effect.is(focusEffect) && !effect.value) {
+        next = null;
+      }
+    }
+    if (next && tr.selection && !tr.effects.some(e => e.is(editingCaptionLineEffect))) {
+      const head = Math.min(tr.state.doc.length, Math.max(0, tr.state.selection.main.head));
+      if (tr.state.doc.lineAt(head).number !== next.lineNumber) next = null;
+    }
+    return next;
+  },
+});
+
 function displayFormulas() {
   const build = (state: EditorState, focused: boolean, blocks = displayRanges(state)) => {
     if (!state.facet(EditorView.editable)) {
@@ -122,38 +173,208 @@ const releasePreview = new WeakMap<HTMLElement, () => void>();
 // while IntersectionObserver and the local file read catch up.
 const figureSizes = new WeakMap<EditorView, Map<string, { width: number; height: number }>>();
 
+function renderFigureCaption(host: HTMLElement, text: string, enabled = true) {
+  host.dataset.captionSource = text;
+  host.dataset.captionMath = enabled ? "true" : "false";
+  const inner = host.ownerDocument.createElement("span");
+  inner.className = "pg-figure-caption-inner";
+  const parts = enabled ? splitInlineMath(text) : null;
+  if (!parts) {
+    inner.textContent = text;
+  } else {
+    inner.replaceChildren(...parts.map(part => {
+      if (typeof part === "string") return part;
+      const math = host.ownerDocument.createElement("span");
+      math.className = "pg-inline-math";
+      math.setAttribute("aria-label", part.math);
+      math.innerHTML = renderKatexCached(part.math, false);
+      return math;
+    }));
+  }
+  host.replaceChildren(inner);
+}
+
+const FIGURE_RESIZE_HANDLES = ["nw", "ne", "sw", "se", "w", "e"] as const;
+type FigureResizeHandle = (typeof FIGURE_RESIZE_HANDLES)[number];
+
 class Figure extends WidgetType {
-  constructor(readonly path: string, readonly alt: string, readonly width: string,
-    readonly config: MdToWordRules["image"], readonly docPath: string, readonly folders: string[],
-    readonly textWidth: number, readonly showCaption = true) { super(); }
+  constructor(
+    readonly path: string,
+    readonly alt: string,
+    readonly width: string,
+    readonly config: MdToWordRules["image"],
+    readonly docPath: string,
+    readonly folders: string[],
+    readonly textWidth: number,
+    readonly showCaption = true,
+    readonly selected = false,
+    readonly inlineMath = true,
+    readonly lineNumber = 0,
+  ) { super(); }
   eq(other: Figure) {
-    // While a caption is being edited the image is shown without its caption
-    // span; the alt text changes on every keystroke but must not rebuild (and
-    // reload) the image element.
-    return this.path === other.path && (this.alt === other.alt || !this.showCaption) && this.width === other.width &&
-      this.textWidth === other.textWidth && this.config === other.config && this.docPath === other.docPath &&
-      this.folders === other.folders && this.showCaption === other.showCaption;
+    return this.path === other.path &&
+      (this.alt === other.alt || !this.showCaption) &&
+      this.width === other.width &&
+      this.textWidth === other.textWidth &&
+      this.config === other.config &&
+      this.docPath === other.docPath &&
+      this.folders === other.folders &&
+      this.showCaption === other.showCaption &&
+      this.selected === other.selected &&
+      this.inlineMath === other.inlineMath &&
+      this.lineNumber === other.lineNumber;
   }
   key() {
-    // Keep showCaption out of the structural key so entering/exiting caption
-    // editing reuses the existing <img> DOM without reloading or flickering.
-    return [this.path, this.width, this.textWidth, this.docPath,
-      this.folders.map(folder => folder.toLowerCase()).join("\u0000"), objectId(this.config)].join("\u0001");
+    // Keep showCaption, width, selected and lineNumber out of the structural key
+    // so selecting or dragging resize handles updates the existing DOM in-place
+    // without reloading or flickering.
+    return [
+      this.path,
+      this.textWidth,
+      this.docPath,
+      this.folders.map(folder => folder.toLowerCase()).join("\u0000"),
+      objectId(this.config),
+      this.inlineMath,
+    ].join("\u0001");
   }
-  updateDOM(dom: HTMLElement) {
+  private applyElementWidth(el: HTMLElement, view?: EditorView, key?: string) {
+    const zoomed = (base: number) => `${base}px`;
+    const max = this.textWidth * Math.min(100, Math.max(10, this.config.max_width_pct)) / 100;
+    el.style.maxWidth = "min(100%, " + zoomed(max) + ")";
+    const explicit = this.config.respect_md_width === false ? zoomed(max) : imageWidthCss(this.width, this.textWidth);
+    if (explicit) {
+      el.style.width = explicit;
+    } else if (el instanceof HTMLImageElement && el.naturalWidth) {
+      el.style.width = zoomed(points(el.naturalWidth));
+    } else if (el instanceof HTMLImageElement) {
+      const prior = view && key ? figureSizes.get(view)?.get(key) : undefined;
+      el.style.width = prior ? zoomed(points(prior.width)) : "";
+    } else {
+      el.style.width = zoomed(Math.min(max, 260));
+    }
+  }
+  private attachResizeHandlers(
+    view: EditorView,
+    wrap: HTMLElement,
+    frame: HTMLElement,
+    mediaEl: HTMLElement,
+    badge: HTMLElement,
+  ) {
+    const win = view.dom.ownerDocument.defaultView ?? window;
+    for (const dir of FIGURE_RESIZE_HANDLES) {
+      const handle = view.dom.ownerDocument.createElement("span");
+      handle.className = `pg-figure-handle pg-figure-handle-${dir}`;
+      handle.dataset.handle = dir;
+      handle.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      handle.addEventListener("pointerdown", (downEvent) => {
+        if (downEvent.button !== 0) return;
+        downEvent.preventDefault();
+        downEvent.stopPropagation();
+        handle.setPointerCapture?.(downEvent.pointerId);
+
+        const scaleX = view.scaleX || 1;
+        const startClientX = downEvent.clientX;
+        const startRect = mediaEl.getBoundingClientRect();
+        const startWidthLogical = startRect.width / scaleX;
+        const baseTextWidth = Math.max(40, this.textWidth);
+        const origInlineWidth = mediaEl.style.width;
+        const isLeftHandle = dir === "w" || dir === "nw" || dir === "sw";
+        const inGroup = Boolean(wrap.closest(".pg-figure-group"));
+        const isCentered = inGroup || this.config.align === "center";
+        const multiplier = isCentered ? 2 : 1;
+
+        let latestPct = Math.min(100, Math.max(10, Math.round((startWidthLogical / baseTextWidth) * 100)));
+        frame.classList.add("pg-figure-resizing");
+        badge.textContent = `${latestPct}%`;
+        badge.hidden = false;
+
+        const onPointerMove = (moveEvent: PointerEvent) => {
+          const rawDx = (moveEvent.clientX - startClientX) / scaleX;
+          const signedDx = isLeftHandle ? -rawDx : rawDx;
+          const nextWidth = Math.max(baseTextWidth * 0.1, startWidthLogical + signedDx * multiplier);
+          latestPct = Math.min(100, Math.max(10, Math.round((nextWidth / baseTextWidth) * 100)));
+          const cssWidth = imageWidthCss(`${latestPct}%`, baseTextWidth);
+          if (cssWidth) mediaEl.style.width = cssWidth;
+          badge.textContent = `${latestPct}%`;
+        };
+
+        const cleanup = () => {
+          frame.classList.remove("pg-figure-resizing");
+          badge.hidden = true;
+          win.removeEventListener("pointermove", onPointerMove);
+          win.removeEventListener("pointerup", onPointerUp);
+          win.removeEventListener("pointercancel", onCancel);
+          win.removeEventListener("keydown", onKeyDown, true);
+          try { handle.releasePointerCapture?.(downEvent.pointerId); } catch {}
+        };
+
+        const onCancel = () => {
+          mediaEl.style.width = origInlineWidth;
+          cleanup();
+        };
+
+        const onKeyDown = (keyEvent: KeyboardEvent) => {
+          if (keyEvent.key === "Escape") {
+            keyEvent.preventDefault();
+            keyEvent.stopPropagation();
+            onCancel();
+          }
+        };
+
+        const onPointerUp = () => {
+          cleanup();
+          const lineNo = Number(wrap.dataset.figureLine);
+          if (!Number.isInteger(lineNo) || lineNo < 1 || lineNo > view.state.doc.lines) return;
+          const line = view.state.doc.line(lineNo);
+          const updated = updateImageWidthInLine(line.text, `${latestPct}%`);
+          if (updated !== line.text) {
+            view.dispatch({
+              changes: { from: line.from, to: line.to, insert: updated },
+              effects: selectFigureEffect.of(lineNo),
+              annotations: [figureRenameSyncAnnotation.of(true)],
+              userEvent: "input",
+            });
+          }
+          view.requestMeasure();
+        };
+
+        win.addEventListener("pointermove", onPointerMove);
+        win.addEventListener("pointerup", onPointerUp);
+        win.addEventListener("pointercancel", onCancel);
+        win.addEventListener("keydown", onKeyDown, true);
+      });
+      frame.append(handle);
+    }
+  }
+  updateDOM(dom: HTMLElement, view: EditorView) {
     if (dom.dataset.pgKey !== this.key()) return false;
     dom.classList.toggle("pg-figure-image", !this.showCaption);
-    const image = dom.querySelector("img");
-    if (image) image.alt = this.alt || this.path;
+    dom.classList.toggle("pg-figure-selected", this.selected);
+    if (this.lineNumber > 0) dom.dataset.figureLine = String(this.lineNumber);
+    const frame = dom.querySelector<HTMLElement>(":scope > .pg-figure-frame");
+    if (!frame?.classList.contains("pg-figure-resizing")) {
+      const media = frame?.querySelector<HTMLElement>("img, .pg-figure-placeholder");
+      if (media) {
+        if (media instanceof HTMLImageElement) media.alt = this.alt || this.path;
+        this.applyElementWidth(media, view, dom.dataset.pgKey);
+      }
+    }
     const caption = dom.querySelector<HTMLElement>(":scope > .pg-figure-caption-text");
     const wantCaption = !!(this.alt && this.config.show_caption && this.showCaption);
     if (wantCaption) {
       if (caption) {
-        if (!caption.querySelector(".pg-caption-edit")) caption.textContent = this.alt;
+        if (this.lineNumber > 0) caption.dataset.captionLine = String(this.lineNumber);
+        if (caption.dataset.captionSource !== this.alt && !caption.querySelector(".pg-caption-edit")) {
+          renderFigureCaption(caption, this.alt, this.inlineMath);
+        }
       } else {
         const next = dom.ownerDocument.createElement("span");
         next.className = "pg-figure-caption-text";
-        next.textContent = this.alt;
+        if (this.lineNumber > 0) next.dataset.captionLine = String(this.lineNumber);
+        renderFigureCaption(next, this.alt, this.inlineMath);
         dom.append(next);
       }
     } else if (caption && !caption.querySelector(".pg-caption-edit")) {
@@ -164,51 +385,94 @@ class Figure extends WidgetType {
   toDOM(view: EditorView) {
     const doc = view.dom.ownerDocument;
     const wrap = doc.createElement("span");
-    wrap.className = this.showCaption ? "pg-figure" : "pg-figure pg-figure-image";
+    wrap.className =
+      (this.showCaption ? "pg-figure" : "pg-figure pg-figure-image") +
+      (this.selected ? " pg-figure-selected" : "");
     wrap.style.textAlign = this.config.align;
     wrap.dataset.pgKey = this.key();
-    const image = doc.createElement("img");
-    image.alt = this.alt || this.path;
-    const zoomed = (base: number) => `${base}px`;
-    const max = this.textWidth * Math.min(100, Math.max(10, this.config.max_width_pct)) / 100;
-    image.style.maxWidth = "min(100%, " + zoomed(max) + ")";
-    image.style.width = this.config.respect_md_width === false ? zoomed(max) : imageWidthCss(this.width, this.textWidth);
-    if (this.config.border_enabled) image.style.border = "1px solid " + this.config.border_color;
-    const autoWidth = !image.style.width;
-    const key = wrap.dataset.pgKey;
-    const remember = key.length <= 2048;
-    const reserve = (width: number, height: number) => {
-      if (autoWidth) image.style.width = zoomed(points(width));
-      image.style.aspectRatio = `auto ${width} / ${height}`;
-    };
-    const prior = remember && figureSizes.get(view)?.get(key);
-    if (prior) reserve(prior.width, prior.height);
-    image.onload = () => {
-      const { naturalWidth: width, naturalHeight: height } = image;
-      if (width && height) {
-        reserve(width, height);
-        if (remember) {
-          const sizes = figureSizes.get(view) ?? new Map();
-          sizes.delete(key);
-          if (sizes.size >= 300) sizes.delete(sizes.keys().next().value!);
-          sizes.set(key, { width, height });
-          figureSizes.set(view, sizes);
+    if (this.lineNumber > 0) wrap.dataset.figureLine = String(this.lineNumber);
+
+    const frame = doc.createElement("span");
+    frame.className = "pg-figure-frame";
+
+    const badge = doc.createElement("span");
+    badge.className = "pg-figure-resize-badge";
+    badge.hidden = true;
+
+    let mediaEl: HTMLElement;
+    if (!this.path.trim()) {
+      const placeholder = doc.createElement("span");
+      placeholder.className = "pg-figure-placeholder";
+      placeholder.innerHTML =
+        '<svg class="pg-figure-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
+      const hint = doc.createElement("span");
+      hint.className = "pg-figure-placeholder-hint";
+      hint.textContent = t("editor.figure.placeholderHint");
+      placeholder.append(hint);
+      placeholder.addEventListener("dblclick", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const lineNo = Number(wrap.dataset.figureLine);
+        if (Number.isInteger(lineNo) && lineNo >= 1) {
+          view.dom.dispatchEvent(new CustomEvent(FIGURE_PICK_EVENT, {
+            bubbles: true,
+            detail: { lineNumber: lineNo },
+          }));
         }
+      });
+      this.applyElementWidth(placeholder, view);
+      mediaEl = placeholder;
+    } else {
+      const image = doc.createElement("img");
+      image.alt = this.alt || this.path;
+      image.draggable = false;
+      const zoomed = (base: number) => `${base}px`;
+      if (this.config.border_enabled) image.style.border = "1px solid " + this.config.border_color;
+      const key = wrap.dataset.pgKey;
+      const remember = key.length <= 2048;
+      this.applyElementWidth(image, view, remember ? key : undefined);
+      const reserve = (width: number, height: number) => {
+        const explicit = this.config.respect_md_width === false || Boolean(imageWidthCss(this.width, this.textWidth));
+        if (!explicit) image.style.width = zoomed(points(width));
+        image.style.aspectRatio = `auto ${width} / ${height}`;
+      };
+      const prior = remember && figureSizes.get(view)?.get(key);
+      if (prior) reserve(prior.width, prior.height);
+      image.onload = () => {
+        const { naturalWidth: width, naturalHeight: height } = image;
+        if (width && height) {
+          reserve(width, height);
+          if (remember) {
+            const sizes = figureSizes.get(view) ?? new Map();
+            sizes.delete(key);
+            if (sizes.size >= 300) sizes.delete(sizes.keys().next().value!);
+            sizes.set(key, { width, height });
+            figureSizes.set(view, sizes);
+          }
+        }
+        view.requestMeasure();
+      };
+      if (/^(https?:\/\/|data:image\/)/i.test(this.path)) image.src = this.path;
+      else {
+        const urlKey = `${this.path.trim()}|${this.docPath.toLowerCase()}|${this.folders.map(f => f.toLowerCase()).join(";")}`;
+        releasePreview.set(wrap, mountImagePreview(view.scrollDOM, image, () =>
+          resolveAndLoadImage(this.path, this.docPath, this.folders, { retryMissing: true }), urlKey));
       }
-      view.requestMeasure();
-    };
-    wrap.append(image);
+      mediaEl = image;
+    }
+
+    frame.append(mediaEl);
+    this.attachResizeHandlers(view, wrap, frame, mediaEl, badge);
+    frame.append(badge);
+    wrap.append(frame);
+
     if (this.alt && this.config.show_caption && this.showCaption) {
       const caption = doc.createElement("span");
       caption.className = "pg-figure-caption-text";
-      caption.textContent = this.alt;
+      if (this.lineNumber > 0) caption.dataset.captionLine = String(this.lineNumber);
+      renderFigureCaption(caption, this.alt, this.inlineMath);
       wrap.append(caption);
-    }
-    if (/^(https?:\/\/|data:image\/)/i.test(this.path)) image.src = this.path;
-    else {
-      const urlKey = `${this.path.trim()}|${this.docPath.toLowerCase()}|${this.folders.map(f => f.toLowerCase()).join(";")}`;
-      releasePreview.set(wrap, mountImagePreview(view.scrollDOM, image, () =>
-        resolveAndLoadImage(this.path, this.docPath, this.folders, { retryMissing: true }), urlKey));
     }
     return wrap;
   }
@@ -216,88 +480,81 @@ class Figure extends WidgetType {
     releasePreview.get(dom)?.();
     releasePreview.delete(dom);
   }
-  ignoreEvent() { return false; }
+  ignoreEvent(event: Event) {
+    const target = event.target as HTMLElement | null;
+    return Boolean(target?.closest?.(".pg-caption-edit, .pg-figure-handle"));
+  }
 }
 
 interface FigurePanel { figure: Figure; offset: number; }
 
 class FigureGroup extends WidgetType {
-  constructor(readonly panels: FigurePanel[], readonly title: string) { super(); }
+  constructor(
+    readonly panels: FigurePanel[],
+    readonly title: string,
+    readonly columns = 2,
+    readonly titleLine = 0,
+  ) { super(); }
   eq(other: FigureGroup) {
-    return this.title === other.title && this.panels.length === other.panels.length &&
+    return this.columns === other.columns && this.title === other.title &&
+      this.titleLine === other.titleLine && this.panels.length === other.panels.length &&
       this.panels.every(({ figure, offset }, i) => offset === other.panels[i].offset && figure.eq(other.panels[i].figure));
   }
   structuralKey() {
-    return this.panels.map(panel => panel.figure.key()).join("\u0002") + "\u0002" + (this.title ? "1" : "0");
+    return this.columns + "\u0002" + this.panels.map(panel => panel.figure.key()).join("\u0002") + "\u0002" + (this.title ? "1" : "0");
   }
-  updateDOM(dom: HTMLElement) {
+  updateDOM(dom: HTMLElement, view: EditorView) {
     if (dom.dataset.pgKey !== this.structuralKey()) return false;
-    const panels = Array.from(dom.children).filter(element => element.classList.contains("pg-figure"));
+    dom.style.setProperty("--pg-figure-cols", String(this.columns));
+    const row = dom.querySelector<HTMLElement>(":scope > .pg-figure-group-row");
+    if (!row) return false;
+    const panels = Array.from(row.children).filter(element => element.classList.contains("pg-figure"));
     if (panels.length !== this.panels.length) return false;
     for (let i = 0; i < panels.length; i++) {
-      if (!this.panels[i].figure.updateDOM(panels[i] as HTMLElement)) return false;
+      if (!this.panels[i].figure.updateDOM(panels[i] as HTMLElement, view)) return false;
       (panels[i] as HTMLElement).dataset.offset = String(this.panels[i].offset);
     }
     const title = dom.querySelector<HTMLElement>(":scope > .pg-group-title");
-    if (title && this.title && !title.querySelector(".pg-caption-edit")) title.textContent = this.title;
+    if (title && this.title) {
+      if (this.titleLine > 0) title.dataset.captionLine = String(this.titleLine);
+      if (title.dataset.captionSource !== this.title && !title.querySelector(".pg-caption-edit")) {
+        renderFigureCaption(title, this.title, this.panels[0]?.figure.inlineMath);
+      }
+    }
     return true;
   }
   toDOM(view: EditorView) {
     const grid = view.dom.ownerDocument.createElement("span");
     grid.className = "pg-figure-group";
+    grid.style.setProperty("--pg-figure-cols", String(this.columns));
     grid.dataset.pgKey = this.structuralKey();
+    const row = grid.ownerDocument.createElement("span");
+    row.className = "pg-figure-group-row";
     for (const { figure, offset } of this.panels) {
       const panel = figure.toDOM(view);
       panel.dataset.offset = String(offset);
-      grid.append(panel);
+      row.append(panel);
     }
+    grid.append(row);
     if (this.title) {
       const title = grid.ownerDocument.createElement("span");
       title.className = "pg-group-title";
-      title.textContent = this.title;
+      if (this.titleLine > 0) title.dataset.captionLine = String(this.titleLine);
+      renderFigureCaption(title, this.title, this.panels[0]?.figure.inlineMath);
       grid.append(title);
     }
     return grid;
   }
   destroy(dom: HTMLElement) {
-    this.panels.forEach(({ figure }, index) => figure.destroy(dom.children[index] as HTMLElement));
+    const row = dom.querySelector(":scope > .pg-figure-group-row") ?? dom;
+    this.panels.forEach(({ figure }, index) => {
+      const panel = row.children[index] as HTMLElement | undefined;
+      if (panel) figure.destroy(panel);
+    });
   }
   ignoreEvent(event: Event) {
-    return !!(event.target as HTMLElement | null)?.closest?.(".pg-caption-edit");
+    return !!(event.target as HTMLElement | null)?.closest?.(".pg-caption-edit, .pg-figure-handle");
   }
-}
-
-class FigureGroupEditing extends WidgetType {
-  constructor(readonly panels: Figure[]) { super(); }
-  eq(other: FigureGroupEditing) {
-    return this.panels.length === other.panels.length && this.panels.every((figure, i) => figure.eq(other.panels[i]));
-  }
-  toDOM(view: EditorView) {
-    const grid = view.dom.ownerDocument.createElement("span");
-    grid.className = "pg-figure-group pg-figure-group-editing";
-    this.panels.forEach((figure, index) => {
-      const panel = figure.toDOM(view);
-      panel.dataset.panelIndex = String(index);
-      grid.append(panel);
-    });
-    return grid;
-  }
-  destroy(dom: HTMLElement) {
-    this.panels.forEach((figure, index) => figure.destroy(dom.children[index] as HTMLElement));
-  }
-  ignoreEvent() { return false; }
-}
-
-class GroupTitle extends WidgetType {
-  constructor(readonly title: string) { super(); }
-  eq(other: GroupTitle) { return this.title === other.title; }
-  toDOM(view: EditorView) {
-    const el = view.dom.ownerDocument.createElement("span");
-    el.className = "pg-group-title pg-group-title-widget";
-    el.textContent = this.title;
-    return el;
-  }
-  ignoreEvent() { return false; }
 }
 
 function captionSourceRange(text: string, title: boolean): { prefixEnd: number; suffixStart: number } | null {
@@ -316,74 +573,100 @@ function captionPosition(line: { from: number; text: string }, title = false) {
   return range ? line.from + range.prefixEnd : line.from;
 }
 
-function figureGroups(rules: MdToWordRules, provider: ReferenceProvider, path: string, folders: string[], textWidth: number) {
+function figureGroups(rules: MdToWordRules, provider: ReferenceProvider | null, path: string, folders: string[], textWidth: number) {
   type GroupImage = { lineStart: number; rawPath: string; alt: string; caption?: string; mdWidthSpec?: string };
   interface GroupBlock {
     from: number;
     to: number;
     lineStart: number;
     lineEnd: number;
-    rows: Range<Decoration>[];
+    columns: number;
     images: readonly GroupImage[];
     total?: { text: string; line: number };
     positions: number[];
     titlePos?: number;
   }
-  const groupMarker = /!\[.*?[（(][a-z][）)]/i;
+  const groupMarker = /(?:!\[.*?[（(][a-z][）)]|<!--\s*figure-cols\s*:\s*[1-6]\s*-->)/i;
   function groups(state: EditorState, text: string): GroupBlock[] {
     const result: GroupBlock[] = [];
     for (const block of documentBlocks(text, rules, provider)) {
       if (block.kind !== "figure_group" || block.lineEnd >= state.doc.lines) continue;
       const from = state.doc.line(block.lineStart + 1).from;
       const to = state.doc.line(block.lineEnd + 1).to;
+      const columns = Math.max(1, Math.min(6, block.columns || 2));
       const positions = block.images.map(image => captionPosition(state.doc.line(image.lineStart + 1)));
       const titlePos = block.total ? captionPosition(state.doc.line(block.total.line + 1), true) : undefined;
-      // Word keeps a picture row and its captions together but allows a
-      // break between rows.
-      const rows: Range<Decoration>[] = [];
-      for (let i = 0; i < block.images.length; i += 2) {
-        const last = i + 2 >= block.images.length;
-        const start = state.doc.line(block.images[i].lineStart + 1).from;
-        const end = last ? to : state.doc.line(block.images[i + 2].lineStart + 1).from - 1;
-        const panels = block.images.slice(i, i + 2).map((image, panelIndex) => ({
-          figure: new Figure(image.rawPath, image.caption ?? image.alt, image.mdWidthSpec ?? "",
-            rules.image, path, folders, textWidth, true),
-          offset: state.doc.line(image.lineStart + 1).from - start,
-        }));
-        const widget = new FigureGroup(panels, last ? block.total?.text ?? "" : "");
-        rows.push(Decoration.replace({ widget }).range(start, end));
-      }
       result.push({
-        from, to, lineStart: block.lineStart, lineEnd: block.lineEnd, rows,
+        from, to, lineStart: block.lineStart, lineEnd: block.lineEnd, columns,
         images: block.images, total: block.total, positions, titlePos,
       });
     }
     return result;
   }
-  function build(state: EditorState, focused: boolean, cached?: { blocks: GroupBlock[]; hasMarker: boolean }) {
+  function buildDecorations(state: EditorState, blocks: GroupBlock[], selectedLine: number | null): DecorationSet {
+    if (!state.facet(EditorView.editable) || blocks.length === 0) return Decoration.none;
+    const rows: Range<Decoration>[] = [];
+    const inlineMath = rules.math?.inline_enabled !== false;
+    for (const block of blocks) {
+      const { columns, to } = block;
+      for (let i = 0; i < block.images.length; i += columns) {
+        const last = i + columns >= block.images.length;
+        const start = state.doc.line(block.images[i].lineStart + 1).from;
+        const end = last ? to : state.doc.line(block.images[i + columns].lineStart + 1).from - 1;
+        const panels = block.images.slice(i, i + columns).map((image) => {
+          const lineNo = image.lineStart + 1;
+          return {
+            figure: new Figure(
+              image.rawPath,
+              image.caption ?? image.alt,
+              image.mdWidthSpec ?? "",
+              rules.image,
+              path,
+              folders,
+              textWidth,
+              true,
+              selectedLine === lineNo,
+              inlineMath,
+              lineNo,
+            ),
+            offset: state.doc.line(lineNo).from - start,
+          };
+        });
+        const widget = new FigureGroup(
+          panels,
+          last ? block.total?.text ?? "" : "",
+          columns,
+          last && block.total ? block.total.line + 1 : 0,
+        );
+        rows.push(Decoration.replace({ widget }).range(start, end));
+      }
+    }
+    return Decoration.set(rows, true);
+  }
+  function build(state: EditorState, cached?: { blocks: GroupBlock[]; hasMarker: boolean }) {
     const text = cached ? "" : state.doc.toString();
     const hasMarker = cached?.hasMarker ?? groupMarker.test(text);
     const blocks = cached?.blocks ?? (hasMarker ? groups(state, text) : []);
-    const active = state.facet(EditorView.editable) ? blocks.filter(b => !editing(state, focused, b.from, b.to)) : [];
-    const decorations = Decoration.set(active.flatMap(b => b.rows));
-    return { blocks, focused, decorations, active, hasMarker };
+    const selectedLine = state.field(selectedFigureField, false)?.lineNumber ?? null;
+    const decorations = buildDecorations(state, blocks, selectedLine);
+    return { blocks, decorations, hasMarker, selectedLine };
   }
   return StateField.define({
-    create: state => build(state, false),
+    create: state => build(state),
     update(previous, tr) {
-      const focused = tr.effects.find(e => e.is(focusEffect))?.value ?? previous.focused;
-      if (!tr.docChanged && !tr.selection && !tr.reconfigured && focused === previous.focused) return previous;
-      if (!tr.docChanged) return build(tr.state, focused, previous);
-        // A group marker cannot span lines. Include both sides of joins.
-        if (!previous.hasMarker) {
-          let found = false;
-          const doc = tr.newDoc;
-          tr.changes.iterChangedRanges((_a, _b, from, to) => {
-            if (!found) found = groupMarker.test(doc.sliceString(doc.lineAt(from).from, doc.lineAt(to).to));
-          });
-          if (!found) return focused === previous.focused ? previous : build(tr.state, focused, previous);
-        }
-        return build(tr.state, focused);
+      const selectedLine = tr.state.field(selectedFigureField, false)?.lineNumber ?? null;
+      const selChanged = selectedLine !== previous.selectedLine;
+      if (!tr.docChanged && !tr.reconfigured && !selChanged) return previous;
+      if (!tr.docChanged) return build(tr.state, previous);
+      if (!previous.hasMarker) {
+        let found = false;
+        const doc = tr.newDoc;
+        tr.changes.iterChangedRanges((_a, _b, from, to) => {
+          if (!found) found = groupMarker.test(doc.sliceString(doc.lineAt(from).from, doc.lineAt(to).to));
+        });
+        if (!found) return selChanged ? build(tr.state, previous) : previous;
+      }
+      return build(tr.state);
     },
     provide: field => EditorView.decorations.from(field, value => value.decorations),
   });
@@ -497,6 +780,7 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
       background: "transparent",
     },
     "&.pg-live .cm-content ::selection": { backgroundColor: "var(--cm-selection-bg)" },
+    "&.pg-live:not(.cm-focused) .cm-content ::selection": { backgroundColor: "var(--cm-selection-bg-blur)" },
     "&.pg-live .cm-line.pg-heading[data-number]::before": { content: "attr(data-number)" },
     // The view can regain focus after its decorations were computed. Always
     // leave a real line box under the caret, including in a brand new draft.
@@ -522,7 +806,11 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
       color: adaptColorForPaper(blockquote.text_color, dark), fontStyle: blockquote.italic ? "italic" : "normal",
     },
     "&.pg-live .pg-code": { fontFamily: JSON.stringify(fonts.mono_font) + ", monospace", background: "var(--surface-2)" },
-    "&.pg-live .pg-link": { color: "var(--pagella-accent)", textDecoration: "underline" },
+    "&.pg-live .pg-link": {
+      color: "var(--pagella-accent)", textDecoration: "underline",
+      // The table widget's bottom handle extends into the following line.
+      position: "relative", zIndex: "201",
+    },
     "&.pg-live .pg-comment-mark": {
       display: "inline-block", width: "2.5px", height: "1.08em", margin: "0 2px",
       verticalAlign: "-0.16em", borderRadius: "999px", background: "var(--pagella-accent)",
@@ -596,25 +884,149 @@ function paperTheme(rules: MdToWordRules, dark: boolean) {
     "&.pg-live .pg-math-body .katex, &.pg-live .pg-inline-math .katex": { fontSize: "1em" },
     "&.pg-live .pg-equation .katex-display, &.pg-live .pg-equation .katex-display > .katex": { margin: "0", textAlign: "inherit" },
     "&.pg-live .pg-figure-group": {
-      display: "inline-flex", width: "100%", verticalAlign: "top", alignItems: "start",
-      flexWrap: "wrap", justifyContent: "center", textIndent: "0", cursor: "text",
+      display: "inline-block", width: "100%", verticalAlign: "top",
+      textIndent: "0", cursor: "text",
     },
-    "&.pg-live .pg-figure-group > .pg-figure": {
-      width: "50%", boxSizing: "border-box", paddingInline: px(points(2.25)), textAlign: "center !important",
+    "&.pg-live .pg-figure-group-row": {
+      display: "flex",
+      flexWrap: "nowrap",
+      justifyContent: "center",
+      alignItems: "stretch",
+      width: "100%",
+    },
+    "&.pg-live .pg-figure-group-row > .pg-figure": {
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      width: "calc(100% / var(--pg-figure-cols, 2))",
+      minWidth: "0",
+      overflowX: "visible",
+      boxSizing: "border-box",
+      paddingInline: px(points(2.25)),
+      textAlign: "center !important",
+    },
+    "&.pg-live .pg-figure-group-row > .pg-figure > .pg-figure-frame": {
+      marginTop: "auto",
+      maxWidth: "100%",
+    },
+    "&.pg-live .pg-figure-group-row > .pg-figure > .pg-figure-frame > img": {
+      display: "block",
+      maxWidth: "100%",
+      height: "auto",
+    },
+    "&.pg-live .pg-figure-group-row > .pg-figure > .pg-figure-frame:has(> .pg-figure-placeholder)": {
+      marginTop: "0",
+      flex: "1 1 auto",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "stretch",
+    },
+    "&.pg-live .pg-figure-group-row > .pg-figure > .pg-figure-frame > .pg-figure-placeholder": {
+      flex: "1 1 auto",
+      minHeight: "108px",
+    },
+    "&.pg-live .pg-figure-group-row > .pg-figure > .pg-figure-caption-text": {
+      flex: "0 0 auto",
+      width: "100%",
+    },
+    "&.pg-live .pg-figure-frame": {
+      position: "relative",
+      display: "inline-block",
+      maxWidth: "100%",
+      verticalAlign: "top",
+      lineHeight: "0",
+      cursor: "pointer",
+      userSelect: "none",
+    },
+    "&.pg-live .pg-figure.pg-figure-selected > .pg-figure-frame": {
+      outline: "1.5px solid var(--pagella-accent)",
+      outlineOffset: "0px",
+    },
+    "&.pg-live .pg-figure-handle": {
+      display: "none",
+      position: "absolute",
+      width: "8px",
+      height: "8px",
+      borderRadius: "50%",
+      background: "#ffffff",
+      border: "1.5px solid var(--pagella-accent)",
+      boxShadow: "0 1px 3px rgba(0, 0, 0, 0.25)",
+      boxSizing: "border-box",
+      zIndex: "6",
+    },
+    "&.pg-live .pg-figure.pg-figure-selected > .pg-figure-frame > .pg-figure-handle": {
+      display: "block",
+    },
+    "&.pg-live .pg-figure-handle-nw": { top: "-4px", left: "-4px", cursor: "nwse-resize" },
+    "&.pg-live .pg-figure-handle-ne": { top: "-4px", right: "-4px", cursor: "nesw-resize" },
+    "&.pg-live .pg-figure-handle-sw": { bottom: "-4px", left: "-4px", cursor: "nesw-resize" },
+    "&.pg-live .pg-figure-handle-se": { bottom: "-4px", right: "-4px", cursor: "nwse-resize" },
+    "&.pg-live .pg-figure-handle-w": { top: "50%", left: "-4px", marginTop: "-4px", cursor: "ew-resize" },
+    "&.pg-live .pg-figure-handle-e": { top: "50%", right: "-4px", marginTop: "-4px", cursor: "ew-resize" },
+    "&.pg-live .pg-figure-resize-badge": {
+      position: "absolute",
+      right: "6px",
+      bottom: "6px",
+      padding: "2px 6px",
+      borderRadius: "4px",
+      background: "rgba(24, 24, 27, 0.82)",
+      color: "#ffffff",
+      fontFamily: "var(--font-ui, system-ui, -apple-system, sans-serif)",
+      fontSize: "11px",
+      fontWeight: "600",
+      lineHeight: "1.3",
+      fontVariantNumeric: "tabular-nums",
+      pointerEvents: "none",
+      zIndex: "8",
+    },
+    "&.pg-live .pg-figure-placeholder": {
+      display: "inline-flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: "6px",
+      minHeight: "108px",
+      padding: "16px 14px",
+      boxSizing: "border-box",
+      border: "1.5px dashed color-mix(in srgb, var(--text-muted) 55%, var(--border-subtle))",
+      borderRadius: "6px",
+      background: "color-mix(in srgb, var(--surface-1) 55%, transparent)",
+      color: "var(--text-muted)",
+      lineHeight: "1.4",
+      textAlign: "center",
+      transition: "border-color 120ms ease, background-color 120ms ease",
+    },
+    "&.pg-live .pg-figure-placeholder:hover, &.pg-live .pg-figure.pg-figure-selected .pg-figure-placeholder": {
+      borderColor: "var(--pagella-accent)",
+      background: "color-mix(in srgb, var(--pagella-accent) 6%, transparent)",
+    },
+    "&.pg-live .pg-figure-placeholder-icon": {
+      width: "22px",
+      height: "22px",
+      opacity: "0.75",
+    },
+    "&.pg-live .pg-figure-placeholder-hint": {
+      fontFamily: "var(--font-ui, system-ui, -apple-system, sans-serif)",
+      fontSize: "11.5px",
+      color: "var(--text-secondary)",
+      maxWidth: "220px",
+      whiteSpace: "normal",
     },
     "&.pg-live .pg-group-title": {
       display: "block", width: "100%", textAlign: "center", fontFamily: family(caption), fontSize: pt(caption.font_size_pt),
-      color: "var(--cm-link)", lineHeight: String(wordLine(1.25)), ...spacing(caption, caption.font_size_pt),
+      color: "var(--cm-link)", lineHeight: String(wordLine(1.25)), ...spacing(caption, caption.font_size_pt), cursor: "text",
     },
     "&.pg-live .pg-figure": { ...spacing(rules.image, body.font_size_pt), lineHeight: "0" },
     "&.pg-live .cm-line > .pg-figure:not(.pg-figure-image)": { display: "inline-block", width: "100%", verticalAlign: "top" },
     "&.pg-live .cm-line > .pg-figure-image": { display: "block", width: "100%", verticalAlign: "top" },
     "&.pg-live .pg-figure img": { display: "inline-block", verticalAlign: "top", height: "auto", objectFit: "contain", maxHeight: px(pageHeightPx - padTop - padBottom - 60) },
-    "&.pg-live .pg-figure > .pg-figure-caption-text": { display: "block", fontFamily: family(caption), fontSize: pt(caption.font_size_pt), color: "var(--cm-link)", lineHeight: String(wordLine(1.25)), ...spacing(caption, caption.font_size_pt), textAlign: caption?.align ?? "center" },
+    "&.pg-live .pg-figure > .pg-figure-caption-text": { display: "block", fontFamily: family(caption), fontSize: pt(caption.font_size_pt), color: "var(--cm-link)", lineHeight: String(wordLine(1.25)), ...spacing(caption, caption.font_size_pt), textAlign: caption?.align ?? "center", cursor: "text" },
     "&.pg-live .pg-caption-edit": {
       display: "inline", font: "inherit", color: "inherit", textAlign: "inherit", lineHeight: "inherit",
       background: "transparent", border: "0", outline: "none", padding: "0", margin: "0",
-      whiteSpace: "inherit", cursor: "text", caretColor: "currentColor", userSelect: "text",
+      whiteSpace: "pre-wrap", overflowWrap: "anywhere", wordBreak: "break-word",
+      cursor: "text", caretColor: "currentColor", userSelect: "text",
     },
     "&.pg-live .tbl-table-widget": {
       padding: "0", marginLeft: "0", overflow: "visible", contain: "none",
@@ -839,6 +1251,7 @@ export function sourcePaperTheme(
         background: "transparent",
       },
       "&.pg-source .cm-content ::selection": { backgroundColor: "var(--cm-selection-bg)" },
+      "&.pg-source:not(.cm-focused) .cm-content ::selection": { backgroundColor: "var(--cm-selection-bg-blur)" },
     }),
   ];
 }
@@ -893,7 +1306,7 @@ const keptBlankLines = StateField.define<ReadonlySet<number>>({
 export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, folders: string[], name: string, provider: ReferenceProvider | null): Extension {
   const metrics = paperMetrics(rules.page);
   const textWidth = metrics.pageWidthPx - metrics.padLeft - metrics.padRight;
-  const groupField = provider && rules.image.show_caption ? figureGroups(rules, provider, path, folders, textWidth) : null;
+  const groupField = figureGroups(rules, provider, path, folders, textWidth);
   const reference = provider?.createSyntax(rules.recognition);
   let inlineCaption: { view: EditorView; element: HTMLElement; commit: () => void; cancel: () => void; map: (changes: ChangeDesc) => void } | null = null;
   let commentsDoc: EditorState["doc"] | null = null;
@@ -910,35 +1323,35 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
     return commentsCache;
   };
 
-  function openInlineCaption(view: EditorView, host: HTMLElement, altFrom: number, original: string, event: MouseEvent) {
+  function openInlineCaption(view: EditorView, host: HTMLElement, lineFrom: number, lineTo: number, originalLine: string, event: MouseEvent) {
     inlineCaption?.commit();
     const ownerDocument = view.dom.ownerDocument;
-    const originalText = host.textContent ?? "";
-    const title = reference?.caption(`![${original}](probe)`)?.title ?? "";
-    const range = captionTitleRange(original, originalText, title);
-    if (!range || !host.isConnected) return false;
+    if (!host.isConnected) return false;
+    const originalDisplay = host.dataset.captionSource ?? host.textContent ?? "";
+    const leading = originalLine.length - originalLine.trimStart().length;
+    const rawLine = originalLine.slice(leading);
+    let from = lineFrom + leading;
+    let to = lineTo;
     const savedCaret = ownerDocument.caretRangeFromPoint(event.clientX, event.clientY);
-    const offset = savedCaret && host.contains(savedCaret.startContainer) ? savedCaret.startOffset : range.displayTo;
-    let from = altFrom + range.sourceFrom;
-    let to = altFrom + range.sourceTo;
-    const originalTitle = original.slice(range.sourceFrom, range.sourceTo);
+    const clickOffset = savedCaret && host.contains(savedCaret.startContainer) ? savedCaret.startOffset : originalDisplay.length;
+    const approxOffset = Math.max(0, Math.min(rawLine.length, clickOffset + (rawLine.startsWith("![") ? 2 : 0)));
     const element = ownerDocument.createElement("span");
     element.className = "pg-caption-edit";
     element.contentEditable = "plaintext-only";
     element.tabIndex = -1;
     element.spellcheck = false;
-    element.textContent = originalText.slice(range.displayFrom, range.displayTo);
-    host.replaceChildren(originalText.slice(0, range.displayFrom), element, originalText.slice(range.displayTo));
+    element.textContent = rawLine;
+    host.replaceChildren(element);
     let done = false;
     const finish = (commit: boolean) => {
       if (done) return;
       done = true;
       if (inlineCaption?.element === element) inlineCaption = null;
-      const value = captionTitleText(element.textContent ?? "");
-      if (element.parentElement === host) host.textContent = originalText;
-      if (!commit || !value.trim() || value === originalTitle) return;
+      const value = (element.textContent ?? "").replace(/\r\n|\r|\n/g, " ");
+      if (element.parentElement === host) renderFigureCaption(host, originalDisplay, host.dataset.captionMath !== "false");
+      if (!commit || !value.trim() || value === rawLine) return;
       const state = view.state;
-      if (from < 0 || to > state.doc.length || state.doc.sliceString(from, to) !== originalTitle) return;
+      if (from < 0 || to > state.doc.length || state.doc.sliceString(from, to) !== rawLine) return;
       view.dispatch({ changes: { from, to, insert: value }, userEvent: "input" });
     };
     inlineCaption = { view, element, commit: () => finish(true), cancel: () => finish(false), map: changes => {
@@ -968,7 +1381,7 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
     element.addEventListener("blur", () => queueMicrotask(() => finish(true)));
     element.focus({ preventScroll: true });
     const caret = ownerDocument.createRange();
-    if (element.firstChild) caret.setStart(element.firstChild, Math.max(0, Math.min(originalTitle.length, offset - range.displayFrom)));
+    if (element.firstChild) caret.setStart(element.firstChild, approxOffset);
     else caret.setStart(element, 0);
     caret.collapse(true);
     const selection = ownerDocument.getSelection();
@@ -989,19 +1402,14 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
         blocks.find(item => at - 1 >= item.from && at - 1 <= item.to);
       if (!block?.total) return false;
       const line = state.doc.line(block.total.line + 1);
-      const range = captionSourceRange(line.text, true);
-      if (!range) return false;
-      return openInlineCaption(view, titleEl as HTMLElement, line.from + range.prefixEnd,
-        line.text.slice(range.prefixEnd, range.suffixStart), event);
+      return openInlineCaption(view, titleEl as HTMLElement, line.from, line.to, line.text, event);
     }
     if (!panelEl) return false;
     const base = view.posAtDOM(groupEl) + Number(panelEl.getAttribute("data-offset") ?? 0);
     const line = state.doc.lineAt(Math.min(state.doc.length, Math.max(0, base)));
-    const range = captionSourceRange(line.text, false);
     const host = panelEl.querySelector<HTMLElement>(".pg-figure-caption-text");
-    if (!range || !host) return false;
-    return openInlineCaption(view, host, line.from + range.prefixEnd,
-      line.text.slice(range.prefixEnd, range.suffixStart), event);
+    if (!host) return false;
+    return openInlineCaption(view, host, line.from, line.to, line.text, event);
   }
 
   function decorate(view: EditorView) {
@@ -1018,9 +1426,11 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
     const lineClass = (from: number, name: string) => ranges.push(Decoration.line({ class: name }).range(from));
     const groupState = groupField ? state.field(groupField, false) : undefined;
     const groupBlocks = groupState?.blocks ?? [];
-    const renderedGroups = new Set(groupState?.active ?? []);
+    const selectedLine = state.field(selectedFigureField, false)?.lineNumber ?? null;
+    const editingCaptionLine = state.field(editingCaptionLineField, false)?.lineNumber ?? null;
     const refSpans = new Map<number, { from: number; to: number }[]>();
     const captionImageLines = new Set<number>();
+    const showInlineMath = rules.math?.inline_enabled !== false;
     const comments = docComments(doc);
     let commentCursor = 0;
     const overlapsComment = (from: number, to: number) => {
@@ -1033,58 +1443,6 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
       }
       return lo < comments.length && comments[lo].from < to && comments[lo].to > from;
     };
-
-    // Editing a figure group keeps the picture grid mounted and exposes only
-    // the caption that owns the caret. Other rows collapse in place, which
-    // preserves CodeMirror's document positions and editing history.
-    for (const block of groupBlocks) {
-      if (renderedGroups.has(block)) continue;
-      const selection = state.selection.ranges.find(range => range.from <= block.to && range.to >= block.from);
-      if (!selection) continue;
-      let activePos = selection.head;
-      if (activePos < block.from || activePos > block.to) activePos = selection.anchor;
-      if (activePos < block.from || activePos > block.to) activePos = block.from;
-      let activeLineIdx = doc.lineAt(activePos).number - 1;
-      const valid = new Set(block.images.map(image => image.lineStart));
-      if (block.total) valid.add(block.total.line);
-      if (!valid.has(activeLineIdx)) {
-        let closest = -1;
-        let distance = Infinity;
-        for (const lineIdx of valid) {
-          const next = Math.abs(lineIdx - activeLineIdx);
-          if (next < distance) {
-            closest = lineIdx;
-            distance = next;
-          }
-        }
-        if (closest >= 0) activeLineIdx = closest;
-      }
-      const activeLine = doc.line(activeLineIdx + 1);
-      const titleActive = block.total?.line === activeLineIdx;
-      const sourceRange = captionSourceRange(activeLine.text, titleActive);
-      const panels = block.images.map((image) =>
-        new Figure(image.rawPath, image.caption ?? image.alt, image.mdWidthSpec ?? "",
-          rules.image, path, folders, textWidth, image.lineStart !== activeLineIdx));
-      ranges.push(Decoration.widget({ widget: new FigureGroupEditing(panels), side: -1 }).range(activeLine.from));
-      lineClass(activeLine.from, "pg-figure-caption");
-      if (sourceRange) {
-        const openBracket = activeLine.from + sourceRange.prefixEnd - 1;
-        const closeBracket = activeLine.from + sourceRange.suffixStart;
-        if (activeLine.text[sourceRange.prefixEnd - 1] === "[")
-          ranges.push(Decoration.mark({ class: "cm-math-delim" }).range(openBracket, openBracket + 1));
-        if (activeLine.text[sourceRange.suffixStart] === "]")
-          ranges.push(Decoration.mark({ class: "cm-math-delim" }).range(closeBracket, closeBracket + 1));
-      }
-      if (!titleActive && block.total) {
-        ranges.push(Decoration.widget({ widget: new GroupTitle(block.total.text), side: 1 }).range(activeLine.to));
-      }
-      for (let n = block.lineStart + 1; n <= block.lineEnd + 1; n++) {
-        if (n - 1 === activeLineIdx) continue;
-        const line = doc.line(n);
-        lineClass(line.from, "pg-separator");
-        if (line.length) ranges.push(Decoration.replace({}).range(line.from, line.to));
-      }
-    }
 
     const addReferences = (line: { from: number; text: string }) => {
       const syntax = reference;
@@ -1195,28 +1553,58 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
       if (!node.type.is("CodeText") && !node.type.is("CodeMark")) {
         const active = editing(state, view.hasFocus, line.from, line.to);
         const caption = reference?.caption(line.text);
-        const captionRange = rules.image.show_caption
-          ? captionSourceRange(line.text, false) : null;
-        const imageMatch = captionRange ? standaloneMarkdownImage.exec(line.text.trim()) : null;
-        if (captionRange && imageMatch) {
+        const imageMatch = standaloneMarkdownImage.exec(line.text.trim());
+        if (imageMatch) {
           const src = imageMatch[2].trim().replace(/^<|>$/g, "");
           const width = imageMatch[3]?.match(/width\s*=\s*([^\s,}]+)/i)?.[1].replace(/^["']|["']$/g, "") ?? "";
-          ranges.push(Decoration.widget({
-            widget: new Figure(src, imageMatch[1], width, rules.image, path, folders, textWidth, false),
-            side: -1,
-          }).range(line.from));
-          lineClass(line.from, "pg-figure-caption");
-          if (!active) {
-            ranges.push(Decoration.replace({}).range(line.from, line.from + captionRange.prefixEnd));
-            if (captionRange.suffixStart < line.text.length)
-              ranges.push(Decoration.replace({}).range(line.from + captionRange.suffixStart, line.to));
+          if (editingCaptionLine === line.number && view.hasFocus) {
+            ranges.push(Decoration.widget({
+              widget: new Figure(
+                src,
+                imageMatch[1],
+                width,
+                rules.image,
+                path,
+                folders,
+                textWidth,
+                false,
+                false,
+                showInlineMath,
+                line.number,
+              ),
+              side: -1,
+            }).range(line.from));
+            lineClass(line.from, "pg-figure-caption");
+            const range = captionSourceRange(line.text, false);
+            if (range) {
+              const openBracket = line.from + range.prefixEnd - 1;
+              const closeBracket = line.from + range.suffixStart;
+              if (line.text[range.prefixEnd - 1] === "[") {
+                ranges.push(Decoration.mark({ class: "cm-math-delim" }).range(openBracket, openBracket + 1));
+              }
+              if (line.text[range.suffixStart] === "]") {
+                ranges.push(Decoration.mark({ class: "cm-math-delim" }).range(closeBracket, closeBracket + 1));
+              }
+            }
           } else {
-            const openBracket = line.from + captionRange.prefixEnd - 1;
-            const closeBracket = line.from + captionRange.suffixStart;
-            if (line.text[captionRange.prefixEnd - 1] === "[")
-              ranges.push(Decoration.mark({ class: "cm-math-delim" }).range(openBracket, openBracket + 1));
-            if (line.text[captionRange.suffixStart] === "]")
-              ranges.push(Decoration.mark({ class: "cm-math-delim" }).range(closeBracket, closeBracket + 1));
+            const captionText = caption?.panel
+              ? `${caption.panel} ${caption.title}`.trim()
+              : caption?.text ?? imageMatch[1];
+            ranges.push(Decoration.replace({
+              widget: new Figure(
+                src,
+                captionText,
+                width,
+                rules.image,
+                path,
+                folders,
+                textWidth,
+                true,
+                selectedLine === line.number,
+                showInlineMath,
+                line.number,
+              ),
+            }).range(line.from, line.to));
           }
           captionImageLines.add(line.from);
           pos = line.to + 1;
@@ -1225,7 +1613,7 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
         if (hideMetadata && line.number <= frontmatter) {
           lineClass(line.from, "pg-separator");
           if (line.length) ranges.push(Decoration.replace({}).range(line.from, line.to));
-        } else if (!active && parseColWidthsComment(line.text)) {
+        } else if (!active && (parseColWidthsComment(line.text) || parseFigureColsComment(line.text) !== null)) {
           lineClass(line.from, "pg-separator");
           if (line.length) ranges.push(Decoration.replace({}).range(line.from, line.to));
         } else if (!active && !keptBlanks?.has(line.from) && isParagraphSeparatorBlankLine(doc, line.number, lastNonBlank)) {
@@ -1256,7 +1644,7 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
           if (line.number > 1 && plain(doc.line(line.number - 1).text)) lineClass(line.from, "pg-hard-break");
           if (line.number < doc.lines && plain(doc.line(line.number + 1).text)) lineClass(line.from, "pg-before-break");
         }
-        if (!blocked && !caption && !(frontmatter && line.number <= frontmatter) && !parseColWidthsComment(line.text)) {
+        if (!blocked && !caption && !(frontmatter && line.number <= frontmatter) && !parseColWidthsComment(line.text) && parseFigureColsComment(line.text) === null) {
           addReferences(line);
         }
       }
@@ -1296,13 +1684,14 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
             ranges.push(formula(state, token));
           break;
         case "image": {
-          if (captionImageLines.has(doc.lineAt(from).from)) break;
+          const line = doc.lineAt(from);
+          if (captionImageLines.has(line.from)) break;
           const match = state.doc.sliceString(from, to).trim().match(standaloneMarkdownImage);
           if (!match) break;
           const src = match[2].trim().replace(/^<|>$/g, "");
           const width = match[3]?.match(/width\s*=\s*([^\s,}]+)/i)?.[1].replace(/^["']|["']$/g, "") ?? "";
           ranges.push(Decoration.replace({
-            widget: new Figure(src, match[1], width, rules.image, path, folders, textWidth, true),
+            widget: new Figure(src, match[1], width, rules.image, path, folders, textWidth, true, selectedLine === line.number, showInlineMath, line.number),
           }).range(from, to));
           break;
         }
@@ -1324,12 +1713,14 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
       }
     }),
     keptBlankLines,
+    selectedFigureField,
+    editingCaptionLineField,
     paperTheme(rules, dark),
     pageLayout(rules, name),
     tableColumnResize(),
     tableCellMath(rules.math?.inline_enabled !== false),
     EditorView.focusChangeEffect.of((_, focused) => focusEffect.of(focused)),
-    groupField ?? [],
+    groupField,
     rules.math?.block_enabled === false ? [] : displayFormulas(),
     ViewPlugin.fromClass(class {
       decorations;
@@ -1342,7 +1733,8 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
           queueMicrotask(() => { if (inlineCaption === draft && !draft.element.isConnected) draft.commit(); });
         }
         if (update.docChanged || update.viewportChanged || update.focusChanged || update.selectionSet ||
-          update.transactions.some(tr => tr.effects.some(effect => effect.is(focusEffect))) ||
+          update.transactions.some(tr => tr.effects.some(effect =>
+            effect.is(focusEffect) || effect.is(selectFigureEffect) || effect.is(editingCaptionLineEffect))) ||
           syntaxTree(update.startState) !== syntaxTree(update.state) || update.startState.facet(EditorView.editable) !== update.state.facet(EditorView.editable))
           this.decorations = decorate(update.view);
       }
@@ -1355,48 +1747,100 @@ export function liveEditing(rules: MdToWordRules, dark: boolean, path: string, f
       return commentAtomicRanges;
     }),
     EditorView.domEventHandlers({
-      mousedown(event, view) {
-        const target = (event.target as Element).closest(".pg-equation, .pg-inline-math, .pg-figure, .pg-figure-group, .pg-ref-widget, .pg-group-title");
-        if (!target || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return false;
-        const normalGroup = target.closest(".pg-figure-group:not(.pg-figure-group-editing)");
-        // Clicking the image itself in a figure group should not enter edit mode;
-        // clicking a sub-caption or group title falls through to native Markdown edit.
-        if (normalGroup && target.classList.contains("pg-figure") && !(event.target as Element).closest(".pg-figure-caption-text")) {
+      keydown(event, view) {
+        if (event.isComposing || event.keyCode === 229) return false;
+        if (event.key === "Escape" && view.state.field(selectedFigureField, false)) {
           event.preventDefault();
+          view.dispatch({ effects: selectFigureEffect.of(null) });
           return true;
+        }
+        if ((event.key === "Escape" || event.key === "Enter") && view.state.field(editingCaptionLineField, false)) {
+          event.preventDefault();
+          view.dispatch({ effects: editingCaptionLineEffect.of(null) });
+          return true;
+        }
+        return false;
+      },
+      mousedown(event, view) {
+        const rawTarget = event.target as Element | null;
+        if (rawTarget?.closest(".pg-figure-handle, .pg-caption-edit")) return false;
+        const hasSelectedFigure = Boolean(view.state.field(selectedFigureField, false));
+
+        // Clicking any figure caption or group title opens inline caption editing
+        // directly without exposing raw Markdown source.
+        if (event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+          const captionEl = rawTarget?.closest<HTMLElement>(".pg-figure-caption-text");
+          if (captionEl) {
+            const figureEl = captionEl.closest<HTMLElement>(".pg-figure");
+            const groupEl = figureEl?.closest<HTMLElement>(".pg-figure-group");
+            event.preventDefault();
+            if (hasSelectedFigure) view.dispatch({ effects: selectFigureEffect.of(null) });
+            if (groupEl && figureEl) {
+              startGroupCaptionEdit(view, groupEl, null, figureEl, event);
+              return true;
+            }
+            const lineNo = Number(figureEl?.dataset.figureLine);
+            if (Number.isInteger(lineNo) && lineNo >= 1 && lineNo <= view.state.doc.lines) {
+              const line = view.state.doc.line(lineNo);
+              const range = captionSourceRange(line.text, false);
+              const anchor = range ? line.from + range.prefixEnd : line.from;
+              view.dispatch({
+                selection: { anchor },
+                effects: [focusEffect.of(true), selectFigureEffect.of(null), editingCaptionLineEffect.of(lineNo)],
+                userEvent: "select.pointer",
+              });
+              view.focus();
+              return true;
+            }
+            return true;
+          }
+
+          const titleEl = rawTarget?.closest<HTMLElement>(".pg-group-title");
+          if (titleEl) {
+            const groupEl = titleEl.closest<HTMLElement>(".pg-figure-group");
+            if (groupEl) {
+              event.preventDefault();
+              if (hasSelectedFigure) view.dispatch({ effects: selectFigureEffect.of(null) });
+              startGroupCaptionEdit(view, groupEl, titleEl, null, event);
+              return true;
+            }
+          }
+
+          // Clicking the image or dashed placeholder selects the figure object
+          // (Word-style frame + resize handles) without exposing Markdown source.
+          const frameEl = rawTarget?.closest<HTMLElement>(".pg-figure-frame");
+          if (frameEl) {
+            const figureEl = frameEl.closest<HTMLElement>(".pg-figure[data-figure-line]");
+            const lineNo = Number(figureEl?.dataset.figureLine);
+            if (Number.isInteger(lineNo) && lineNo >= 1 && lineNo <= view.state.doc.lines) {
+              inlineCaption?.commit();
+              event.preventDefault();
+              view.dispatch({
+                effects: [focusEffect.of(true), selectFigureEffect.of(lineNo)],
+              });
+              view.contentDOM.focus({ preventScroll: true });
+              return true;
+            }
+          }
+        }
+
+        // Clicking outside any figure clears the active figure selection.
+        if (hasSelectedFigure && !rawTarget?.closest(".pg-figure")) {
+          view.dispatch({ effects: selectFigureEffect.of(null) });
+        }
+
+        const target = rawTarget?.closest(".pg-equation, .pg-inline-math, .pg-ref-widget");
+        if (!target || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) {
+          return false;
         }
         const doc = view.state.doc;
         const clamp = (pos: number) => Math.min(doc.length, Math.max(0, pos));
-        const groupState = groupField ? view.state.field(groupField, false) : undefined;
-        const blockAt = (pos: number) => groupState?.blocks.find(block => pos >= block.from && pos <= block.to);
         let anchor: number | null = null;
         const referenceFrom = target.getAttribute("data-ref-from");
         if (referenceFrom !== null) {
           anchor = Number(referenceFrom) + 1;
-        } else if (target.classList.contains("pg-group-title")) {
-          if (groupState) {
-            const at = view.posAtDOM(target.closest(".pg-figure-group") ?? target);
-            const block = blockAt(at) ?? blockAt(at - 1);
-            if (block?.titlePos !== undefined) anchor = block.titlePos;
-          }
-        } else if (target.closest(".pg-figure-group-editing")) {
-          const panel = target.closest(".pg-figure") as HTMLElement | null;
-          const grid = target.closest(".pg-figure-group-editing")!;
-          const indexAttr = panel?.getAttribute("data-panel-index");
-          if (groupState && panel && indexAttr !== null && indexAttr !== undefined) {
-            const at = view.posAtDOM(grid);
-            const block = blockAt(at) ?? blockAt(at - 1);
-            const index = Number(indexAttr);
-            if (block && Number.isInteger(index) && block.positions[index] !== undefined) anchor = block.positions[index];
-          }
-        } else if (target.classList.contains("pg-figure")) {
-          const group = target.closest(".pg-figure-group");
-          const at = view.posAtDOM(group ?? target) + (group ? Number(target.getAttribute("data-offset") ?? 0) : 0);
-          const line = doc.lineAt(clamp(at));
-          const leading = line.text.length - line.text.trimStart().length;
-          anchor = line.from + leading + (line.text.trimStart().startsWith("![") ? 2 : 0);
         } else {
-          const from = view.posAtDOM(target.closest(".pg-figure-group") ?? target) + Number(target.getAttribute("data-offset") ?? 0);
+          const from = view.posAtDOM(target) + Number(target.getAttribute("data-offset") ?? 0);
           const offset = target.classList.contains("pg-equation") ? 2 : 1;
           anchor = from + offset;
         }

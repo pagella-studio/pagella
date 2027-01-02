@@ -2,7 +2,7 @@ import { imageBudget, ImagePool } from "./imagePool";
 import { invoke } from "@tauri-apps/api/core";
 import { stripHtmlCommentsPreserveLayout } from "./markdownComments";
 
-export const standaloneMarkdownImage = /^!\[((?:\\.|[^\]\\])*)\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)(?:\{([^{}]*)\})?$/;
+export const standaloneMarkdownImage = /^!\[((?:\\.|[^\]\\])*)\]\(((?:[^()\r\n]|\([^()\r\n]*\))*)\)(?:\{([^{}]*)\})?$/;
 
 export interface ResolvedImageAsset {
   resolvedPath: string;
@@ -31,6 +31,9 @@ const imageMimeTypes: Record<string, string> = {
   webp: "image/webp",
   bmp: "image/bmp",
   gif: "image/gif",
+  avif: "image/avif",
+  tif: "image/tiff",
+  tiff: "image/tiff",
 };
 
 export interface LoadImageOptions {
@@ -54,6 +57,38 @@ export function clearImageCache(): void {
     if (entry.refs <= 0) URL.revokeObjectURL(entry.url);
   }
   liveUrls.clear();
+}
+
+/**
+ * Evict negative (missing-image) cache entries immediately so newly saved or
+ * renamed figure files render without waiting for the 5s recheck window.
+ */
+export function clearMissingImageCache(rawPath?: string): void {
+  if (!rawPath || !rawPath.trim()) {
+    for (const [key, entry] of Array.from(locations.entries())) {
+      if (typeof entry === "number") {
+        locations.delete(key);
+        requests.delete(key);
+      }
+    }
+    return;
+  }
+  const needleRaw = rawPath.trim().replace(/^<|>$/g, "").toLowerCase();
+  const needleNorm = needleRaw.replace(/\\/g, "/");
+  for (const [key, entry] of Array.from(locations.entries())) {
+    const keyRaw = key.split("|", 1)[0].trim().replace(/^<|>$/g, "").toLowerCase();
+    const keyNorm = keyRaw.replace(/\\/g, "/");
+    const resolvedNorm =
+      typeof entry === "object" ? entry.path.replace(/\\/g, "/").toLowerCase() : "";
+    if (
+      keyRaw === needleRaw ||
+      keyNorm === needleNorm ||
+      (resolvedNorm && resolvedNorm === needleNorm)
+    ) {
+      locations.delete(key);
+      requests.delete(key);
+    }
+  }
 }
 
 /** Extract all local image reference strings from Markdown (standard + Obsidian ![[...]]). */

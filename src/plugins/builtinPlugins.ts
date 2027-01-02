@@ -11,6 +11,7 @@ import { activateQuickOpen, QUICK_OPEN_COMMAND_ID } from "./quickOpen/QuickOpenM
 import { activateCrossReference } from "./crossReference/crossReferenceContribution";
 import { CROSS_REFERENCE_PLUGIN_ID } from "./crossReference/commandIds";
 import { activateWritingSuggestions, WRITING_SUGGESTIONS_PLUGIN_ID } from "./writingSuggestions/writingSuggestionsContribution";
+import { activateGrammarCheck, GRAMMAR_CHECK_PLUGIN_ID } from "./grammarCheck/contribution";
 import { activateContentStats, CONTENT_STATS_PLUGIN_ID } from "./contentStats/contribution";
 import { activateGit, GIT_PLUGIN_ID } from "./git/contribution";
 
@@ -26,6 +27,7 @@ export const CORE_PLUGIN_IDS = {
   QUICK_OPEN: "core.quick-open",
   CROSS_REFERENCE: CROSS_REFERENCE_PLUGIN_ID,
   WRITING_SUGGESTIONS: WRITING_SUGGESTIONS_PLUGIN_ID,
+  GRAMMAR_CHECK: GRAMMAR_CHECK_PLUGIN_ID,
   PDF_VIEW: PDF_VIEW_ID,
   CONTENT_STATS: CONTENT_STATS_PLUGIN_ID,
   GIT: GIT_PLUGIN_ID,
@@ -198,11 +200,17 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.CROSS_REFERENCE,
     name: "交叉引用",
-    version: "1.1.2",
+    version: "1.1.3",
     category: "编辑",
     description: "跨文档查找、补全和校验图表、公式及文献引用",
     capabilities: ["题注与文献引用", "跨文件检索", "双向跳转", "引用校验"],
     changelog: [
+      {
+        version: "1.1.3",
+        date: "2027-01-02",
+        summary: "将编辑器错误遮罩迁移至语法检查插件，并支持图题文字精准悬停跳转。",
+        items: [{ tag: "fix", text: "将编辑器错误遮罩迁移至语法检查插件，并优化图题 Ctrl + 悬停仅高亮文字内容。" }],
+      },
       {
         version: "1.1.2",
         date: "2026-12-31",
@@ -265,6 +273,25 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
     activate: activateWritingSuggestions,
   },
   {
+    id: CORE_PLUGIN_IDS.GRAMMAR_CHECK,
+    name: "语法检查",
+    version: "1.0.0",
+    category: "编辑",
+    description: "检查 Markdown 与 Pagella 语法及自定义违禁词",
+    capabilities: ["语法检查", "Pagella 语法适配", "违禁词管理", "错误红标提示"],
+    changelog: [
+      {
+        version: "1.0.0",
+        date: "2027-01-02",
+        summary: "初始版本",
+        items: [
+          { tag: "feat", text: "支持通用 Markdown 与 Pagella 专用语法检查、设置页违禁词管理与编辑器红色遮罩提示" },
+        ],
+      },
+    ],
+    activate: activateGrammarCheck,
+  },
+  {
     id: CORE_PLUGIN_IDS.PDF_VIEW,
     name: "PDFView",
     version: "1.1.1",
@@ -302,11 +329,17 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
   {
     id: CORE_PLUGIN_IDS.CONTENT_STATS,
     name: "内容统计",
-    version: "1.0.2",
+    version: "1.1.0",
     category: "排版与导出",
-    description: "实时统计页数、字数、图表和公式",
-    capabilities: ["实时统计", "窄栏紧凑显示"],
+    description: "实时统计页数、字数、图表、公式和错误，支持展开跳转",
+    capabilities: ["实时统计", "错误统计", "展开列表跳转", "窄栏紧凑显示"],
     changelog: [
+      {
+        version: "1.1.0",
+        date: "2027-01-02",
+        summary: "新增错误统计，各项统计支持向上展开明细并跳转高亮。",
+        items: [{ tag: "feat", text: "新增错误统计项；点击页数、图数、表数、公式数与错误数可向上展开明细并跳转闪烁高亮。" }],
+      },
       {
         version: "1.0.2",
         date: "2026-12-31",
@@ -523,6 +556,12 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
     capabilities: ["Captions & Citations", "Cross-File Lookup", "Two-Way Jump", "Validation"],
     changelog: [
       {
+        version: "1.1.3",
+        date: "2027-01-02",
+        summary: "Moved editor warning overlays into Grammar Check and tightened figure caption hover jump.",
+        items: [{ tag: "fix", text: "Moved editor warning overlays into Grammar Check and restricted figure caption Ctrl+hover highlight to caption text." }],
+      },
+      {
         version: "1.1.2",
         date: "2026-12-31",
         summary: "Support reference navigation and warnings in the paginated editor.",
@@ -579,6 +618,22 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
       },
     ],
   },
+  [CORE_PLUGIN_IDS.GRAMMAR_CHECK]: {
+    name: "Grammar Check",
+    category: "Editing",
+    description: "Check Markdown and Pagella syntax plus custom forbidden words",
+    capabilities: ["Syntax Check", "Pagella Syntax", "Forbidden Words", "Error Overlays"],
+    changelog: [
+      {
+        version: "1.0.0",
+        date: "2027-01-02",
+        summary: "Initial release",
+        items: [
+          { tag: "feat", text: "Check standard Markdown and Pagella syntax, manage forbidden words in Settings, and highlight errors with hover tooltips" },
+        ],
+      },
+    ],
+  },
   [CORE_PLUGIN_IDS.PDF_VIEW]: {
     name: "PDFView",
     category: "Reading",
@@ -614,9 +669,15 @@ const CORE_PLUGINS_EN: Record<string, CorePluginLocaleOverride> = {
   [CORE_PLUGIN_IDS.CONTENT_STATS]: {
     name: "Content Stats",
     category: "Typesetting & Export",
-    description: "Live counts for pages, words, figures, tables, and equations",
-    capabilities: ["Live Metrics", "Compact Narrow Layout"],
+    description: "Live counts for pages, words, figures, tables, equations, and errors with expandable jump lists",
+    capabilities: ["Live Metrics", "Error Counts", "Expandable Jump Lists", "Compact Narrow Layout"],
     changelog: [
+      {
+        version: "1.1.0",
+        date: "2027-01-02",
+        summary: "Added error counts and expandable jump lists for metrics.",
+        items: [{ tag: "feat", text: "Added error count; click pages, figures, tables, equations, or errors to expand an upward list and jump with flash highlighting." }],
+      },
       {
         version: "1.0.2",
         date: "2026-12-31",

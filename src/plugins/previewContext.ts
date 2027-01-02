@@ -16,6 +16,7 @@ interface PreviewServices {
   onRibbonLockedChange: (locked: boolean) => void;
   onResizeRibbonGroup: (key: string, widthPx: number | undefined) => void;
   workspaceFolders: string[];
+  notify: (message: string) => void;
   referenceProvider: ReferenceProvider | null;
   hooks: PluginPreviewHook[];
   toolbarItems: PluginPreviewToolbarItem[];

@@ -1869,6 +1869,7 @@ export default function App() {
     onRibbonLockedChange: setRibbonLocked,
     onResizeRibbonGroup: handleResizeRibbonGroup,
     workspaceFolders,
+    notify: showPluginToast,
     referenceProvider: pluginRuntime.referenceProvider,
     hooks: pluginRuntime.previewHooks,
     toolbarItems: pluginRuntime.previewToolbarItems,
@@ -1889,6 +1890,7 @@ export default function App() {
     ribbonGroupWidths,
     ribbonLocked,
     settings,
+    showPluginToast,
     workspaceFolders,
   ]);
 

@@ -5,7 +5,7 @@ import { markdownMathExtension } from "../../utils/markdownMath";
 import { TABLE_SPANS_COMMENT } from "../../utils/markdownComments";
 import { renderKatexCached } from "../word/wordLayout";
 
-type MathPart = string | { math: string };
+type MathPart = string | { math: string; from: number; to: number };
 
 /**
  * Split table-cell text into plain text and inline `$...$` math. Code spans and
@@ -38,7 +38,7 @@ export function splitInlineMath(text: string): MathPart[] | null {
     const expr = text.slice(index + 1, close).trim();
     if (!expr) { index = close + 1; continue; }
     if (index > textStart) parts.push(text.slice(textStart, index));
-    parts.push({ math: expr });
+    parts.push({ math: expr, from: index, to: close + 1 });
     found = true;
     index = close + 1;
     textStart = index;

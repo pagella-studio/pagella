@@ -30,7 +30,7 @@
   font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
   transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
 }
-.pdf-text-layer ::selection { background: color-mix(in srgb, var(--pagella-accent) 35%, transparent); color: transparent; }
+.pdf-text-layer ::selection { background: color-mix(in oklab, var(--pagella-accent) 28%, transparent); color: transparent; }
 .pdf-text-layer br::selection { background: transparent; }
 .pdf-link-layer {
   position: absolute;

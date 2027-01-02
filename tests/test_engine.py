@@ -8,6 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 from docx import Document
+from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 
@@ -1159,6 +1160,67 @@ class EngineTemplateTests(unittest.TestCase):
             self.assertIn("[3]", sup_texts)
             self.assertIn("[4]", sup_texts)
             self.assertIn("[5]", sup_texts)
+
+    def test_figure_cols_comment_supports_three_columns_and_centered_partial_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            Image.new("RGB", (180, 90), "white").save(tmp_path / "pic.png")
+            five_panels = "\n\n".join(
+                f"![图 1-1 ({letter}) 子图 {letter}](pic.png)" for letter in "abcde"
+            )
+            four_panels = "\n\n".join(
+                f"![图 1-2 ({letter}) 子图 {letter}](pic.png)" for letter in "abcd"
+            )
+            md_path = tmp_path / "figure_cols.md"
+            md_path.write_text(
+                f"<!-- figure-cols: 3 -->\n{five_panels}\n\n![图 1-1 五张三列组合图]\n\n"
+                f"<!-- figure-cols: 3 -->\n{four_panels}\n\n![图 1-2 四张三列组合图]\n",
+                encoding="utf-8",
+            )
+            out = tmp_path / "figure_cols.docx"
+            convert_md_to_docx(md_path, out, default_md_to_word_rules(), find_pandoc())
+
+            doc = Document(out)
+            all_text = "\n".join(p.text for p in doc.paragraphs)
+            self.assertNotIn("figure-cols", all_text)
+
+            layouts = [
+                table for table in doc.tables if next(table._tbl.iter(qn("w:drawing")), None) is not None
+            ]
+            self.assertEqual(len(layouts), 2)
+
+            # Group 1: 5 panels in 3 columns -> 2 panel rows (3 + 2 centered) + 1 total caption row
+            g5, g4 = layouts
+            self.assertEqual((len(g5.columns), len(g5.rows)), (3, 5))
+            # First row has 3 distinct pictures
+            for col in range(3):
+                self.assertIsNotNone(next(g5.cell(0, col)._tc.iter(qn("w:drawing")), None))
+            # Partial last row (2 panels in 3 cols): merged full-width row containing centered 2-col inner table
+            self.assertEqual(g5.cell(2, 0)._tc.grid_span, 3)
+            self.assertEqual(g5.cell(3, 0)._tc.grid_span, 3)
+            inner_pic_tables = g5.cell(2, 0).tables
+            inner_cap_tables = g5.cell(3, 0).tables
+            self.assertEqual(len(inner_pic_tables), 1)
+            self.assertEqual(len(inner_cap_tables), 1)
+            self.assertEqual(len(inner_pic_tables[0].columns), 2)
+            self.assertEqual(inner_pic_tables[0].alignment, WD_TABLE_ALIGNMENT.CENTER)
+            self.assertEqual(len(list(inner_pic_tables[0]._tbl.iter(qn("w:drawing")))), 2)
+            self.assertIn("(d)", "".join(inner_cap_tables[0].cell(0, 0).text.split()))
+            self.assertIn("(e)", "".join(inner_cap_tables[0].cell(0, 1).text.split()))
+            # Total caption spans all 3 columns
+            self.assertEqual(g5.cell(4, 0)._tc.grid_span, 3)
+            self.assertIn("五张三列组合图", g5.cell(4, 0).text)
+
+            # Group 2: 4 panels in 3 columns -> 2 panel rows (3 + 1 centered) + 1 total caption row
+            self.assertEqual((len(g4.columns), len(g4.rows)), (3, 5))
+            self.assertEqual(g4.cell(2, 0)._tc.grid_span, 3)
+            self.assertEqual(g4.cell(3, 0)._tc.grid_span, 3)
+            self.assertEqual(g4.cell(2, 0).paragraphs[0].alignment, WD_ALIGN_PARAGRAPH.CENTER)
+            self.assertIn("(d)", "".join(g4.cell(3, 0).text.split()))
+            # Centered single panel width matches first row panel width
+            first_cx = next(g4.cell(0, 0)._tc.iter(qn("wp:extent"))).get("cx")
+            last_cx = next(g4.cell(2, 0)._tc.iter(qn("wp:extent"))).get("cx")
+            self.assertEqual(last_cx, first_cx)
 
 
 if __name__ == "__main__":

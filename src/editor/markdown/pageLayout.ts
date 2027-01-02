@@ -1,7 +1,7 @@
 import { StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { t } from "../../i18n";
-import type { MdToWordRules } from "../../types";
+import type { ContentStatItem, MdToWordRules } from "../../types";
 import { fitEquation, fontPixels, frontmatterLines, isParagraphSeparatorBlankLine, lastNonBlankLineNumber, paperFields, paperMetrics, proseMetrics, resolveSpacingPx, substituteFields, textHeight } from "../word/paperMetrics";
 import { createPaginator, paginate, pagePlanKey, tableContentHeight, type PaperRow } from "./pageFlow";
 import { displayZoom, logicalRect } from "./editorZoom";
@@ -9,6 +9,60 @@ import { EDITOR_SCROLL_SETTLED, editorLineLanding, isEditorScrollingToLine } fro
 
 const gutter = 18;
 const setPages = StateEffect.define<DecorationSet>();
+const editorPageStarts = new WeakMap<EditorView, ContentStatItem[]>();
+
+export function getEditorPageStarts(view: EditorView | null | undefined): ContentStatItem[] {
+  if (!view) return [];
+  return editorPageStarts.get(view) ?? [];
+}
+
+function summarizePageStart(view: EditorView, startLine: number): string | undefined {
+  const { doc } = view.state;
+  const limit = Math.min(doc.lines, startLine + 4);
+  for (let ln = startLine; ln <= limit; ln++) {
+    const raw = doc.line(ln).text.trim();
+    if (!raw || raw === "---" || raw === "...") continue;
+    const cleaned = raw
+      .replace(/^#{1,6}\s+/, "")
+      .replace(/^>\s?/, "")
+      .replace(/^[-*+]\s+/, "")
+      .replace(/^\d+[.)]\s+/, "")
+      .trim();
+    if (cleaned) {
+      return cleaned.length > 52 ? `${cleaned.slice(0, 51)}…` : cleaned;
+    }
+  }
+  return undefined;
+}
+
+function buildEditorPageStarts(
+  view: EditorView,
+  breaks: ReadonlyArray<{ at: number }>,
+): ContentStatItem[] {
+  const { doc } = view.state;
+  const items: ContentStatItem[] = [
+    {
+      id: "page:1",
+      label: t("stats.pageItem", { page: 1 }),
+      detail: summarizePageStart(view, 1),
+      line: 1,
+      from: 0,
+    },
+  ];
+  for (let i = 0; i < breaks.length; i++) {
+    const page = i + 2;
+    const pos = Math.max(0, Math.min(doc.length, breaks[i].at));
+    const lineObj = doc.lineAt(pos);
+    items.push({
+      id: `page:${page}`,
+      label: t("stats.pageItem", { page }),
+      detail: summarizePageStart(view, lineObj.number),
+      line: lineObj.number,
+      from: pos,
+    });
+  }
+  return items;
+}
 
 // Block widgets need to be present before CodeMirror computes its viewport.
 const pageField = StateField.define<DecorationSet>({
@@ -412,6 +466,7 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
         if (clear) clear();
       }
       delete this.view.dom.dataset.pages;
+      editorPageStarts.delete(this.view);
     }
     releaseCaret = () => { this.keepCaret = false; };
     invalidate = (event: Event) => {
@@ -586,6 +641,7 @@ export function pageLayout(rules: MdToWordRules, name: string): Extension {
         // and can undo wheel/trackpad movement between dispatch and measurement.
         view.dispatch({ effects });
         view.dom.dataset.pages = String(plan.breaks.length + 1);
+        editorPageStarts.set(view, buildEditorPageStarts(view, plan.breaks));
         view.dom.dispatchEvent(new CustomEvent("pagella-pages", { bubbles: true }));
       });
     };

@@ -18,8 +18,13 @@ import { MORD_FORMAT_TABS, MordFormatBar, type MordFormatTabId } from "../word/M
 import { useAutoHideBar } from "../../utils/useAutoHideBar";
 import { paperMetrics } from "../word/paperMetrics";
 import { documentBlocks } from "../word/documentBlocks";
-import { countPreviewBlocks, publishPreviewStats } from "../../utils/previewStats";
-import { liveEditing, sourcePaperTheme } from "./liveEditing";
+import { collectPreviewStats, publishPreviewStats } from "../../utils/previewStats";
+import { getEditorPageStarts } from "./pageLayout";
+import { FIGURE_PICK_EVENT, figureLineFromTarget, liveEditing, sourcePaperTheme } from "./liveEditing";
+import { createFigurePasteExtension } from "./figurePaste";
+import { createFigureCaptionRenameExtension } from "./figureRename";
+import { bindLocalImageToLine, buildFigureContextMenu } from "./figureContextMenu";
+import { selectFigureEffect } from "./figureSelection";
 import { EditorCommentsOverlay } from "./EditorCommentsOverlay";
 import { EDITOR_COMMAND_NAMESPACE } from "./markdownEditorCommands";
 import { applyEditorZoom, finishEditorZoom, bindWheelZoom } from "./editorZoom";
@@ -148,7 +153,7 @@ export function MarkdownEditorPane({ context, views }: {
   }, [hasSplit, topFontSizeStore, bottomFontSizeStore]);
   const activeSection: EditorSection = hasSplit && surface?.section === "bottom" ? "bottom" : "top";
   const editorFontSizeStore = activeSection === "bottom" ? bottomFontSizeStore : topFontSizeStore;
-  const { rules, isDarkUi, workspaceFolders, exporters, referenceProvider, hooks, runWordExport, actions,
+  const { rules, isDarkUi, workspaceFolders, notify, exporters, referenceProvider, hooks, runWordExport, actions,
     conversion, ribbonLocked, onRibbonLockedChange, availableFonts, availableMathFonts,
     ribbonGroupWidths, onUpdateRules, onResizeRibbonGroup } = usePreviewServices();
   const paper = isDarkUi ? "dark" : "light";
@@ -176,9 +181,21 @@ export function MarkdownEditorPane({ context, views }: {
     () => ({ ...rules, recognition: settings.recognition }),
     [rules, settings.recognition],
   );
+  const figureActionOptions = useMemo(() => ({
+    docPath: activeDoc?.path ?? "",
+    workspaceFolders,
+    recognition: settings.recognition,
+    notify,
+  }), [activeDoc?.path, workspaceFolders, settings.recognition, notify]);
+
+  const figureExtensions = useMemo(() => [
+    createFigurePasteExtension(figureActionOptions),
+    createFigureCaptionRenameExtension(figureActionOptions),
+  ], [figureActionOptions]);
+
   const baseExtensions = useMemo(
-    () => buildMarkdownExtensions(editor.commands, editor.extensions),
-    [editor.commands, editor.extensions],
+    () => [...buildMarkdownExtensions(editor.commands, editor.extensions), ...figureExtensions],
+    [editor.commands, editor.extensions, figureExtensions],
   );
   const sourceExtensions = useMemo(() => [
     ...baseExtensions,
@@ -289,9 +306,9 @@ export function MarkdownEditorPane({ context, views }: {
   );
   const currentHeading = focused ? getCurrentHeading(headings, activeSourceLine) : undefined;
   const viewportRef = useRef<HTMLDivElement>(null);
-  // Cache only the counts for this revision. Re-activating an unchanged
+  // Cache only the parsed stats for this revision. Re-activating an unchanged
   // document should not run the full Markdown block parser again.
-  const counts = useMemo<{ value?: ReturnType<typeof countPreviewBlocks> }>(() => ({}),
+  const counts = useMemo<{ value?: ReturnType<typeof collectPreviewStats> }>(() => ({}),
     [activeDoc?.id, deferredHeadingContent, hooks, effectiveRules, referenceProvider]);
   const lastPagesRef = useRef(0);
   useEffect(() => {
@@ -303,10 +320,31 @@ export function MarkdownEditorPane({ context, views }: {
     let stats = counts.value;
     const publish = () => {
       if (!stats) return;
-      const domPages = Number(editorViewRef.current?.dom.dataset.pages ?? 0);
+      const view = editorViewRef.current;
+      const domPages = Number(view?.dom.dataset.pages ?? 0);
       if (domPages > 0) lastPagesRef.current = domPages;
       const pages = domPages > 0 ? domPages : lastPagesRef.current;
-      publishPreviewStats({ ...stats, pages, hasDocument: !!activeDoc });
+      const pageItems = view ? getEditorPageStarts(view) : [];
+      const fallbackPageItems =
+        pageItems.length > 0
+          ? pageItems
+          : pages > 0
+            ? [{ id: "page:1", label: t("stats.pageItem", { page: 1 }), line: 1, from: 0 }]
+            : [];
+      publishPreviewStats({
+        pages,
+        words: stats.words,
+        images: stats.images,
+        tables: stats.tables,
+        formulas: stats.formulas,
+        hasDocument: !!activeDoc,
+        items: {
+          pages: fallbackPageItems,
+          images: stats.items.images,
+          tables: stats.items.tables,
+          formulas: stats.items.formulas,
+        },
+      });
     };
     if (stats) publish();
     const timer = stats ? undefined : setTimeout(() => {
@@ -314,7 +352,9 @@ export function MarkdownEditorPane({ context, views }: {
       for (const hook of hooks) {
         if (hook.transformMarkdown) markdown = hook.transformMarkdown(markdown);
       }
-      counts.value = stats = countPreviewBlocks(documentBlocks(markdown, effectiveRules, referenceProvider));
+      counts.value = stats = collectPreviewStats(
+        documentBlocks(markdown, effectiveRules, referenceProvider),
+      );
       publish();
     }, 120);
     pane.addEventListener("pagella-pages", publish);
@@ -322,7 +362,7 @@ export function MarkdownEditorPane({ context, views }: {
       clearTimeout(timer);
       pane.removeEventListener("pagella-pages", publish);
     };
-  }, [focused, counts, surface?.section, editorViewRef, activeDoc?.id, deferredHeadingContent, hooks, effectiveRules, referenceProvider]);
+  }, [focused, counts, surface?.section, editorViewRef, activeDoc?.id, deferredHeadingContent, hooks, effectiveRules, referenceProvider, t]);
 
   const [savedNotice, setSavedNotice] = useState(0);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
@@ -382,12 +422,34 @@ export function MarkdownEditorPane({ context, views }: {
     if (!focused) surface?.activate();
   }
 
+  useEffect(() => {
+    const host = paperHost.current;
+    if (!host) return;
+    const onFigurePick = (event: Event) => {
+      const detail = (event as CustomEvent<{ lineNumber?: number }>).detail;
+      const lineNumber = detail?.lineNumber;
+      if (!lineNumber) return;
+      const editorEl = (event.target as Element | null)?.closest?.<HTMLElement>(".cm-editor");
+      const view = (editorEl ? EditorView.findFromDOM(editorEl) : null) ?? editorViewRef.current;
+      if (!view) return;
+      void bindLocalImageToLine(view, lineNumber, figureActionOptions);
+    };
+    host.addEventListener(FIGURE_PICK_EVENT, onFigurePick);
+    return () => host.removeEventListener(FIGURE_PICK_EVENT, onFigurePick);
+  }, [editorViewRef, figureActionOptions]);
+
   function openEditorContextMenu(event: MouseEvent<HTMLDivElement>) {
     if (!activeDoc) return;
     const target = (event.target as HTMLElement).closest?.<HTMLElement>(".cm-editor");
     const clickedEditor = target ? EditorView.findFromDOM(target) : null;
     const view = clickedEditor ?? (focused ? editorViewRef.current : null);
     if (!view) return;
+    const figureLine = !source ? figureLineFromTarget(event.target) : null;
+    if (figureLine !== null) {
+      view.dispatch({ effects: selectFigureEffect.of(figureLine) });
+      views.openContextMenu(event, buildFigureContextMenu(view, figureLine, figureActionOptions));
+      return;
+    }
     views.openContextMenu(event, markdownContextMenu(view, activeDoc, editor.commands, editor.menuItems));
   }
 

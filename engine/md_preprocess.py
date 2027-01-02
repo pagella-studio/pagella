@@ -48,9 +48,160 @@ _EN_WORD_END_RE = re.compile(r"(?:[A-Za-z]|[A-Za-z][.,;:])$")
 _EN_WORD_START_RE = re.compile(r"^[A-Za-z]")
 BLANK_LINE_MARKER = "MDTBLANKLINE"
 _COLWIDTHS_COMMENT_RE = re.compile(r"^\s*<!--\s*colwidths\s*:\s*([0-9.,%\s]+?)\s*-->\s*$", re.IGNORECASE)
+_FIGURE_COLS_COMMENT_RE = re.compile(r"^\s*<!--\s*figure-cols\s*:\s*([1-6])\s*-->\s*$", re.IGNORECASE)
 TABLE_SPANS_COMMENT_RE = re.compile(r"^\s*<!-- table-spans: ((?:[0-9]{1,4},){3}[0-9]{1,4}(?:;(?:[0-9]{1,4},){3}[0-9]{1,4})*) -->\s*$")
 TABLE_SPANS_MARKER_RE = re.compile(r"PGTSPANSTART((?:[0-9]{1,4}X){3}[0-9]{1,4}(?:Z(?:[0-9]{1,4}X){3}[0-9]{1,4})*)PGTSPANEND ?")
 TABLE_CELL_BREAK = "PGTCELLBREAKEND"
+FIGURE_GROUP_START_PREFIX = "PGFIGGROUPSTART"
+FIGURE_GROUP_END_MARKER = "PGFIGGROUPEND"
+
+
+def _parse_figure_cols_comment(line: str) -> Optional[int]:
+    m = _FIGURE_COLS_COMMENT_RE.fullmatch(line.strip("\r"))
+    if not m:
+        return None
+    val = int(m.group(1))
+    return val if 1 <= val <= 6 else None
+
+
+def _figure_cols_above(lines: List[str], start_idx: int) -> Optional[int]:
+    if start_idx <= 0:
+        return None
+    cols = _parse_figure_cols_comment(lines[start_idx - 1])
+    if cols is not None:
+        return cols
+    if start_idx > 1 and not lines[start_idx - 1].strip():
+        return _parse_figure_cols_comment(lines[start_idx - 2])
+    return None
+
+
+def _extract_figure_group_cols(
+    body: str, rules: Optional[Dict[str, Any]] = None
+) -> List[Optional[int]]:
+    """
+    Scan Markdown body in document order (before HTML comments are stripped)
+    and return the optional `<!-- figure-cols: N -->` column count for each
+    subfigure group recognized by `Recognition`.
+    """
+    syntax = Recognition((rules or {}).get("recognition"), body)
+    if not syntax.enabled:
+        return []
+    lines = re.sub(r"\r+\n", "\n", body).replace("\r", "\n").split("\n")
+    result: List[Optional[int]] = []
+    in_display_math = False
+    group: Optional[Tuple[str, int]] = None  # (normalized_group_number, first_panel_line_idx)
+
+    def _flush_group() -> None:
+        nonlocal group
+        if group is not None:
+            result.append(_figure_cols_above(lines, group[1]))
+            group = None
+
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("$$"):
+            _flush_group()
+            if stripped == "$$" or not stripped.endswith("$$") or len(stripped) < 4:
+                in_display_math = not in_display_math
+            continue
+        if in_display_math:
+            if stripped.endswith("$$"):
+                in_display_math = False
+            continue
+        if not stripped:
+            continue
+        if _parse_figure_cols_comment(line) is not None:
+            _flush_group()
+            continue
+        indented = line.startswith(("    ", "\t"))
+        image = STANDALONE_IMAGE.fullmatch(stripped) if not indented else None
+        panel = syntax._match_caption(image[1], syntax.figure_captions) if image else None
+        panel_number = re.sub(r"[—–]", "-", panel[2]) if panel and panel[3] else None
+        if group and panel_number != group[0]:
+            _flush_group()
+            marker = re.fullmatch(r"!\[(.+)\]", stripped) if not indented and not image else None
+            title = syntax._match_caption(marker[1], syntax.figure_captions) if marker else None
+            if title and not title[3]:
+                continue
+        if panel_number:
+            if group is None:
+                group = (panel_number, idx)
+        else:
+            _flush_group()
+    _flush_group()
+    return result
+
+
+def _prepare_explicit_figure_groups(
+    body: str, rules: Optional[Dict[str, Any]] = None
+) -> str:
+    """
+    Wrap consecutive non-panel standalone image lines preceded by `<!-- figure-cols: N -->` (N >= 2)
+    with temporary markers so docx_builder places them in an N-column borderless grid.
+    """
+    if "figure-cols" not in body.lower():
+        return body
+    syntax = Recognition((rules or {}).get("recognition"), body)
+    lines = re.sub(r"\r+\n", "\n", body).replace("\r", "\n").split("\n")
+    n = len(lines)
+    out: List[str] = []
+    i = 0
+    in_display_math = False
+    while i < n:
+        line = lines[i]
+        stripped = line.strip()
+        if stripped.startswith("$$"):
+            if stripped == "$$" or not stripped.endswith("$$") or len(stripped) < 4:
+                in_display_math = not in_display_math
+            out.append(line)
+            i += 1
+            continue
+        if in_display_math:
+            if stripped.endswith("$$"):
+                in_display_math = False
+            out.append(line)
+            i += 1
+            continue
+        cols = _parse_figure_cols_comment(line)
+        if cols is not None and cols >= 2:
+            j = i + 1
+            if j < n and not lines[j].strip():
+                j += 1
+            run_images: List[int] = []
+            k = j
+            while k < n:
+                s = lines[k].strip()
+                if not s:
+                    break
+                if _parse_figure_cols_comment(lines[k]) is not None:
+                    break
+                if lines[k].startswith(("    ", "\t")):
+                    break
+                img_m = STANDALONE_IMAGE.fullmatch(s)
+                if not img_m:
+                    break
+                panel = syntax._match_caption(img_m[1], syntax.figure_captions) if syntax.enabled else None
+                if panel and panel[3]:
+                    # Standard (a)/(b) panel group is already handled via _extract_figure_group_cols.
+                    run_images = []
+                    break
+                run_images.append(k)
+                k += 1
+            if len(run_images) >= 2:
+                last_img = run_images[-1]
+                out.append(line)
+                out.append("")
+                out.append(f"{FIGURE_GROUP_START_PREFIX}{cols}END")
+                out.append("")
+                out.extend(lines[i + 1 : last_img + 1])
+                out.append("")
+                out.append(FIGURE_GROUP_END_MARKER)
+                out.append("")
+                i = last_img + 1
+                continue
+        out.append(line)
+        i += 1
+    return "\n".join(out)
 
 
 def _parse_colwidths_comment(line: str) -> Optional[List[float]]:
@@ -568,6 +719,7 @@ def strip_html_comments_preserve_layout(text: str, preserve_colwidths: bool = Fa
             end = n if close < 0 else close + 3
             segment = text[i:end]
             if preserve_colwidths and (_COLWIDTHS_COMMENT_RE.fullmatch(segment.strip("\r"))
+                                       or _FIGURE_COLS_COMMENT_RE.fullmatch(segment.strip("\r"))
                                        or TABLE_SPANS_COMMENT_RE.fullmatch(segment)):
                 out.append(segment)
                 i = end
@@ -628,7 +780,7 @@ def strip_html_comments_preserve_layout(text: str, preserve_colwidths: bool = Fa
     return "".join(out)
 
 
-_IMAGE_EXTS = (".svg", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+_IMAGE_EXTS = (".svg", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".avif", ".tif", ".tiff")
 _SKIP_SEARCH_DIRS = {".git", ".venv", "venv", "node_modules", "target", "__pycache__", "dist"}
 _OBSIDIAN_IMG_RE = re.compile(r"!\[\[([^\]|]+?)(?:\|([^\]]+))?\]\]")
 _MD_IMG_ATTR_RE = re.compile(r"!\[((?:\\.|[^\]\\])*)\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)(\{[^{}]*\})?")
@@ -833,6 +985,8 @@ def preprocess_markdown(
     # legacy snippets are processed as ordinary prose.
     body = LEGACY_FENCE_LINE_RE.sub("", body)
     table_colwidths = _extract_table_colwidths(body)
+    figure_group_cols = _extract_figure_group_cols(body, rules)
+    body = _prepare_explicit_figure_groups(body, rules)
     # Heading normalization already marked authored blank lines before removing
     # comments. Its remaining empty lines only separate Markdown blocks.
     if not blank_lines_prepared:
@@ -1013,4 +1167,5 @@ def preprocess_markdown(
     meta["eq_tags"] = eq_tags
     meta["svg_originals"] = svg_originals_by_hash
     meta["table_colwidths"] = table_colwidths
+    meta["figure_group_cols"] = figure_group_cols
     return body, meta

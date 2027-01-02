@@ -36,6 +36,31 @@
   white-space: nowrap;
 }
 
+.mdx-content-stats .mdx-stat-button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  height: 20px;
+  align-items: center;
+  border-radius: var(--pagella-radius-sm);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.mdx-content-stats .mdx-stat-button:hover,
+.mdx-content-stats .mdx-stat-button.is-active {
+  background: var(--pagella-accent-fill);
+  color: var(--text-primary);
+}
+
+.mdx-content-stats .mdx-stat-button:focus-visible {
+  outline: 1.5px solid var(--pagella-accent);
+  outline-offset: -1px;
+}
+
 .mdx-content-stats .mdx-stat + .mdx-stat::before {
   content: "";
   position: absolute;
@@ -45,6 +70,7 @@
   height: 11px;
   margin-top: -5.5px;
   background: var(--mdx-divider);
+  pointer-events: none;
 }
 
 .mdx-content-stats .mdx-stat-label {
@@ -63,10 +89,193 @@
   font-variant-numeric: tabular-nums;
 }
 
+.mdx-content-stats .mdx-stat-danger .mdx-stat-label,
+.mdx-content-stats .mdx-stat-danger .mdx-stat-value {
+  color: var(--pagella-danger);
+}
+
+.mdx-content-stats .mdx-stat-danger:hover,
+.mdx-content-stats .mdx-stat-danger.is-active {
+  background: var(--pagella-danger-fill);
+}
+
 .mdx-content-stats .mdx-empty {
   padding: 0 8px;
   color: var(--mdx-text);
   opacity: 0.85;
+}
+
+/* Upward-expanding stats popover (portaled to body to prevent overflow clipping) */
+@keyframes mdx-popover-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.mdx-stats-popover {
+  position: fixed;
+  z-index: 10004;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--pagella-radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-0);
+  color: var(--text-primary);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+  font-size: 12px;
+  animation: mdx-popover-rise 130ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dark .mdx-stats-popover {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+
+.mdx-stats-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+  flex-shrink: 0;
+}
+
+.mdx-stats-popover-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mdx-stats-popover-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mdx-stats-popover-count.is-danger {
+  background: var(--pagella-danger-fill);
+  color: var(--pagella-danger);
+}
+
+.mdx-stats-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.mdx-stats-popover-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.mdx-stats-popover-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--pagella-radius-sm);
+  text-align: left;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  transition: background-color 110ms ease;
+}
+
+.mdx-stats-popover-item:hover {
+  background: var(--pagella-accent-fill);
+}
+
+.mdx-stats-popover-item:focus-visible {
+  outline: 1.5px solid var(--pagella-accent);
+  outline-offset: -1px;
+}
+
+.mdx-stats-popover-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mdx-stats-popover-item-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mdx-stats-popover-item-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mdx-stats-popover-item-line {
+  flex: 0 0 auto;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.mdx-stats-popover-item-detail {
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mdx-stats-popover-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.mdx-stats-popover-badge[data-kind="syntax"] {
+  background: var(--pagella-danger-fill);
+  color: var(--pagella-danger);
+}
+
+.mdx-stats-popover-badge[data-kind="forbidden"] {
+  background: var(--pagella-warn-fill);
+  color: var(--pagella-warn);
 }
 
 /* When the slot is narrow, switch to compact metric names before clipping. */
@@ -95,10 +304,17 @@
 .pagella-statusbar-stats .mdx-stat {
   padding-inline: 5px;
 }
+.pagella-statusbar-stats .mdx-stat-button {
+  height: 18px;
+}
 .pagella-statusbar-stats .mdx-stat-value {
   font-size: 11px;
   font-weight: 500;
   color: var(--text-primary);
+}
+.pagella-statusbar-stats .mdx-stat-danger .mdx-stat-label,
+.pagella-statusbar-stats .mdx-stat-danger .mdx-stat-value {
+  color: var(--pagella-danger);
 }
 .pagella-statusbar-stats .mdx-label-full {
   display: none;
@@ -123,16 +339,15 @@
   display: inline;
 }
 
-
 /* Keep the entire summary in the existing tooltip/accessible group name.
    On narrow panes, display only the most useful metrics rather than clipping them. */
 @container pagella-preview (541px <= width <= 720px) or (max-width: 400px) {
-  .pagella-preview-stats .mdx-stat:not([data-metric="pages"]):not([data-metric="words"]) {
+  .pagella-preview-stats .mdx-stat:not([data-metric="pages"]):not([data-metric="words"]):not([data-metric="errors"]) {
     display: none;
   }
 }
 @container pagella-preview (max-width: 285px) {
-  .pagella-preview-stats .mdx-stat:not([data-metric="pages"]) {
+  .pagella-preview-stats .mdx-stat:not([data-metric="pages"]):not(.mdx-stat-danger) {
     display: none;
   }
   .pagella-preview-stats .mdx-stat-value {

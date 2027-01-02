@@ -10,7 +10,12 @@ from typing import Any, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape as xml_escape
 
 from recognition import CAP, GROUP_CAP, REF, SECTION, Recognition, figure_panels, unpack_reference
-from md_preprocess import TABLE_CELL_BREAK, TABLE_SPANS_MARKER_RE
+from md_preprocess import (
+    FIGURE_GROUP_END_MARKER,
+    FIGURE_GROUP_START_PREFIX,
+    TABLE_CELL_BREAK,
+    TABLE_SPANS_MARKER_RE,
+)
 from docx import Document
 from docx.enum.section import WD_ORIENT
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
@@ -2238,12 +2243,51 @@ def _scale_images(
                     _clear_run_direct_formatting(r)
 
 
-def _place_figure_groups(doc, groups, content_width_twips):
+def _set_table_nil_borders(table) -> None:
+    borders = OxmlElement("w:tblBorders")
+    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        border = OxmlElement(f"w:{edge}")
+        border.set(qn("w:val"), "nil")
+        borders.append(border)
+    table._tbl.tblPr.insert_element_before(
+        borders, "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook"
+    )
+
+
+def _add_minimal_cell_paragraph(cell) -> None:
+    p = cell.add_paragraph()
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(0)
+    p.paragraph_format.line_spacing = Pt(1)
+    run = p.add_run()
+    run.font.size = Pt(1)
+
+
+def _place_figure_groups(doc, groups, content_width_twips, figure_group_cols=None):
     """Move already styled images, captions and bookmarks into borderless Word tables."""
-    columns = 2
-    for panels, total in groups:
+    cols_iter = iter(figure_group_cols or [])
+    for entry in groups:
+        if len(entry) == 3:
+            panels, total, explicit_cols = entry
+        else:
+            panels, total = entry
+            explicit_cols = None
+        if not panels:
+            continue
+        if explicit_cols is None:
+            raw_cols = next(cols_iter, None)
+        else:
+            raw_cols = explicit_cols
+        try:
+            columns = max(1, min(6, int(raw_cols))) if raw_cols is not None else 2
+        except (TypeError, ValueError):
+            columns = 2
+
+        has_captions = any(caption is not None for _, caption in panels)
+        row_stride = 2 if has_captions else 1
         panel_rows = (len(panels) + columns - 1) // columns
-        table = doc.add_table(rows=panel_rows * 2 + 1, cols=columns)
+        total_rows = panel_rows * row_stride + (1 if total is not None else 0)
+        table = doc.add_table(rows=total_rows, cols=columns)
         panels[0][0].addprevious(table._tbl)
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
         table.autofit = False
@@ -2251,20 +2295,21 @@ def _place_figure_groups(doc, groups, content_width_twips):
         padding = 45
         for column in table.columns:
             column.width = Twips(width)
-        borders = OxmlElement("w:tblBorders")
-        for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
-            border = OxmlElement(f"w:{edge}")
-            border.set(qn("w:val"), "nil")
-            borders.append(border)
-        table._tbl.tblPr.insert_element_before(borders, "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook")
+        _set_table_nil_borders(table)
 
         for index, row in enumerate(table.rows):
             row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+            is_picture_row = (index < panel_rows * row_stride) and (index % row_stride == 0)
             for cell in row.cells:
                 cell.width = Twips(width)
                 _set_cell_margins(cell, top=0, bottom=0, left=padding, right=padding)
-                cell.vertical_alignment = WD_ALIGN_VERTICAL.BOTTOM if index % 2 == 0 else WD_ALIGN_VERTICAL.TOP
-                cell.paragraphs[0].paragraph_format.keep_with_next = index % 2 == 0 or index == panel_rows * 2 - 1
+                cell.vertical_alignment = (
+                    WD_ALIGN_VERTICAL.BOTTOM if is_picture_row else WD_ALIGN_VERTICAL.TOP
+                )
+                cell.paragraphs[0].paragraph_format.keep_with_next = (
+                    (has_captions and is_picture_row)
+                    or (total is not None and index == panel_rows * row_stride - 1)
+                )
 
         def place(cell, element, keep_with_next=False):
             first = cell.paragraphs[0]
@@ -2275,27 +2320,89 @@ def _place_figure_groups(doc, groups, content_width_twips):
             paragraph.paragraph_format.keep_with_next = keep_with_next
 
         max_width = int(Twips(max(1, width - padding * 2)))
-        for index, (picture, caption) in enumerate(panels):
-            row, column = divmod(index, columns)
+        for picture, _ in panels:
             for extent in picture.iter(qn("wp:extent")):
                 if int(extent.get("cx", "0")) > max_width:
                     _set_drawing_width(extent, max_width)
-            picture_cell = table.cell(row * 2, column)
-            caption_cell = table.cell(row * 2 + 1, column)
-            if column == 0 and index == len(panels) - 1:
-                picture_cell = picture_cell.merge(table.cell(row * 2, 1))
-                caption_cell = caption_cell.merge(table.cell(row * 2 + 1, 1))
-                # Center a single-column content area across the merged row.
-                for cell in (picture_cell, caption_cell):
-                    _set_cell_margins(
-                        cell, top=0, bottom=0, left=padding + width // 2, right=padding + width // 2
-                    )
-            place(picture_cell, picture, keep_with_next=True)
-            place(caption_cell, caption, keep_with_next=row == panel_rows - 1)
 
-        merged = table.cell(panel_rows * 2, 0).merge(table.cell(panel_rows * 2, columns - 1))
-        merged.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-        place(merged, total)
+        remainder = len(panels) % columns
+        full_count = len(panels) - remainder if (0 < remainder < columns) else len(panels)
+
+        for index in range(full_count):
+            picture, caption = panels[index]
+            row_idx, col_idx = divmod(index, columns)
+            picture_cell = table.cell(row_idx * row_stride, col_idx)
+            place(picture_cell, picture, keep_with_next=has_captions)
+            if has_captions and caption is not None:
+                caption_cell = table.cell(row_idx * row_stride + 1, col_idx)
+                place(caption_cell, caption, keep_with_next=total is not None and row_idx == panel_rows - 1)
+
+        if 0 < remainder < columns:
+            last_row = panel_rows - 1
+            tail = panels[full_count:]
+            if remainder == 1:
+                picture, caption = tail[0]
+                picture_cell = table.cell(last_row * row_stride, 0).merge(
+                    table.cell(last_row * row_stride, columns - 1)
+                )
+                side_pad = padding + ((columns - 1) * width) // 2
+                _set_cell_margins(picture_cell, top=0, bottom=0, left=side_pad, right=side_pad)
+                place(picture_cell, picture, keep_with_next=has_captions)
+                if has_captions:
+                    caption_cell = table.cell(last_row * row_stride + 1, 0).merge(
+                        table.cell(last_row * row_stride + 1, columns - 1)
+                    )
+                    _set_cell_margins(caption_cell, top=0, bottom=0, left=side_pad, right=side_pad)
+                    if caption is not None:
+                        place(caption_cell, caption, keep_with_next=total is not None)
+            else:
+                # Center `remainder` (2 <= remainder < columns) panels inside a merged full-width row
+                # using a borderless centered inner table whose columns match the main grid width.
+                def _place_centered_row(outer_row_idx: int, elements: List[Any], is_pic: bool, keep_next: bool):
+                    host = table.cell(outer_row_idx, 0).merge(
+                        table.cell(outer_row_idx, columns - 1)
+                    )
+                    _set_cell_margins(host, top=0, bottom=0, left=0, right=0)
+                    lead_p = host.paragraphs[0]._p
+                    inner = host.add_table(rows=1, cols=remainder)
+                    host._tc.remove(lead_p)
+                    inner.alignment = WD_TABLE_ALIGNMENT.CENTER
+                    inner.autofit = False
+                    _set_table_nil_borders(inner)
+                    inner.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+                    for c_idx in range(remainder):
+                        inner.columns[c_idx].width = Twips(width)
+                        ic = inner.cell(0, c_idx)
+                        ic.width = Twips(width)
+                        _set_cell_margins(ic, top=0, bottom=0, left=padding, right=padding)
+                        ic.vertical_alignment = (
+                            WD_ALIGN_VERTICAL.BOTTOM if is_pic else WD_ALIGN_VERTICAL.TOP
+                        )
+                        el = elements[c_idx]
+                        if el is not None:
+                            place(ic, el, keep_with_next=keep_next)
+                    _add_minimal_cell_paragraph(host)
+
+                _place_centered_row(
+                    last_row * row_stride,
+                    [pic for pic, _ in tail],
+                    is_pic=True,
+                    keep_next=has_captions,
+                )
+                if has_captions:
+                    _place_centered_row(
+                        last_row * row_stride + 1,
+                        [cap for _, cap in tail],
+                        is_pic=False,
+                        keep_next=total is not None,
+                    )
+
+        if total is not None:
+            merged = table.cell(panel_rows * row_stride, 0)
+            if columns > 1:
+                merged = merged.merge(table.cell(panel_rows * row_stride, columns - 1))
+            merged.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+            place(merged, total)
 
 
 def _separate_adjacent_tables(doc: Document) -> None:
@@ -3063,6 +3170,10 @@ def postprocess_docx(
     table_caption_paragraph_ids = set()
     pending_panels = []
     figure_groups = []
+    explicit_group_cols: Optional[int] = None
+    explicit_panels: List[Tuple[Any, Any]] = []
+    pending_explicit_pic = None
+    marker_paragraphs_to_remove = []
 
     bq_border = str(bq_cfg.get("border_color", "#6366F1"))
     bq_bg = str(bq_cfg.get("bg", "#F8FAFC"))
@@ -3071,6 +3182,34 @@ def postprocess_docx(
 
     for p in doc.paragraphs:
         sname = p.style.name if p.style else "Normal"
+
+        # Explicit non-panel figure-group markers emitted by md_preprocess
+        raw_marker_text = p.text.strip()
+        if (
+            raw_marker_text.startswith(FIGURE_GROUP_START_PREFIX)
+            and raw_marker_text.endswith("END")
+            and p._p.find(f".//{qn('w:drawing')}") is None
+        ):
+            cols_str = raw_marker_text[len(FIGURE_GROUP_START_PREFIX) : -3]
+            if cols_str.isdigit():
+                explicit_group_cols = max(1, min(6, int(cols_str)))
+                explicit_panels = []
+                pending_explicit_pic = None
+                marker_paragraphs_to_remove.append(p._p)
+                continue
+        if (
+            raw_marker_text == FIGURE_GROUP_END_MARKER
+            and p._p.find(f".//{qn('w:drawing')}") is None
+        ):
+            if pending_explicit_pic is not None:
+                explicit_panels.append((pending_explicit_pic, None))
+                pending_explicit_pic = None
+            if explicit_group_cols is not None and len(explicit_panels) >= 2:
+                figure_groups.append((explicit_panels, None, explicit_group_cols))
+            explicit_group_cols = None
+            explicit_panels = []
+            marker_paragraphs_to_remove.append(p._p)
+            continue
 
         # Explicit extra/trailing blank line placeholder emitted by md_preprocess
         if p.text.strip() == "MDTBLANKLINE" and p._p.find(f".//{qn('w:drawing')}") is None:
@@ -3150,8 +3289,11 @@ def postprocess_docx(
             elif is_group_caption:
                 if pending_panels and all(picture is not None and picture.find(f".//{qn('w:drawing')}") is not None
                                           for picture, _ in pending_panels):
-                    figure_groups.append((pending_panels, p._p))
+                    figure_groups.append((pending_panels, p._p, None))
                 pending_panels = []
+            elif explicit_group_cols is not None and not is_tbl_cap and pending_explicit_pic is not None:
+                explicit_panels.append((pending_explicit_pic, p._p))
+                pending_explicit_pic = None
             bm_name = _deterministic_bookmark_name(kind, norm_num + panel, used_bookmarks)
             bm_id = bm_id_counter
             bm_id_counter += 1
@@ -3212,7 +3354,15 @@ def postprocess_docx(
             _clear_paragraph_direct_formatting(p)
             for r in p.runs:
                 _clear_run_direct_formatting(r)
+            if explicit_group_cols is not None and pending_explicit_pic is not None:
+                explicit_panels.append((pending_explicit_pic, p._p))
+                pending_explicit_pic = None
             continue
+
+        if explicit_group_cols is not None and has_drawing:
+            if pending_explicit_pic is not None:
+                explicit_panels.append((pending_explicit_pic, None))
+            pending_explicit_pic = p._p
 
         # Body & list paragraphs — unify strictly onto 正文 (Normal) with zero redundant direct formatting
         is_list = sname.startswith("List") or p._p.find(f".//{qn('w:numPr')}") is not None
@@ -3263,6 +3413,11 @@ def postprocess_docx(
         _format_table(table, rules, content_width_twips, col_widths_pct=col_pct)
         _restore_table_structure(table)
 
+    for marker_p in marker_paragraphs_to_remove:
+        parent = marker_p.getparent()
+        if parent is not None:
+            parent.remove(marker_p)
+
     # 3. Scale & align images + captions, and embed native original .svg vectors alongside PNG fallbacks
     _scale_images(
         doc,
@@ -3270,7 +3425,12 @@ def postprocess_docx(
         content_width_emu,
         table_caption_paragraph_ids=table_caption_paragraph_ids,
     )
-    _place_figure_groups(doc, figure_groups, content_width_twips)
+    _place_figure_groups(
+        doc,
+        figure_groups,
+        content_width_twips,
+        figure_group_cols=meta.get("figure_group_cols"),
+    )
     _set_picture_aspect_locks(doc, bool((rules.get("image") or {}).get("lock_aspect_ratio", True)))
     _attach_native_svg_blips(doc, meta)
 

@@ -417,16 +417,36 @@ export interface PluginStatusBarItem {
   onClick?: () => void;
 }
 
+export interface ContentStatItem {
+  id: string;
+  label: string;
+  detail?: string;
+  line: number;
+  from?: number;
+  to?: number;
+  kind?: "syntax" | "forbidden";
+}
+
+export interface PreviewStatItems {
+  pages: ContentStatItem[];
+  images: ContentStatItem[];
+  tables: ContentStatItem[];
+  formulas: ContentStatItem[];
+  errors: ContentStatItem[];
+}
+
 export interface PreviewRenderStats {
   pages: number;
   words: number;
   images: number;
   tables: number;
   formulas: number;
+  errors: number;
 }
 
 export interface PreviewContentStats extends PreviewRenderStats {
   hasDocument: boolean;
+  items: PreviewStatItems;
 }
 
 export interface PluginPreviewToolbarItem {

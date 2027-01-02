@@ -39,6 +39,7 @@ import {
   unregisterEditorReviewCompartment,
 } from "./editorReview";
 import { clearInlineDiff, inlineDiffExtension } from "../../plugins/editorDiff/inlineDiffExtension";
+import { jumpHighlightExtension } from "./jumpHighlight";
 import { useLocale } from "../../i18n";
 
 interface MarkdownCodeEditorProps {
@@ -438,11 +439,17 @@ function buildFontTheme(fontSize: number, bgColor?: string): Extension {
       boxShadow: "inset 0 0 0 1px var(--cm-active-line-border)",
       borderRadius: "6px",
     },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
+    "&.cm-focused .cm-selectionBackground": {
       backgroundColor: "var(--cm-selection-bg) !important",
+    },
+    ".cm-selectionBackground": {
+      backgroundColor: "var(--cm-selection-bg-blur) !important",
     },
     ".cm-content ::selection": {
       backgroundColor: "var(--cm-selection-bg)",
+    },
+    "&:not(.cm-focused) .cm-content ::selection": {
+      backgroundColor: "var(--cm-selection-bg-blur)",
     },
     ".cm-cursor": {
       borderLeftColor: "var(--cm-caret)",
@@ -674,6 +681,7 @@ export const MarkdownCodeEditor: React.FC<MarkdownCodeEditorProps> = ({
         reviewComp.current.of(tableMode),
         ...editorReviewExtension,
         inlineDiffExtension,
+        jumpHighlightExtension,
         EditorView.domEventHandlers({
           click(event, view) {
             if (event.button !== 0 || view.hasFocus || !view.state.facet(EditorView.editable)) return false;
